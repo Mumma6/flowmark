@@ -357,7 +357,7 @@ export const registerFlowmarkTools = (
     {
       title: "Maintain questions",
       description:
-        "Version 1. Re-evaluate one question after source, deployment and traffic triggers. A moved probe keeps its meaning. A semantic split creates the next revision. Repeated triggers become one repair. Waiting, a missing grant and an expired case open no instrumentation. The decision never merges.",
+        "Version 2. Read an authorized installation and stored manifests for a question. Optional fixture run and traffic selections derive readiness and answerability from stored observations. A semantic split identifies the next question revision. A repair is a proposal with a stable identity.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(MaintainQuestionSchema).schema as Parameters<
           typeof fromJsonSchema

@@ -1,3 +1,4 @@
+import { MaintainRuntimeQuestion } from "./features/workflows/use-cases/maintain-question.js"
 import { DeploymentRepositoryLive } from "./features/runtime-deployment/adapters/deployment-repository.js"
 import { Deployments } from "./features/runtime-deployment/use-cases/deployments.js"
 import { repositoryHostAdapterLayer } from "./features/repository-installations/adapters/github-repository-writer.js"
@@ -137,6 +138,7 @@ const baseApi = Layer.mergeAll(
   ManageResultDeclarations.layer,
   IngestWorkflowEvents.layer,
   GetProjectWorkflowData.layer,
+  MaintainRuntimeQuestion.layer,
   IngestBrowserWorkflowEvents.layer,
   ManageProject.layer,
   Onboarding.layer,
@@ -178,6 +180,7 @@ export function runApi<A, E>(
     | AgentConsent
     | ManageResultDeclarations
     | IngestWorkflowEvents
+    | MaintainRuntimeQuestion
     | GetProjectWorkflowData
     | IngestBrowserWorkflowEvents
     | ManageProject
