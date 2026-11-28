@@ -1,4 +1,8 @@
 import {
+  ProposeLessonSchema,
+  proposeLessonForMcp,
+} from "../workflows/propose-lesson.js"
+import {
   CompareBehaviorSchema,
   compareBehaviorForMcp,
 } from "../workflows/compare-behavior.js"
@@ -396,6 +400,30 @@ export const registerFlowmarkTools = (
           input,
           true,
           assessCoverageForMcp(identity, input),
+          extra.mcpReq.signal,
+        ),
+      ),
+  )
+  server.registerTool(
+    "propose_lesson",
+    {
+      title: "Propose runtime lesson",
+      description:
+        "Version 1 diagnostic read. Verify a stored question case or fixture and return an evidence-backed repository lesson file for human review.",
+      inputSchema: fromJsonSchema(
+        toJsonSchemaDocument(ProposeLessonSchema).schema as Parameters<
+          typeof fromJsonSchema
+        >[0],
+      ),
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async (input, extra) =>
+      toolResult(
+        await runMcpTool(
+          identity,
+          input,
+          true,
+          proposeLessonForMcp(identity, input),
           extra.mcpReq.signal,
         ),
       ),

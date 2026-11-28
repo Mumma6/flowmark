@@ -585,6 +585,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           "evaluate_release",
           "list_workflows",
           "maintain_questions",
+          "propose_lesson",
           "propose_observation_repair",
         ].sort(),
       )
@@ -623,6 +624,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         "context_for_change",
         "compare_behavior",
         "discover_boundaries",
+        "propose_lesson",
         "propose_observation_repair",
         "assess_coverage",
         "maintain_questions",
@@ -1360,6 +1362,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         "get_workflow_insights",
         "list_workflows",
         "maintain_questions",
+        "propose_lesson",
         "propose_observation_repair",
       ])
       expect(
@@ -3000,6 +3003,50 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           },
         ],
       })
+      const lessonInput = {
+        version: 1,
+        projectId: project.projectId,
+        id: "confirm-original-change",
+        revision: 1,
+        question: releaseQuestion,
+        bindingId: runtimeBinding.bindingId,
+        deploymentId: "release-after",
+        environment: "production",
+        probeId: releaseQuestion.confirmationProbe,
+        test: "test/receipt.test.ts",
+        evidence: { kind: "citation", handle: releaseInput.citationHandle },
+      }
+      const lesson = await callTool(920, "propose_lesson", lessonInput)
+      const proposal = lesson.result?.structuredContent?.proposal as
+        { file?: { contents: string; path: string } } | undefined
+      expect(proposal).toMatchObject({
+        status: "proposed",
+        file: { path: ".flowmark/lessons/confirm-original-change.json" },
+      })
+      assert.ok(proposal?.file)
+      expect(JSON.parse(proposal.file.contents)).toMatchObject({
+        questionId: releaseQuestion.id,
+        probeId: releaseQuestion.confirmationProbe,
+        path: site.path,
+        symbol: site.symbol,
+        sourceRevision: "f".repeat(40),
+        evidence: { kind: "citation", handle: releaseInput.citationHandle },
+      })
+      expect(proposal.file.contents).not.toContain(nextChange.digest)
+      for (const request of [
+        { ...lessonInput, statement: nextChange.digest },
+        { ...lessonInput, test: undefined },
+        {
+          ...lessonInput,
+          evidence: { kind: "citation", handle: expiredHandle },
+        },
+      ]) {
+        const refused = await callTool(921, "propose_lesson", request)
+        expect(
+          refused.result?.isError === true || refused.error !== undefined,
+        ).toBe(true)
+        expect(refused.result?.structuredContent).toBeUndefined()
+      }
       const expiredRelease = await callTool(912, "evaluate_release", {
         ...releaseInput,
         citationHandle: expiredHandle,
