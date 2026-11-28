@@ -116,6 +116,7 @@ const questionCitation = (
           artifactDigest: deployment.manifest.artifactDigest,
           probeId: questionProbeIds(question)[0],
         },
+        relatedProbeIds: [questionProbeIds(question)[1]],
         revision: deployment.manifest.revision,
         environment: deployment.environment,
         startedAfter: window.startedAfter,

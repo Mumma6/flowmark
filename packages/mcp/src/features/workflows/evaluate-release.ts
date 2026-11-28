@@ -1,45 +1,68 @@
+import { readAuthSecret } from "@flowmark/auth"
 import { requireAgentAccessProjectId } from "@flowmark/auth/agent-access"
 import {
-  ReleaseEvaluationInputSchema,
+  StoredReleaseEvaluationSchema,
   evaluateReleaseChange,
 } from "@flowmark/api"
 import { Effect, Schema } from "effect"
 import type { FlowmarkMcpAuthInfo } from "../../auth/claims.js"
-import { McpToolInputError } from "../../errors.js"
+import { McpToolInputError, McpToolReadError } from "../../errors.js"
+import { resolveMcpGrantFamily } from "../delegated/grant-family.js"
+import { mcpDelegatedReader } from "../delegated/reader.js"
 
 export const EvaluateReleaseSchema = Schema.Struct({
-  version: Schema.Literal(1),
+  version: Schema.Literal(2),
   projectId: Schema.String.check(Schema.isUUID()),
-  ...ReleaseEvaluationInputSchema.fields,
+  ...StoredReleaseEvaluationSchema.fields,
 })
 
 export const evaluateReleaseForMcp = Effect.fn("EvaluateRelease.execute")(
   function* (identity: FlowmarkMcpAuthInfo, raw: unknown) {
-    const input = yield* Schema.decodeUnknownEffect(EvaluateReleaseSchema, {
-      onExcessProperty: "error",
-    })(raw).pipe(
+    const { version, projectId, ...request } =
+      yield* Schema.decodeUnknownEffect(EvaluateReleaseSchema, {
+        onExcessProperty: "error",
+      })(raw).pipe(
+        Effect.mapError(
+          () =>
+            new McpToolInputError({
+              reason:
+                "Only version 2 is supported. Supply the reviewed question, deployment windows and a sealed citation handle.",
+            }),
+        ),
+      )
+    yield* requireAgentAccessProjectId("evaluate_release", projectId)
+    const family = yield* resolveMcpGrantFamily(identity)
+    const secret = yield* readAuthSecret().pipe(
       Effect.mapError(
         () =>
-          new McpToolInputError({
-            reason:
-              "Supply version 1, an authorized project, and one reviewed release question.",
+          new McpToolReadError({
+            reason: "Runtime citations are not configured.",
           }),
       ),
     )
-    yield* requireAgentAccessProjectId("evaluate_release", input.projectId)
-    const evaluation = yield* evaluateReleaseChange(input).pipe(
-      Effect.mapError(
-        () =>
-          new McpToolInputError({
-            reason: "The release input is outside the supported contract.",
-          }),
-      ),
+    const evaluation = yield* evaluateReleaseChange(
+      mcpDelegatedReader(identity, family.familyId, projectId),
+      projectId,
+      secret,
+      request,
+    ).pipe(
+      Effect.catchTags({
+        InvalidInput: (error) =>
+          Effect.fail(new McpToolInputError({ reason: String(error.cause) })),
+        Unauthorized: () =>
+          Effect.fail(
+            new McpToolReadError({
+              reason: "This grant cannot read the release evidence.",
+            }),
+          ),
+        PersistenceError: () =>
+          Effect.fail(
+            new McpToolReadError({
+              reason: "Release evidence could not be read.",
+            }),
+          ),
+      }),
     )
-    return {
-      tool: "evaluate_release" as const,
-      version: input.version,
-      projectId: input.projectId,
-      evaluation,
-    }
+    return { tool: "evaluate_release" as const, version, projectId, evaluation }
   },
 )

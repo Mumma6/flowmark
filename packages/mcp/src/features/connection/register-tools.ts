@@ -333,7 +333,7 @@ export const registerFlowmarkTools = (
     {
       title: "Evaluate release",
       description:
-        "Version 1 diagnostic read. Check one reviewed distinction against the deployed artifacts. Each case stays on the artifact that emitted it. Technical success and the deployment are not the verdict. A contrary case is separate from any rate. Expired citations and a revoked grant return no examples. The result never approves or rolls back a release.",
+        "Version 2 diagnostic read. Reopen a sealed citation under the current grant and read stored cases for selected deployment receipts. Returns artifact-scoped supporting and contrary cases. A rate requires an independent compatible population, which this read cannot establish.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(EvaluateReleaseSchema).schema as Parameters<
           typeof fromJsonSchema
