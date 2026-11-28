@@ -58,7 +58,7 @@ export function RelatedRunsTable({
                   <TableCell>
                     <Link
                       className="font-medium hover:text-highlight hover:underline"
-                      href={`/workflows/${encodeURIComponent(run.workflow)}`}
+                      href={`/runs?workflow=${encodeURIComponent(run.workflow)}`}
                     >
                       {run.workflow}
                     </Link>

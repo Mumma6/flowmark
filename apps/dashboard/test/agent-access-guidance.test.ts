@@ -77,10 +77,10 @@ it("points an enabled deployment at the read-only MCP tools", () => {
   const questions = agentExampleQuestions("Billing", "enabled")
   const prompt = questions.map((question) => question.prompt).join("\n")
   expect(prompt).toContain("get_connection")
-  expect(prompt).toContain("list_workflows")
-  expect(prompt).toContain("find_runs")
-  expect(prompt).toContain("get_run")
-  expect(prompt).toContain("get_workflow_insights")
+  expect(prompt).toContain("context_for_change")
+  expect(prompt).toContain("explain_execution")
+  expect(prompt).not.toContain("list_workflows")
+  expect(prompt).not.toContain("get_workflow_insights")
   expect(prompt).not.toContain("evidence I paste")
   const handoff = manualEvidenceHandoffIntro(
     "Billing",
@@ -117,9 +117,9 @@ it("checks an exact project before telemetry exists without confusing empty hist
     name: 'Billing "EU"',
   })
   expect(prompt).toContain("get_connection")
-  expect(prompt).toContain("list_workflows")
+  expect(prompt).toContain("context_for_change")
   expect(prompt).toContain("project ID: project-id")
-  expect(prompt).toContain("An empty workflow list is fine")
+  expect(prompt).toContain("installation scope")
   expect(prompt).toContain("If access is denied")
   expect(prompt).not.toContain("find_runs")
   expect(cursorConnectionPrompt(null)).toContain(
