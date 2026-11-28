@@ -336,3 +336,8 @@ export {
   readGitHubWriterConfig,
   repositoryHostAdapterLayer,
 } from "./features/repository-installations/adapters/github-repository-writer.js"
+
+export {
+  ProposeLessonInputSchema,
+  proposeRuntimeLesson,
+} from "./features/workflows/use-cases/propose-lesson.js"

@@ -200,6 +200,21 @@ different times within the window. When scope exceeds a read limit, narrow
 the environment or window. Missing observations and truncated samples
 remain explicit.
 
+### Propose a repository lesson
+
+`propose_lesson` verifies an authorized stored case through a fresh question
+citation or checks persisted fixture runs for the same question and artifact.
+It returns one proposed JSON file under `.flowmark/lessons/`, tied to the
+manifest source site and a repository regression test path. Its statement
+comes from the supported predicate, keeping caller and runtime text out of
+the lesson. The PR reviewer owns the decision to adopt it and checks the test.
+
+A build manifest may include up to 32 repository lessons. The Node bootstrap
+manifest script loads the proposed file after the team commits it in the
+repository. Every included lesson requires a question identity and a sealed
+citation or a verified fixture reference. Flowmark's proposal read makes no
+repository or persistence writes.
+
 ### Cite runtime evidence in a pull request
 
 When a `context_for_change` candidate includes examples, copy its `citation`
