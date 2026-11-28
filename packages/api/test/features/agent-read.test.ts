@@ -116,7 +116,15 @@ describe("delegated read use cases", () => {
                 clientId: "client",
                 authorizationCodeId: "family",
                 clientName: "test",
-                projects: [{ id: "project", name: "Project" }],
+                projects: [
+                  {
+                    id: "project",
+                    name: "Project",
+                    installationAccess: "diagnostic",
+                    installations: [],
+                    moreInstallations: false,
+                  },
+                ],
               }
             }),
           recordAuthenticated: (value) =>
@@ -133,7 +141,15 @@ describe("delegated read use cases", () => {
       ),
     )
     expect(observed).toEqual(["connection", "authenticated"])
-    expect(result.projects).toEqual([{ id: "project", name: "Project" }])
+    expect(result.projectId).toBe("project")
+    expect(result.projects).toMatchObject([
+      {
+        id: "project",
+        name: "Project",
+        installationStatus: "not-connected",
+        installations: [],
+      },
+    ])
     expect(result.readScope).toBe("flowmark:read")
   })
 })

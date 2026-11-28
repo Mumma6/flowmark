@@ -143,6 +143,24 @@ A receipt proves that a credential scoped to the binding reported the
 deployment. Keep credentials off browsers and ordinary application
 instrumentation. Provider-specific setup is separate.
 
+### Resolve the agent's connection scope
+
+Call `get_connection` to find the projects covered by the current OAuth
+grant and their repository installations. A single granted project supplies
+`projectId`. Multiple projects return their choices with a null `projectId`.
+Subsequent evidence reads require the explicit project id.
+
+A diagnostic grant can see repository, service, environment, cold-start
+status and whether a bootstrap pull request was opened. The result reports
+`not-connected` when a diagnostic project has no installation and
+`diagnostic-access-required` when its grant has only business access. Each
+project lists up to 12 installations and indicates if more exist. Issued
+credentials and provider installation identifiers are excluded.
+
+`toolContracts` lists change evidence separately from run inspection and
+reflects the supported versions of coverage, release evaluation and question
+maintenance for this deployment.
+
 ### Recording a bound observation
 
 On the server, create an emitter from the Node or Next SDK entry point. Pass the
