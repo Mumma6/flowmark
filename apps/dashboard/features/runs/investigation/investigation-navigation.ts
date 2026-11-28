@@ -55,7 +55,7 @@ export function investigationReturn(value: unknown) {
             (path) => path.startsWith("/overview"),
             () => "Back to Overview",
           ),
-          Match.orElse(() => "Back to Explore"),
+          Match.orElse(() => "Back to Evidence"),
         ),
       }),
     }),

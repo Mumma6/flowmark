@@ -35,7 +35,7 @@ export function agentClientGuides(
           ]
         : [
             "Reload this page to check the endpoint again.",
-            "You can install the SDK manually and explore evidence in Studio while the connection is unavailable.",
+            "You can install the SDK manually and inspect evidence in Studio while the connection is unavailable.",
           ],
       pasteHint:
         "Flowmark does not write your Cursor configuration. Keep write keys out of this file.",
@@ -49,9 +49,9 @@ export function cursorConnectionPrompt(
   return [
     "Use Flowmark MCP to call get_connection.",
     project
-      ? `Confirm access to project ${JSON.stringify(project.name)} (project ID: ${project.id}), then call list_workflows for that project.`
-      : "Ask me which authorized project to use, then call list_workflows for it.",
-    "Report whether both calls succeeded and whether the project is authorized. An empty workflow list is fine: instrumentation comes next. If access is denied, ask me to reconnect and approve this project. Do not request an ingestion key.",
+      ? `Confirm access to project ${JSON.stringify(project.name)} (project ID: ${project.id}), and report the installation scope when available.`
+      : "Ask me which authorized project to use, and confirm its scope.",
+    "Report whether the connection succeeded and whether the project is authorized. If access is denied, ask me to reconnect and approve this project. Start with my next code change and use context_for_change to retrieve relevant evidence.",
   ].join("\n")
 }
 
@@ -64,18 +64,18 @@ const manualExampleQuestions = (
 ): readonly AgentExampleQuestion[] => [
   {
     id: "explain-run",
-    label: "Explain one run",
-    prompt: `Remote MCP ${availability}. For ${project}, explain this run's reported outcome using only Flowmark evidence I paste. Compare its operations with suitable peers and separate observed facts from hypotheses. Do not call Flowmark tools.`,
+    label: "Check a planned change",
+    prompt: `Remote MCP ${availability}. For ${project}, I will paste a proposed change and an Evidence summary. Identify which recorded behavior the change must preserve and state what remains unknown.`,
   },
   {
     id: "failure-code",
-    label: "Failure-code increase",
-    prompt: `Remote MCP ${availability}. For ${project}, which recorded runs account for the increase in this failure code during the UTC window I specify? Cite the Studio run links I paste and distinguish missing telemetry from failure. Do not call Flowmark tools.`,
+    label: "Use a contrary case",
+    prompt: `Remote MCP ${availability}. For ${project}, use the cited case and diff I supply to suggest a regression test for the intended guarantee.`,
   },
   {
     id: "workflow-change",
-    label: "Workflow result change",
-    prompt: `Remote MCP ${availability}. For ${project}, what changed in this workflow's declared business results between the two UTC periods I provide? Use only the Studio evidence I paste, respect coverage limits, and do not invent history Flowmark did not retain.`,
+    label: "Find an evidence gap",
+    prompt: `Remote MCP ${availability}. For ${project}, use the Coverage exception I provide to identify the observation or link needed for this decision.`,
   },
 ]
 
@@ -88,18 +88,18 @@ export function agentExampleQuestions(
     Match.when("enabled", (): readonly AgentExampleQuestion[] => [
       {
         id: "explain-run",
-        label: "Explain one run",
-        prompt: `Explain what happened in one recorded run for ${project}. Confirm the project and available tools with get_connection. If the process is unknown, use list_workflows. Use find_runs with the UTC window I specify (at most 31 days), then get_run for the returned run ID and the relevant page. Cite the run and evidence link when available. Separate recorded facts, inferences from source and recommendations. If the read is empty, incomplete or denied, explain what remains unknown.`,
+        label: "Check a planned change",
+        prompt: `For ${project}, use get_connection to confirm the project. Use context_for_change with my repository, change and an explicit UTC window. Explain which recorded behavior should influence the patch and what remains unknown.`,
       },
       {
         id: "failure-code",
-        label: "Failure-code increase",
-        prompt: `For ${project}, call find_runs for this failure code during the UTC window I specify. Cite the returned run links. Missing telemetry is not the same as a recorded failure.`,
+        label: "Write a regression test",
+        prompt: `For ${project}, use context_for_change to find a relevant contrary case for my diff. Use explain_execution for the returned execution if needed. Propose a test for the intended guarantee and cite the evidence.`,
       },
       {
         id: "workflow-change",
-        label: "Workflow result change",
-        prompt: `For ${project}, call get_workflow_insights for the declared business results across the two UTC periods I provide. Respect the returned coverage limits. Do not invent history the tool did not return.`,
+        label: "Find an evidence gap",
+        prompt: `For ${project}, use context_for_change to explain what is missing for the proposed decision. Point me to Evidence or Coverage for the relevant case or exception.`,
       },
     ]),
     Match.when("unavailable", () =>
@@ -144,9 +144,9 @@ export function manualEvidenceHandoffIntro(
         "Remote MCP read tools are available on this deployment. Copying this text does not grant access.",
         "Steps:",
         "1. Register the MCP endpoint shown in Studio. Use OAuth and approve only the projects you select.",
-        "2. Confirm the authorized project and tools with get_connection. Use list_workflows when the process is unknown.",
-        "3. Call find_runs with an explicit UTC window of at most 31 days. Pass a returned run ID to get_run for the summary and a relevant evidence page.",
-        "4. Open a returned Studio link when you want the supporting evidence on screen. A link grants no access.",
+        "2. Confirm the authorized project and tools with get_connection.",
+        "3. Use context_for_change with the repository, the planned change and a UTC window of up to 31 days. Open a supporting execution with explain_execution.",
+        "4. Open the citation in Evidence and check unresolved questions in Coverage.",
         "Do not paste an ingestion key, browser key, or dashboard cookie. Business correctness is not verified by Flowmark.",
       ].join("\n"),
     ),
@@ -185,7 +185,7 @@ export function agentAccessIntroCopy(kind: AgentAccessKind): {
 }
 
 export function connectPageDescription(): string {
-  return "Give Cursor read access to your Flowmark data. Investigate executions, failures and reported business outcomes alongside your code."
+  return "Give Cursor read access to the evidence relevant to your next code change."
 }
 
 export function agentHandoffPresentation(kind: AgentAccessKind): {

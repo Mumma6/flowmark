@@ -25,7 +25,7 @@ const requestFor = (href: string) =>
     readExplorerFilters(new URL(href, "https://studio.example").searchParams),
   )
 
-const pages = commandPages("https://docs.example/docs/introduction")
+const pages = commandPages()
 
 describe("command palette search", () => {
   it("offers navigation pages before a query and filters them by label or keyword", () => {
@@ -34,13 +34,6 @@ describe("command palette search", () => {
       "runs",
       "coverage",
       "settings",
-      "setup-help",
-      "documentation",
-      "troubleshooting",
-      "security-privacy",
-      "product-issue",
-      "private-support",
-      "security-report",
     ])
     expect(filterCommandPages(pages, "run").map((page) => page.id)).toEqual([
       "runs",
@@ -48,15 +41,8 @@ describe("command palette search", () => {
     expect(filterCommandPages(pages, "KEYS").map((page) => page.id)).toEqual([
       "settings",
     ])
-    expect(filterCommandPages(pages, "docs")[0]?.href).toBe(
-      "https://docs.example/docs/introduction",
-    )
-    expect(filterCommandPages(pages, "troubleshooting")[0]?.id).toBe(
-      "troubleshooting",
-    )
-    expect(filterCommandPages(pages, "vulnerability")[0]?.id).toBe(
-      "security-report",
-    )
+    expect(filterCommandPages(pages, "workflows")).toEqual([])
+    expect(filterCommandPages(pages, "insights")).toEqual([])
   })
 
   it("matches project names only after the query has text", () => {
@@ -210,7 +196,7 @@ describe("Studio search to Explore", () => {
     expect(detail.pathname).toBe("/runs/run%2F1")
     expect(investigationReturn(detail.searchParams.get("from"))).toEqual({
       href: from,
-      label: "Back to Explore",
+      label: "Back to Evidence",
     })
     expect(
       requestFor(investigationReturn(detail.searchParams.get("from")).href),

@@ -64,7 +64,7 @@ export function connectSetupStages(
       label: progress.hasRuns ? "Evidence observed" : "Awaiting first evidence",
       detail: progress.hasRuns
         ? "This project has recorded runs. Open Runs to inspect timeline and reported outcomes."
-        : "Run your process in the application, then open Explore. A saved key alone does not prove telemetry is arriving.",
+        : "Run your process in the application, then open Evidence. A saved key alone does not prove telemetry is arriving.",
       complete: progress.hasRuns,
     },
   ]

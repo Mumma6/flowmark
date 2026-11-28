@@ -1,5 +1,4 @@
 import { Array as EffectArray } from "effect"
-import { helpDestinations } from "../support/help-destinations"
 import type { RouterOutputs } from "../platform/api-types"
 import {
   explorerDefaults,
@@ -13,39 +12,25 @@ export { exploreHref }
 export const commandSearchDebounceMs = 300
 
 export type CommandPage = {
-  readonly id:
-    | "connect"
-    | "runs"
-    | "coverage"
-    | "settings"
-    | "setup-help"
-    | "documentation"
-    | "troubleshooting"
-    | "security-privacy"
-    | "product-issue"
-    | "private-support"
-    | "security-report"
+  readonly id: "connect" | "runs" | "coverage" | "settings"
   readonly label: string
   readonly href: string
   readonly keywords: string
-  readonly external: boolean
 }
 
-export function commandPages(docsUrl: string): readonly CommandPage[] {
+export function commandPages(): readonly CommandPage[] {
   return [
     {
       id: "connect",
       label: "Connections and policy",
       href: "/connect",
       keywords: "connect access grants policy",
-      external: false,
     },
     {
       id: "runs",
       label: "Evidence",
       href: "/runs",
       keywords: "history executions runs citation evidence",
-      external: false,
     },
     {
       id: "coverage",
@@ -53,29 +38,13 @@ export function commandPages(docsUrl: string): readonly CommandPage[] {
       href: "/coverage",
       keywords:
         "coverage exceptions unavailable waiting stale revoked forbidden",
-      external: false,
     },
     {
       id: "settings",
       label: "Settings",
       href: "/settings",
       keywords: "keys account project appearance",
-      external: false,
     },
-    {
-      id: "setup-help",
-      label: "Setup help",
-      href: "/account/help",
-      keywords: "help onboarding guide",
-      external: false,
-    },
-    ...helpDestinations(docsUrl).map((destination) => ({
-      id: destination.id,
-      label: destination.label,
-      href: destination.href,
-      keywords: `docs ${destination.label} ${destination.description}`,
-      external: true,
-    })),
   ]
 }
 

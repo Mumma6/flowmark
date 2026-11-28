@@ -1,1 +1,1 @@
-export { StudioExplore as default } from "../../features/explore/explore-page"
+export { ProjectRuns as default } from "../../features/runs/explorer/runs-page"

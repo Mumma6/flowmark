@@ -49,7 +49,7 @@ it("builds manual setup snippets and recovery copy for the validated origin", ()
   expect(recovery.copyFailure).toContain("clipboard")
   expect(manualWorkflowSnippet).toContain('"@flowmarkdev/node/next"')
   expect(manualWorkflowSnippet).toContain(
-    'workflow("invoice.import", () => importInvoices())',
+    'workflow("payment.reconcile", () => reconcilePayment())',
   )
   expect(manualWorkflowSnippet).not.toMatch(
     /\.flush\(|\.shutdown\(|\.operation\(|\.done\(/,

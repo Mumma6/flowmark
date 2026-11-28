@@ -65,7 +65,7 @@ it("returns to the exact Studio Explore population while preserving advanced evi
   )
   expect(investigationReturn(target.searchParams.get("from"))).toEqual({
     href,
-    label: "Back to Explore",
+    label: "Back to Evidence",
   })
 })
 

@@ -131,8 +131,8 @@ export function CursorConnectionSetup() {
           onCopyFailed={markCopyFailed}
         />
         <p className="text-xs leading-6 text-muted-foreground">
-          Paste the check into Cursor. Both tool calls should succeed; an empty
-          process list is fine.
+          Paste the check into Cursor to confirm project access. Then give
+          Cursor a code change to investigate.
         </p>
         <details className="text-xs leading-6 text-muted-foreground">
           <summary className="cursor-pointer">
