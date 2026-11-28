@@ -12,6 +12,8 @@ import { and, eq, like, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import {
   createDatabase,
+  deploymentBindings,
+  repositoryInstallations,
   jwks,
   oauthClient,
   oauthClientResource,
@@ -381,6 +383,66 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         }).pipe(Effect.provideService(Database, connection.db)),
       )
 
+      const secondProject = await Effect.runPromise(
+        createOwnedProject(memberUser, {
+          workspace: "MCP second workspace",
+          project: "MCP second project",
+        }).pipe(Effect.provideService(Database, connection.db)),
+      )
+      const install = async (
+        targetProjectId: string,
+        environment: string,
+        opened: boolean,
+      ) => {
+        const id = randomUUID()
+        const bindingId = randomUUID()
+        await connection.db.insert(deploymentBindings).values({
+          id: bindingId,
+          projectId: targetProjectId,
+          repository: "example/checkout",
+          service: "worker",
+          environment,
+          secretHash: "synthetic-digest",
+        })
+        await connection.db.insert(repositoryInstallations).values({
+          id,
+          bindingId,
+          projectId: targetProjectId,
+          repository: "example/checkout",
+          service: "worker",
+          environment,
+          host: "github",
+          runtime: "node",
+          externalInstallationId: "synthetic-provider-installation",
+          policy: {
+            allowedNamespaces: [],
+            retentionDays: 30,
+            maxEventBytes: 4096,
+            maxOverheadMs: 10,
+            maxEventsPerMinute: 60,
+            allowRawPayloads: false,
+          },
+          coldStartStatus: opened
+            ? "pending-eligible-traffic"
+            : "pending-deployment-receipt",
+          ...(opened
+            ? {
+                prBranch: "flowmark/connect-worker-staging",
+                prNumber: 1,
+                prUrl: "https://github.com/example/checkout/pull/1",
+                prHeadSha: "a".repeat(40),
+              }
+            : {}),
+        })
+        return id
+      }
+      const pendingInstallation = await install(projectId, "production", false)
+      const openedInstallation = await install(projectId, "staging", true)
+      const foreignInstallation = await install(
+        secondProject.projectId,
+        "fixture",
+        false,
+      )
       const workflowId = randomUUID()
       const selectedRunId = randomUUID()
       await connection.db
@@ -624,6 +686,117 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         "maintain_questions",
         "evaluate_release",
       ])
+      expect(payload.result?.structuredContent).toMatchObject({
+        projectId,
+        projects: [
+          {
+            id: projectId,
+            installationStatus: "connected",
+            installations: [
+              {
+                id: pendingInstallation,
+                repository: "example/checkout",
+                service: "worker",
+                environment: "production",
+                coldStartStatus: "pending-deployment-receipt",
+                pullRequestStatus: "pr-not-opened",
+              },
+              {
+                id: openedInstallation,
+                environment: "staging",
+                coldStartStatus: "pending-eligible-traffic",
+                pullRequestStatus: "opened",
+              },
+            ],
+          },
+        ],
+        toolContracts: {
+          versioned: {
+            assess_coverage: {
+              version: 2,
+              readsStoredEvidence: true,
+              unsupportedVersions: [1],
+            },
+          },
+        },
+      })
+      expect(JSON.stringify(payload)).not.toContain(foreignInstallation)
+      expect(JSON.stringify(payload)).not.toContain(
+        "synthetic-provider-installation",
+      )
+      expect(JSON.stringify(payload)).not.toContain("synthetic-digest")
+      await connection.db.insert(agentAccessGrantProjects).values({
+        authorizationCodeId,
+        projectId: secondProject.projectId,
+      })
+      const choices = await readMcpJsonBody<{
+        result?: { isError?: boolean; structuredContent?: unknown }
+        error?: unknown
+      }>(
+        await handleMcpPost(
+          mcpRequest(
+            {
+              jsonrpc: "2.0",
+              id: 802,
+              method: "tools/call",
+              params: { name: "get_connection", arguments: {} },
+            },
+            sessionHeaders,
+          ),
+        ),
+      )
+      expect(choices.result?.structuredContent).toMatchObject({
+        projectId: null,
+        projects: expect.arrayContaining([
+          expect.objectContaining({ id: projectId }),
+          expect.objectContaining({
+            id: secondProject.projectId,
+            installations: [
+              expect.objectContaining({ id: foreignInstallation }),
+            ],
+          }),
+        ]),
+      })
+      const guessed = await readMcpJsonBody<{
+        result?: { isError?: boolean; structuredContent?: unknown }
+        error?: unknown
+      }>(
+        await handleMcpPost(
+          mcpRequest(
+            {
+              jsonrpc: "2.0",
+              id: 803,
+              method: "tools/call",
+              params: {
+                name: "context_for_change",
+                arguments: {
+                  version: 1,
+                  repository: "example/checkout",
+                  files: ["src/payments.ts"],
+                  startedAfter: "2026-11-02T00:00:00.000Z",
+                  startedBefore: "2026-11-03T00:00:00.000Z",
+                },
+              },
+            },
+            sessionHeaders,
+          ),
+        ),
+      )
+      expect(
+        guessed.result?.isError === true || guessed.error !== undefined,
+      ).toBe(true)
+      expect(guessed.result?.structuredContent).toBeUndefined()
+      await connection.db
+        .delete(agentAccessGrantProjects)
+        .where(
+          and(
+            eq(
+              agentAccessGrantProjects.authorizationCodeId,
+              authorizationCodeId,
+            ),
+            eq(agentAccessGrantProjects.projectId, secondProject.projectId),
+          ),
+        )
       const resourceUri = "ui://flowmark/run-evidence/v1.html"
       const uiMeta = {
         "io.modelcontextprotocol/protocolVersion": "2026-07-28",

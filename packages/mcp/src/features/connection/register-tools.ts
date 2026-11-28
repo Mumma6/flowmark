@@ -107,7 +107,7 @@ const registerConnectionTool = (
     {
       title: "Get connection",
       description:
-        "Return the current OAuth grant, effective project scope, and which investigation tools are enabled on this deployment.",
+        "Return the current OAuth grant, granted project and repository installation choices, and the enabled evidence contracts. A single granted project supplies its id. Later evidence reads require an explicit project id.",
       inputSchema: fromJsonSchema(connectionInputJsonSchema),
       annotations: { readOnlyHint: true, destructiveHint: false },
     },
