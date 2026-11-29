@@ -287,7 +287,10 @@ export {
   StoredCoverageInputSchema,
 } from "./features/workflows/use-cases/assess-coverage.js"
 export { maintainQuestionRepair } from "./features/workflows/use-cases/maintain-question.js"
-export { evaluateReleaseChange } from "./features/workflows/use-cases/evaluate-release.js"
+export {
+  evaluateReleaseChange,
+  StoredReleaseEvaluationSchema,
+} from "./features/workflows/use-cases/evaluate-release.js"
 export {
   DeployedBoundarySchema,
   EvidenceEstateInputSchema,

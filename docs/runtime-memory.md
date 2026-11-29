@@ -290,3 +290,22 @@ results without persisting a reusable result record. Coverage therefore reports
 both discovery and fixture readiness as `unknown`. A supplied label cannot
 establish either state. The pure fixture evaluator remains available to local
 contract fixtures, separate from the authorized public read.
+
+### Stored release evaluation
+
+`evaluate_release` requires `version: 2`, a reviewed question declaration, a
+binding and environment, one or two after deployment receipts, an optional
+before receipt, and their run-start windows. Pass the sealed fragment of a
+runtime citation URL as `citationHandle`, the ordinary regression test path,
+and the intended guarantee. The API reopens that citation under the caller's
+current project grant before selecting cases. A missing, invalid, expired or
+inaccessible citation yields no examples.
+
+Supporting and contrary cases come from the stored predicate observations on
+each selected emitting artifact. A completed run can still contradict the
+guarantee. The result highlights a contrary after case even when the population
+is unknown. This read returns examples and withholds the rate because it cannot
+establish an independent compatible population. A window can also be waiting
+for maturity or use incompatible behavior revisions. The result makes no
+causal claim. Version 1 caller cases, business labels and citation states are
+unsupported.

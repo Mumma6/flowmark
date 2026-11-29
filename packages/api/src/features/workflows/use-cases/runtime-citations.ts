@@ -7,12 +7,17 @@ import {
 import { RuntimeProbeReferenceSchema } from "@flowmarkdev/core"
 import { Effect, Schema } from "effect"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
-import { User } from "../models/project-reader.js"
+import { User, type ProjectReader } from "../models/project-reader.js"
 
 const Uuid = Schema.String.check(Schema.isUUID())
 const CitationSelection = Schema.Struct({
   projectId: Uuid,
   probe: RuntimeProbeReferenceSchema,
+  relatedProbeIds: Schema.optional(
+    Schema.Array(RuntimeProbeReferenceSchema.fields.probeId).check(
+      Schema.isMaxLength(2),
+    ),
+  ),
   revision: Schema.String,
   environment: Schema.String,
   startedAfter: Schema.String,
@@ -29,7 +34,7 @@ const CitationSelection = Schema.Struct({
       selection: Schema.Literals(["representative", "contrasting"]),
       eventIds: Schema.Array(Uuid).check(
         Schema.isMinLength(1),
-        Schema.isMaxLength(12),
+        Schema.isMaxLength(25),
       ),
     }),
   ).check(Schema.isMinLength(1), Schema.isMaxLength(2)),
@@ -91,79 +96,94 @@ function openRuntimeCitation(secret: string, handle: string) {
   }
 }
 
-export const resolveRuntimeCitation = Effect.fn("resolveRuntimeCitation")(
-  function* (userId: string, secret: string, handle: string, now = Date.now()) {
-    const selection = openRuntimeCitation(secret, handle)
-    if (!selection || selection.asOf + lifetimeMs <= now) {
-      return { status: "expired-or-invalid" as const }
-    }
-    const queries = yield* GetProjectWorkflowData
-    const reader = User({
-      userId,
-      projectId: selection.projectId,
+export const readRuntimeCitation = Effect.fn("readRuntimeCitation")(function* (
+  secret: string,
+  handle: string,
+  readerForProject: (projectId: string) => ProjectReader | undefined,
+  now = Date.now(),
+) {
+  const selection = openRuntimeCitation(secret, handle)
+  if (!selection || selection.asOf + lifetimeMs <= now) {
+    return { status: "expired-or-invalid" as const }
+  }
+  const reader = readerForProject(selection.projectId)
+  if (!reader) {
+    return { status: "evidence-unavailable" as const }
+  }
+  const queries = yield* GetProjectWorkflowData
+  const pages = yield* Effect.forEach(selection.examples, (example) =>
+    queries
+      .runEventPage(reader, {
+        runId: example.runId,
+        eventIds: example.eventIds,
+        limit: example.eventIds.length,
+        observationsOnly: true,
+      })
+      .pipe(Effect.catchTag("InvalidInput", () => Effect.succeed(null))),
+  )
+  const examples = selection.examples.map(({ eventIds, ...example }, index) => {
+    const events = pages[index]?.events.flatMap((event) => {
+      const runtime = event.runtimeObservation
+      const probe = runtime?.observation.probe
+      if (
+        runtime?.binding.status !== "bound" ||
+        probe?.bindingId !== selection.probe.bindingId ||
+        probe.deploymentId !== selection.probe.deploymentId ||
+        probe.artifactDigest !== selection.probe.artifactDigest ||
+        (probe.probeId !== selection.probe.probeId &&
+          !selection.relatedProbeIds?.includes(probe.probeId))
+      ) {
+        return []
+      }
+      return [
+        {
+          id: event.id,
+          type: event.type,
+          step: event.step,
+          timestamp: event.timestamp,
+          runtimeObservation: runtime,
+        },
+      ]
     })
-    const pages = yield* Effect.forEach(selection.examples, (example) =>
-      queries
-        .runEventPage(reader, {
-          runId: example.runId,
-          eventIds: example.eventIds,
-          limit: example.eventIds.length,
-          observationsOnly: true,
-        })
-        .pipe(Effect.catchTag("InvalidInput", () => Effect.succeed(null))),
+    const ordered = eventIds.map((id) =>
+      events?.find((event) => event.id === id),
     )
-    const examples = selection.examples.map(
-      ({ eventIds, ...example }, index) => {
-        const events = pages[index]?.events.flatMap((event) => {
-          const runtime = event.runtimeObservation
-          const probe = runtime?.observation.probe
-          if (
-            runtime?.binding.status !== "bound" ||
-            probe?.bindingId !== selection.probe.bindingId ||
-            probe.deploymentId !== selection.probe.deploymentId ||
-            probe.artifactDigest !== selection.probe.artifactDigest ||
-            probe.probeId !== selection.probe.probeId
-          ) {
-            return []
-          }
-          return [
-            {
-              id: event.id,
-              type: event.type,
-              step: event.step,
-              timestamp: event.timestamp,
-              runtimeObservation: runtime,
-            },
-          ]
-        })
-        const ordered = eventIds.map((id) =>
-          events?.find((event) => event.id === id),
-        )
-        return {
-          ...example,
-          events: ordered.filter((event) => event !== undefined),
-        }
-      },
-    )
-    if (
-      examples.some(
-        ({ events }, index) =>
-          events.length !== selection.examples[index]?.eventIds.length,
-      )
-    ) {
-      return { status: "evidence-unavailable" as const }
-    }
     return {
-      status: "exact" as const,
-      asOf: new Date(selection.asOf).toISOString(),
-      revision: selection.revision,
-      environment: selection.environment,
-      probe: selection.probe,
-      startedAfter: selection.startedAfter,
-      startedBefore: selection.startedBefore,
-      matchedRuns: selection.matchedRuns,
-      sampleIncomplete: selection.sampleIncomplete,
-      examples,
+      ...example,
+      events: ordered.filter((event) => event !== undefined),
     }
-  },
-)
+  })
+  if (
+    examples.some(
+      ({ events }, index) =>
+        events.length !== selection.examples[index]?.eventIds.length,
+    )
+  ) {
+    return { status: "evidence-unavailable" as const }
+  }
+  return {
+    status: "exact" as const,
+    asOf: new Date(selection.asOf).toISOString(),
+    revision: selection.revision,
+    environment: selection.environment,
+    probe: selection.probe,
+    startedAfter: selection.startedAfter,
+    startedBefore: selection.startedBefore,
+    matchedRuns: selection.matchedRuns,
+    sampleIncomplete: selection.sampleIncomplete,
+    examples,
+  }
+})
+
+export const resolveRuntimeCitation = (
+  userId: string,
+  secret: string,
+  handle: string,
+  now = Date.now(),
+) =>
+  readRuntimeCitation(
+    secret,
+    handle,
+    (projectId) => User({ userId, projectId }),
+    now,
+  )

@@ -39,7 +39,11 @@ import {
   studioRunSelection,
 } from "../../../dashboard/features/runs/investigation/investigation-selection"
 import { readAuthSecret } from "@flowmark/auth"
-import { resolveRuntimeCitation, runApi } from "@flowmark/api"
+import {
+  resolveRuntimeCitation,
+  runApi,
+  sealRuntimeCitation,
+} from "@flowmark/api"
 import { appRouter } from "../../src/adapters/trpc/router"
 import {
   LATEST_PROTOCOL_VERSION,
@@ -2775,6 +2779,249 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         vi.stubEnv("DATABASE_URL", previousDatabase)
         unavailableLog.mockRestore()
       }
+      const releaseWorkflow = "acceptance.runtime.release"
+      const releaseQuestion = {
+        version: 1,
+        id: "booking.confirmation-link",
+        revision: 1,
+        text: "Does the later confirmation name the original booking change?",
+        scope: { repository, service: "worker", workflow: releaseWorkflow },
+        behaviorId: "booking.reschedule",
+        behaviorRevision: "1",
+        choices: [
+          "Reconcile the same change.",
+          "Treat a different change separately.",
+        ],
+        eligibleUnit: "logical-request",
+        predicate: "confirmation-for-same-change",
+        attemptProbe: "release-attempt",
+        confirmationProbe: "release-confirmation",
+        changeNamespace: "booking",
+        maturity: "completed-fixture-transaction",
+        fixture: "release-confirmation",
+      }
+      const releaseSamples = [
+        {
+          deploymentId: "release-before",
+          letter: "e",
+          day: "2026-10-28",
+          change: firstChange,
+        },
+        {
+          deploymentId: "release-after",
+          letter: "f",
+          day: "2026-11-04",
+          change: nextChange,
+        },
+      ]
+      for (const sample of releaseSamples) {
+        const artifactDigest = `sha256:${sample.letter.repeat(64)}`
+        const registered = await recordDeployment(
+          new Request(`${testOrigin}/v1/deployments`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${runtimeBinding.token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              bindingId: runtimeBinding.bindingId,
+              deploymentId: sample.deploymentId,
+              manifest: {
+                version: 1,
+                repository,
+                artifactDigest,
+                revision: sample.letter.repeat(40),
+                probes: [
+                  releaseQuestion.attemptProbe,
+                  releaseQuestion.confirmationProbe,
+                ].map((probeId) => ({
+                  probeId,
+                  behaviorId: releaseQuestion.behaviorId,
+                  behaviorRevision: "1",
+                  location: site,
+                })),
+              },
+            }),
+          }),
+        )
+        expect(registered.status).toBe(200)
+        const run = {
+          workflow: releaseWorkflow,
+          runId: sample.deploymentId,
+          timestamp: `${sample.day}T00:00:00.000Z`,
+        }
+        await store({ ...run, type: "started" })
+        for (const [probeId, change, minute] of [
+          [releaseQuestion.attemptProbe, firstChange, "01"],
+          [releaseQuestion.confirmationProbe, sample.change, "02"],
+        ] as const) {
+          await store({
+            ...run,
+            timestamp: `${sample.day}T00:${minute}:00.000Z`,
+            type: "step",
+            step: "runtime.observation",
+            observation: {
+              kind: "observation",
+              references: [change],
+              probe: {
+                bindingId: runtimeBinding.bindingId,
+                deploymentId: sample.deploymentId,
+                artifactDigest,
+                probeId,
+              },
+            },
+          })
+        }
+        await store({
+          ...run,
+          timestamp: `${sample.day}T00:03:00.000Z`,
+          type: "completed",
+        })
+      }
+      const releaseContext = await callTool(910, "context_for_change", {
+        ...contextScope,
+        symbols: [site.symbol],
+        question: releaseQuestion,
+        startedAfter: windows.previousStartedAfter,
+      })
+      const releaseEvidence = releaseContext.result?.structuredContent
+        ?.questionEvidence as
+        | {
+            differentChange?: {
+              citation: string
+              runId: string
+              startedAt: string
+              eventIds: string[]
+            }
+          }
+        | undefined
+      const releaseCase = releaseEvidence?.differentChange
+      assert.ok(
+        releaseCase?.citation,
+        releaseContext.result?.content?.[0]?.text ??
+          "Missing cited contrary case",
+      )
+      const releaseInput = {
+        version: 2,
+        projectId: project.projectId,
+        question: releaseQuestion,
+        bindingId: runtimeBinding.bindingId,
+        environment: "production",
+        before: {
+          deploymentId: "release-before",
+          startedAfter: windows.previousStartedAfter,
+          startedBefore: windows.previousStartedBefore,
+        },
+        after: {
+          deploymentIds: ["release-after"],
+          startedAfter: windows.currentStartedAfter,
+          startedBefore: windows.currentStartedBefore,
+        },
+        maturityDelayMs: 0,
+        test: "test/receipt.test.ts",
+        guarantee: "Only matching confirmations settle the original attempt.",
+        citationHandle: new URL(releaseCase.citation).hash.slice(1),
+      }
+      const verifiedRelease = await callTool(
+        911,
+        "evaluate_release",
+        releaseInput,
+      )
+      expect(
+        verifiedRelease.result?.structuredContent?.evaluation,
+      ).toMatchObject({
+        rate: null,
+        status: "inconclusive",
+        reason: "missing-compatible-population",
+        supporting: [
+          expect.objectContaining({
+            deploymentId: "release-before",
+            executionStatus: "Completed",
+          }),
+        ],
+        contrary: [
+          expect.objectContaining({
+            deploymentId: "release-after",
+            executionStatus: "Completed",
+          }),
+        ],
+        counterexample: { deploymentId: "release-after" },
+      })
+      expect(JSON.stringify(verifiedRelease)).not.toContain(nextChange.digest)
+      const waitingNow = await callTool(916, "evaluate_release", {
+        ...releaseInput,
+        before: undefined,
+        after: {
+          deploymentIds: ["release-after"],
+          startedAfter: new Date(Date.now() - 86_400_000).toISOString(),
+          startedBefore: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+      })
+      expect(waitingNow.result?.structuredContent?.evaluation).toMatchObject({
+        status: "waiting",
+        rate: null,
+      })
+      const incompatibleRelease = await callTool(917, "evaluate_release", {
+        ...releaseInput,
+        question: { ...releaseQuestion, behaviorRevision: "2" },
+      })
+      expect(
+        incompatibleRelease.result?.structuredContent?.evaluation,
+      ).toMatchObject({
+        reason: "incompatible-meaning",
+        rate: null,
+        supporting: [],
+        contrary: [],
+      })
+      const expiredHandle = sealRuntimeCitation(secret, {
+        projectId: project.projectId,
+        probe: {
+          bindingId: runtimeBinding.bindingId,
+          deploymentId: "release-after",
+          artifactDigest: `sha256:${"f".repeat(64)}`,
+          probeId: releaseQuestion.attemptProbe,
+        },
+        relatedProbeIds: [releaseQuestion.confirmationProbe],
+        revision: "f".repeat(40),
+        environment: "production",
+        startedAfter: windows.currentStartedAfter,
+        startedBefore: windows.currentStartedBefore,
+        asOf: Date.now() - 86_400_001,
+        matchedRuns: 1,
+        sampleIncomplete: false,
+        examples: [
+          {
+            runId: releaseCase.runId,
+            startedAt: releaseCase.startedAt,
+            status: "Completed",
+            outcome: null,
+            selection: "contrasting",
+            eventIds: releaseCase.eventIds,
+          },
+        ],
+      })
+      const expiredRelease = await callTool(912, "evaluate_release", {
+        ...releaseInput,
+        citationHandle: expiredHandle,
+      })
+      expect(
+        expiredRelease.result?.structuredContent?.evaluation,
+      ).toMatchObject({
+        reason: "citation-unavailable",
+        supporting: [],
+        contrary: [],
+      })
+      for (const arguments_ of [
+        { ...releaseInput, version: 1 },
+        { ...releaseInput, cases: [{ business: "intended" }] },
+        { ...releaseInput, citation: { status: "open" } },
+      ]) {
+        const rejected = await callTool(913, "evaluate_release", arguments_)
+        expect(
+          rejected.result?.isError === true || rejected.error !== undefined,
+        ).toBe(true)
+        expect(rejected.result?.structuredContent).toBeUndefined()
+      }
       await connection.db
         .delete(projectMembers)
         .where(
@@ -2934,6 +3181,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       }>(await independentRead())
       expect(independentAfterRevoke.result?.isError).toBe(true)
       expect(independentAfterRevoke.result?.structuredContent).toBeUndefined()
+      const revokedRelease = await callTool(
+        914,
+        "evaluate_release",
+        releaseInput,
+      )
+      expect(revokedRelease.result?.isError).toBe(true)
+      expect(revokedRelease.result?.structuredContent).toBeUndefined()
       const revoked = await callTool(14, "get_connection", {})
       expect(revoked.result?.isError).toBe(true)
       const revokedExecution = await callTool(

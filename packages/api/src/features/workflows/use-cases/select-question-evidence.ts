@@ -4,7 +4,7 @@ import type {
   StoredRuntimeObservation,
 } from "@flowmarkdev/core"
 import { questionProbeIds } from "@flowmarkdev/core"
-import { Array, Effect, Option } from "effect"
+import { Array, Effect, Option, Result } from "effect"
 import {
   InvalidInput,
   PersistenceError,
@@ -133,6 +133,7 @@ export const selectQuestionEvidence: (
         },
       } satisfies QuestionEvidenceSelection
     }
+    const probeIds = questionProbeIds(question)
     const mapping = {
       manifestDigest: deployment.manifestDigest,
       environment: deployment.environment,
@@ -235,7 +236,12 @@ export const selectQuestionEvidence: (
               outcome: run.outcome ?? null,
               distinction: classified.distinction,
               reason: classified.reason,
-              eventIds: Array.map(matched, ({ eventId }) => eventId),
+              eventIds: Array.filterMap(matched, ({ eventId, stored }) =>
+                stored.observation.probe &&
+                probeIds.includes(stored.observation.probe.probeId)
+                  ? Result.succeed(eventId)
+                  : Result.fail(undefined),
+              ),
               examinedRank,
             },
           }
