@@ -11,6 +11,7 @@ import {
   Unauthorized,
 } from "../../../errors.js"
 import type { ProjectReader } from "../models/project-reader.js"
+import type { RunEventPage } from "../models/runs.js"
 import {
   classifyQuestionDistinction,
   questionRecommendedAction,
@@ -20,7 +21,7 @@ import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
 const RECENT_CONTEXT_SAMPLE = 4
 const QUESTION_PAGE_SIZE = 25
 const QUESTION_SCAN_CAP = 100
-const QUESTION_EVENT_LIMIT = 25
+export const QUESTION_EVENT_LIMIT = 25
 
 export type SelectedQuestionCase = Readonly<{
   readonly runId: string
@@ -51,7 +52,7 @@ export type QuestionEvidenceSelection = Readonly<{
   }>
 }>
 
-const probeSitesDeclared = (
+export const questionProbeSitesDeclared = (
   deployment: DeployedArtifactMapping,
   question: RuntimeQuestionEvidence,
 ) =>
@@ -98,6 +99,52 @@ const observationsForRun = (
     }),
   )
 
+export function classifyQuestionObservationPage(
+  page: RunEventPage,
+  deployment: DeployedArtifactMapping,
+  question: RuntimeQuestionEvidence,
+) {
+  if (page.nextCursor !== null || page.totalEvents !== page.events.length) {
+    return { kind: "truncated-event-page" as const }
+  }
+  const context = {
+    bindingId: deployment.bindingId,
+    deploymentId: deployment.deploymentId,
+    artifactDigest: deployment.manifest.artifactDigest,
+    behaviorId: question.behaviorId,
+  }
+  const matched = observationsForRun(page.events, context)
+  if (matched.length === 0) {
+    return { kind: "skip" as const }
+  }
+  const classified = classifyQuestionDistinction(
+    Array.map(matched, ({ stored }) => stored),
+    question,
+    {
+      ...context,
+      allowedChangeNamespaces: [question.changeNamespace],
+      environment: deployment.environment,
+      sourceRevision: deployment.manifest.revision,
+    },
+    deployment,
+  )
+  if (classified.status === "inconclusive") {
+    return { kind: "inconclusive" as const, reason: classified.reason }
+  }
+  const probeIds = questionProbeIds(question)
+  return {
+    kind: "observed" as const,
+    distinction: classified.distinction,
+    reason: classified.reason,
+    eventIds: Array.filterMap(matched, ({ eventId, stored }) =>
+      stored.observation.probe &&
+      probeIds.includes(stored.observation.probe.probeId)
+        ? Result.succeed(eventId)
+        : Result.fail(undefined),
+    ),
+  }
+}
+
 type QuestionEvidenceError = PersistenceError | Unauthorized | InvalidInput
 
 export const selectQuestionEvidence: (
@@ -113,7 +160,7 @@ export const selectQuestionEvidence: (
 > = Effect.fn("selectQuestionEvidence")(
   function* (reader, window, deployment, question, mode) {
     const reads = yield* GetProjectWorkflowData
-    if (!probeSitesDeclared(deployment, question)) {
+    if (!questionProbeSitesDeclared(deployment, question)) {
       return {
         deployment,
         sameChange: null,
@@ -133,25 +180,6 @@ export const selectQuestionEvidence: (
           scanLimit: QUESTION_SCAN_CAP,
         },
       } satisfies QuestionEvidenceSelection
-    }
-    const probeIds = questionProbeIds(question)
-    const mapping = {
-      manifestDigest: deployment.manifestDigest,
-      environment: deployment.environment,
-    }
-    const checkContext = {
-      allowedChangeNamespaces: [question.changeNamespace],
-      environment: deployment.environment,
-      bindingId: deployment.bindingId,
-      deploymentId: deployment.deploymentId,
-      artifactDigest: deployment.manifest.artifactDigest,
-      sourceRevision: deployment.manifest.revision,
-    }
-    const observationContext = {
-      bindingId: deployment.bindingId,
-      deploymentId: deployment.deploymentId,
-      artifactDigest: deployment.manifest.artifactDigest,
-      behaviorId: question.behaviorId,
     }
     type ScanState = {
       readonly cursor?: string
@@ -200,32 +228,13 @@ export const selectQuestionEvidence: (
             observationsOnly: true,
             limit: QUESTION_EVENT_LIMIT,
           })
-          if (
-            observed.nextCursor !== null ||
-            observed.totalEvents !== observed.events.length
-          ) {
-            return { kind: "truncated-event-page" as const, examinedRank }
-          }
-          const matched = observationsForRun(
-            observed.events,
-            observationContext,
-          )
-          const observations = Array.map(matched, ({ stored }) => stored)
-          if (observations.length === 0) {
-            return { kind: "skip" as const, examinedRank }
-          }
-          const classified = classifyQuestionDistinction(
-            observations,
+          const classification = classifyQuestionObservationPage(
+            observed,
+            deployment,
             question,
-            checkContext,
-            mapping,
           )
-          if (classified.status === "inconclusive") {
-            return {
-              kind: "inconclusive" as const,
-              reason: classified.reason,
-              examinedRank,
-            }
+          if (classification.kind !== "observed") {
+            return { ...classification, examinedRank }
           }
           return {
             kind: "observed" as const,
@@ -235,14 +244,9 @@ export const selectQuestionEvidence: (
               startedAt: run.startedAt,
               status: run.status,
               outcome: run.outcome ?? null,
-              distinction: classified.distinction,
-              reason: classified.reason,
-              eventIds: Array.filterMap(matched, ({ eventId, stored }) =>
-                stored.observation.probe &&
-                probeIds.includes(stored.observation.probe.probeId)
-                  ? Result.succeed(eventId)
-                  : Result.fail(undefined),
-              ),
+              distinction: classification.distinction,
+              reason: classification.reason,
+              eventIds: classification.eventIds,
               examinedRank,
             },
           }

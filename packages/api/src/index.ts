@@ -348,3 +348,4 @@ export {
 } from "./features/workflows/use-cases/propose-lesson.js"
 
 export { assessReviewedLessons } from "./features/workflows/use-cases/assess-reviewed-lessons.js"
+export { explainExecutionContext } from "./features/workflows/use-cases/explain-execution-context.js"

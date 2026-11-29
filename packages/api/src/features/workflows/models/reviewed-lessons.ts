@@ -6,7 +6,10 @@ import {
   type rankChangeMappings,
 } from "./change-matching.js"
 
-type Candidate = ReturnType<typeof rankChangeMappings>["candidates"][number]
+type Candidate = Pick<
+  ReturnType<typeof rankChangeMappings>["candidates"][number],
+  "deployment" | "probe" | "strength" | "otherRevision"
+>
 const lessonLimit = 5
 
 const sameLessonRevision = (left: RuntimeLesson, right: RuntimeLesson) =>

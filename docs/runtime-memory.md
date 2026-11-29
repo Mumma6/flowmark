@@ -285,6 +285,21 @@ historical entry available. A legacy lesson without the fields for case
 classification needs a new review before it can guide a later receipt that
 carries it forward.
 
+### Carry context into an execution
+
+`explain_execution` includes `runtimeContext` on the observations section.
+It reads bound probe identities for the whole run independently of the displayed
+page. Pass the same `environment`, `revision`, source inputs and `question` used
+with `context_for_change` to preserve the same mapping and question interpretation.
+The response labels the bindings with their receipt classes and returns only
+lessons associated with those bindings. Older receipts remain historical and
+stale lessons carry no instruction text. An unbound run has no receipt classes
+or lessons. Missing diff and question inputs are reported explicitly.
+
+Question classification uses the same bound observations and scan limits as the
+change read. If the question's observations exceed the scan limit, the drill-down
+reports that gap. The event page and the other sections keep their existing shape.
+
 ### Cite runtime evidence in a pull request
 
 When a `context_for_change` candidate includes examples, copy its `citation`

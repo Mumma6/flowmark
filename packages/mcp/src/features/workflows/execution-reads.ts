@@ -1,6 +1,11 @@
 import { createHash } from "node:crypto"
+import { readAuthSecret } from "@flowmark/auth"
 import { requireAgentAccessProjectId } from "@flowmark/auth/agent-access"
-import { ExecutionSelectorSchema, GetProjectWorkflowData } from "@flowmark/api"
+import {
+  ExecutionSelectorSchema,
+  GetProjectWorkflowData,
+  explainExecutionContext,
+} from "@flowmark/api"
 import { Effect, Match, Schema } from "effect"
 import type { FlowmarkMcpAuthInfo } from "../../auth/claims.js"
 import { McpToolInputError, McpToolReadError } from "../../errors.js"
@@ -10,6 +15,7 @@ import {
 } from "../../tools/response.js"
 import { resolveMcpGrantFamily } from "../delegated/grant-family.js"
 import { mcpDelegatedReader } from "../delegated/reader.js"
+import { ContextForChangeSchema } from "./context-for-change.js"
 
 const identifier = Schema.String.check(Schema.isUUID())
 const cursorSchema = Schema.String.check(
@@ -39,6 +45,14 @@ export const FindExecutionsSchema = Schema.Struct({
 export const ExplainExecutionSchema = Schema.Struct({
   ...page,
   runId: identifier,
+  environment: ContextForChangeSchema.fields.environment,
+  revision: ContextForChangeSchema.fields.revision,
+  diff: ContextForChangeSchema.fields.diff,
+  files: ContextForChangeSchema.fields.files,
+  symbols: ContextForChangeSchema.fields.symbols,
+  ticket: ContextForChangeSchema.fields.ticket,
+  plan: ContextForChangeSchema.fields.plan,
+  question: ContextForChangeSchema.fields.question,
   section: Schema.optional(
     Schema.Literals([
       "observations",
@@ -211,12 +225,35 @@ export const explainExecutionForMcp: (
     )
 
   const { nextCursor, ...page } = evidence
+  const runtimeContext =
+    scope.section === "observations"
+      ? yield* Effect.gen(function* () {
+          const citationSecret = yield* readAuthSecret().pipe(
+            Effect.mapError(persistenceFailure),
+          )
+          const { revision, diff, files, symbols, ticket, plan } = input
+          return yield* explainExecutionContext({
+            reader,
+            projectId: scope.projectId,
+            citationSecret,
+            summary,
+            change: { revision, diff, files, symbols, ticket, plan },
+            environment: input.environment,
+            question: input.question,
+          }).pipe(
+            Effect.catchTag("PersistenceError", () =>
+              Effect.fail(persistenceFailure()),
+            ),
+          )
+        })
+      : undefined
   return {
     tool: "explain_execution",
     version: input.version,
     ...scope,
     summary,
     evidence: page,
+    ...(runtimeContext === undefined ? {} : { runtimeContext }),
     nextCursor: cursorFor(scope, nextCursor),
     interpretation:
       "Run status, application-reported outcomes, and later expectation settlements are separate evidence.",

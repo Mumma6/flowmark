@@ -35,6 +35,7 @@ import type {
   RelatedRuns,
   RunComparison,
   RunEventPage,
+  RunArtifactProbes,
   RunEventPageQuery,
   RunInvestigationSummary,
   RelatedRunsPage,
@@ -81,6 +82,10 @@ export interface ProjectReadRuns {
     },
     Unauthorized | PersistenceError
   >
+  readonly runArtifactProbes: (
+    reader: ProjectReader,
+    runId: string,
+  ) => Effect.Effect<RunArtifactProbes, Unauthorized | PersistenceError>
   readonly coverageObservations: (
     reader: ProjectReader,
     query: CoverageObservationQuery,

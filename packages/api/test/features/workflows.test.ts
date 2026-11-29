@@ -109,6 +109,7 @@ function repository(overrides: Partial<WorkflowRepositoryService> = {}) {
     compareBehavior: () =>
       Effect.succeed({ status: "unsupported", reason: "deployment-not-found" }),
     artifactMappings: () => Effect.succeed({ mappings: [], truncated: false }),
+    runArtifactProbes: () => Effect.succeed({ probes: [], truncated: false }),
     coverageObservations: () =>
       Effect.succeed({ events: [], truncated: false }),
     listRuns: () =>

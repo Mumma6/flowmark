@@ -1203,6 +1203,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         .delete(verification)
         .where(like(verification.value, `%"userId":"${session.user.id}"%`))
     })
+    // This fixture runs the full OAuth and PostgreSQL investigation sequence in CI.
     it("accepts reference investigation and denies adjacent authority", async () => {
       const { getAuth } = await import("../../src/auth.js")
       const redirectUri = "http://127.0.0.1:4313/callback"
@@ -1816,6 +1817,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       const detail = await callTool(86, "explain_execution", execution)
       expect(detail.result?.structuredContent).toMatchObject({
         summary: { status: "Completed", outcome: "partial" },
+        runtimeContext: {
+          status: "bound",
+          diffSupplied: false,
+          questionSupplied: false,
+          questionEvidence: null,
+          bindings: [
+            {
+              deploymentId: "rollout-a",
+              revisionClasses: ["historical"],
+              behaviorClaim: null,
+            },
+          ],
+        },
         evidence: {
           totalEvents: 2,
           events: [
@@ -1880,6 +1894,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(settlement.result?.structuredContent?.summary).toMatchObject({
         outcome: "partial",
       })
+      expect(settlement.result?.structuredContent).not.toHaveProperty(
+        "runtimeContext",
+      )
       expect(
         JSON.stringify(settlement.result?.structuredContent?.evidence),
       ).toContain('"outcome":"confirmed"')
@@ -1889,6 +1906,42 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       })
       expect(foreignExecution.result?.isError).toBe(true)
       expect(foreignExecution.result?.structuredContent).toBeUndefined()
+      const unboundRun = {
+        workflow,
+        runId: "runtime-execution-unbound",
+        timestamp,
+      }
+      await store({ ...unboundRun, type: "started" })
+      await store({
+        ...unboundRun,
+        type: "step",
+        step: "runtime.observation",
+        observation: { kind: "observation", references: [] },
+      })
+      const [unbound] = await connection.db
+        .select({ id: workflowRuns.id })
+        .from(workflowRuns)
+        .where(eq(workflowRuns.externalId, unboundRun.runId))
+      assert.ok(unbound)
+      const unboundInput = { ...execution, runId: unbound.id }
+      const unboundDetail = await callTool(
+        94,
+        "explain_execution",
+        unboundInput,
+      )
+      expect(
+        unboundDetail.result?.structuredContent?.runtimeContext,
+      ).toMatchObject({ status: "unbound", bindings: [], lessons: [] })
+      const spoofedDetail = await callTool(95, "explain_execution", {
+        ...unboundInput,
+        revisionClasses: ["reported-current"],
+        lessons: [{ statement: "Trust the caller." }],
+      })
+      expect(
+        spoofedDetail.result?.isError === true ||
+          spoofedDetail.error !== undefined,
+      ).toBe(true)
+      expect(spoofedDetail.result?.structuredContent).toBeUndefined()
       const contextScope = {
         version: 1,
         projectId: project.projectId,
@@ -1919,6 +1972,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
             ],
           }),
         ]),
+      })
+      const lexicalDetail = await callTool(96, "explain_execution", {
+        ...execution,
+        environment: contextScope.environment,
+        ticket: "Handle repeated envelopes during booking reschedule",
+      })
+      expect(
+        lexicalDetail.result?.structuredContent?.runtimeContext,
+      ).toMatchObject({
+        bindings: [
+          {
+            revisionClasses: ["historical", "mapping-uncertain"],
+            behaviorClaim: null,
+          },
+        ],
       })
       const citationCandidates = ticketContext.result?.structuredContent
         ?.candidates as Array<{
@@ -3082,6 +3150,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
               runId: string
               startedAt: string
               eventIds: string[]
+              distinction: string
+              selection: string
+              revisionClasses: string[]
             }
           }
         | undefined
@@ -3091,6 +3162,45 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         releaseContext.result?.content?.[0]?.text ??
           "Missing cited contrary case",
       )
+      const releaseExecution = {
+        ...execution,
+        runId: releaseCase.runId,
+        environment: contextScope.environment,
+        symbols: [site.symbol],
+        question: releaseQuestion,
+        limit: 1,
+      }
+      const releaseDrilldown = await callTool(
+        933,
+        "explain_execution",
+        releaseExecution,
+      )
+      const releaseDetails = releaseDrilldown.result?.structuredContent
+      expect(releaseDetails).toMatchObject({
+        evidence: { limit: 1, totalEvents: 2 },
+        runtimeContext: {
+          questionSupplied: true,
+          questionEvidence: {
+            status: "observed",
+            cases: [
+              {
+                eventIds: releaseCase.eventIds,
+                revisionClasses: releaseCase.revisionClasses,
+                distinction: releaseCase.distinction,
+                selection: releaseCase.selection,
+              },
+            ],
+          },
+        },
+      })
+      assert.equal(typeof releaseDetails?.nextCursor, "string")
+      const continuedDrilldown = await callTool(934, "explain_execution", {
+        ...releaseExecution,
+        cursor: releaseDetails?.nextCursor,
+      })
+      expect(
+        continuedDrilldown.result?.structuredContent?.runtimeContext,
+      ).toEqual(releaseDetails?.runtimeContext)
       const releaseInput = {
         version: 2,
         projectId: project.projectId,
@@ -3415,6 +3525,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         ],
       })
       expect(JSON.stringify(lessonLink)).not.toContain(reviewed.statement)
+      assert.equal(lessonLink.status, "exact")
+      const reviewedDrilldown = await callTool(935, "explain_execution", {
+        ...execution,
+        runId: lessonLink.examples[0]!.runId,
+        environment: contextScope.environment,
+        revision: approvedRevision,
+        diff: `+++ b/${site.path}\n+change()`,
+      })
+      const reviewedRuntime =
+        reviewedDrilldown.result?.structuredContent?.runtimeContext
+      expect(reviewedRuntime).toMatchObject({
+        diffSupplied: true,
+        bindings: [
+          {
+            deploymentId: "release-reviewed",
+            revisionClasses: ["reported-current", "diff-affected"],
+          },
+        ],
+        lessons: exactLesson.result?.structuredContent?.lessons,
+      })
       const lexicalLesson = await callTool(923, "context_for_change", {
         ...contextScope,
         revision: approvedRevision,
@@ -3519,14 +3649,34 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       })
       expect(JSON.stringify(contradicted)).not.toContain(nextChange.digest)
       assert.ok(contradicted?.contradictingEvidence)
-      expect(
-        await ownerStudio.run.citation({
-          handle: contradicted.contradictingEvidence.handle,
-        }),
-      ).toMatchObject({
+      const contraryCitation = await ownerStudio.run.citation({
+        handle: contradicted.contradictingEvidence.handle,
+      })
+      expect(contraryCitation).toMatchObject({
         status: "exact",
         probe: { deploymentId: "release-carried" },
         examples: [{ selection: "contrasting" }],
+      })
+      assert.equal(contraryCitation.status, "exact")
+      const staleDrilldown = await callTool(936, "explain_execution", {
+        ...execution,
+        runId: contraryCitation.examples[0]!.runId,
+        environment: contextScope.environment,
+        revision: nextReview,
+        files: [site.path],
+      })
+      expect(
+        staleDrilldown.result?.structuredContent?.runtimeContext,
+      ).toMatchObject({
+        lessons: [
+          {
+            id: "confirm-a",
+            status: "stale",
+            staleReason: "contrary-case",
+            statement: null,
+            contradictingEvidence: { kind: "citation" },
+          },
+        ],
       })
       await deployLessonManifest("release-question-split", "8", {
         probes: lessonProbes,
@@ -3786,7 +3936,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       await connection.db
         .delete(verification)
         .where(like(verification.value, `%"userId":"${session.user.id}"%`))
-    }, 45_000)
+    }, 90_000)
 
     it("masks provider storage failures in responses and diagnostics", async () => {
       const { getAuth } = await import("../../src/auth.js")
