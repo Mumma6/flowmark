@@ -1203,6 +1203,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         .delete(verification)
         .where(like(verification.value, `%"userId":"${session.user.id}"%`))
     })
+    // This fixture runs the full OAuth and PostgreSQL investigation sequence in CI.
     it("accepts reference investigation and denies adjacent authority", async () => {
       const { getAuth } = await import("../../src/auth.js")
       const redirectUri = "http://127.0.0.1:4313/callback"
@@ -3935,7 +3936,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       await connection.db
         .delete(verification)
         .where(like(verification.value, `%"userId":"${session.user.id}"%`))
-    }, 45_000)
+    }, 90_000)
 
     it("masks provider storage failures in responses and diagnostics", async () => {
       const { getAuth } = await import("../../src/auth.js")
