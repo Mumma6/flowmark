@@ -31,6 +31,7 @@ export function createSampleFlowmark(
   return createFlowmark({
     apiKey: env.FLOWMARK_API_KEY,
     apiUrl: env.FLOWMARK_API_URL,
+    environment: env.FLOWMARK_ENVIRONMENT,
     deployment,
   })
 }

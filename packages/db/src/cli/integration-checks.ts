@@ -94,6 +94,8 @@ export const runIntegrationChecks = Effect.fn("runIntegrationChecks")(
       "@flowmark/mcp...",
       "--filter",
       "@flowmark/demo...",
+      "--filter",
+      "@flowmarkdev/node...",
       "build",
     ])
     yield* command(["db:migrate"])
