@@ -123,6 +123,14 @@ export class GetProjectWorkflowData extends Context.Service<
           .artifactMappings(projectId, scope)
           .pipe(Effect.provideService(CurrentProjectReader, reader))
       })
+      const runArtifactProbes = Effect.fn(
+        "GetProjectWorkflowData.runArtifactProbes",
+      )(function* (reader: ProjectReader, runId: string) {
+        const projectId = yield* authorizeReader(reader)
+        return yield* repository
+          .runArtifactProbes(projectId, runId)
+          .pipe(Effect.provideService(CurrentProjectReader, reader))
+      })
       const coverageObservations = Effect.fn(
         "GetProjectWorkflowData.coverageObservations",
       )(function* (reader: ProjectReader, query: CoverageObservationQuery) {
@@ -362,6 +370,7 @@ export class GetProjectWorkflowData extends Context.Service<
         workflows,
         compareBehavior,
         artifactMappings,
+        runArtifactProbes,
         coverageObservations,
         listRuns,
         search,

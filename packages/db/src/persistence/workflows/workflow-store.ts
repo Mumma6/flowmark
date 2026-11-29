@@ -4,6 +4,7 @@ import type {
 } from "@flowmarkdev/core"
 import { getBehaviorComparison } from "./queries/get-behavior-comparison.js"
 import { artifactMappings } from "./queries/artifact-mappings.js"
+import { getRunArtifactProbes } from "./queries/get-run-artifact-probes.js"
 import { readCoverageObservations } from "./queries/read-coverage-observations.js"
 import type {
   CoverageObservationQuery,
@@ -169,6 +170,13 @@ export interface WorkflowStoreService {
     },
     DatabaseError
   >
+  readonly runArtifactProbes: (
+    projectId: string,
+    runId: string,
+  ) => Effect.Effect<
+    Effect.Success<ReturnType<typeof getRunArtifactProbes>>,
+    DatabaseError
+  >
   readonly coverageObservations: (
     projectId: string,
     query: CoverageObservationQuery,
@@ -304,6 +312,13 @@ export class WorkflowStore extends Context.Service<WorkflowStore>()(
         artifactMappings: (projectId, scope) =>
           provide(
             withActiveProject(projectId, artifactMappings(projectId, scope)),
+          ),
+        runArtifactProbes: (projectId, runId) =>
+          provide(
+            withActiveProject(
+              projectId,
+              getRunArtifactProbes(projectId, runId),
+            ),
           ),
         coverageObservations: (projectId, query) =>
           provide(

@@ -280,7 +280,7 @@ const registerExecutionReadTools = (
     {
       title: "Explain execution",
       description:
-        "Version 1 diagnostic read. Inspect one execution and one bounded section: observations, events, related, expectations, or operations.",
+        "Version 1 diagnostic read. Inspect one execution and one bounded section: observations, events, related, expectations, or operations. Observations include receipt classes and reviewed lessons. Forward the revision, change inputs, and question from context_for_change to preserve that interpretation.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(ExplainExecutionSchema).schema as Parameters<
           typeof fromJsonSchema
