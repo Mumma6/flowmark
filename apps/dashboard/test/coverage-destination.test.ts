@@ -94,6 +94,8 @@ describe("stored coverage", () => {
 
 describe("citation context", () => {
   it("shows sealed revision classes and keeps stale lessons out of instructions", () => {
+    const statement =
+      "Require a matching logical change before treating a later confirmation as settlement."
     const view = renderToStaticMarkup(
       createElement(RuntimeCitationContext, {
         revisionClasses: ["reported-current", "diff-affected"],
@@ -102,7 +104,7 @@ describe("citation context", () => {
             id: "confirmation",
             status: "stale",
             staleReason: "contrary-case",
-            statement: "Do not render this",
+            statement,
             test: "confirmation.test.ts",
           },
         ],
@@ -112,7 +114,7 @@ describe("citation context", () => {
     expect(view).toContain("diff-affected")
     expect(view).toContain("The serving interval remains unknown.")
     expect(view).toContain("contrary-case")
-    expect(view).not.toContain("Do not render this")
+    expect(view).not.toContain(statement)
     expect(
       renderToStaticMarkup(
         createElement(RuntimeCitationContext, {
