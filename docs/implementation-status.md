@@ -57,7 +57,7 @@ operating cadence. MCP itself is no longer behind an environment flag.
 
 ## More recent implemented work
 
-- Agent-guided setup serves compiled SDK examples and reads the first stored run through the existing MCP connection. A loopback Codex client exercised delegated reads. Maintained repo installation and independent model-driven repair are still delivery work. [Served guide](../apps/server/src/instrumentation-guide.ts)
+- Agent-guided setup serves compiled SDK examples and reads the first stored run through the existing MCP connection. A loopback Codex client exercised delegated reads. Repository installation and stored-evidence repair are implemented as described below. [Served guide](../apps/server/src/instrumentation-guide.ts)
 - Scoped process-health queries separate terminal execution, reported outcome and evidence quality. Outcome comparisons retain exact populations and drilldowns. Reuse these mechanics for change evidence. [Process health](process-health.md)
 - Reviewed process definitions and candidate review distinguish source suggestions from recorded examples. The Studio gap handoff can prepare an SDK patch brief. It needs a durable mapping to the artifact that ran. [Definitions](definition-imports.md)
 - A local compatibility probe compared explicit operation, selected dependency signals and trace references. The explicit operation already explained the primary provider failure. General automatic collection remains unshipped. [Probe results](sdk/capture-compatibility-probe.md)
@@ -76,11 +76,11 @@ reconciles source registrations with stored deployment receipts and an
 independent inventory. It reports where a fact can first be attested and does
 not read executions.
 
-`propose_observation_repair` turns one diagnosed gap into the smallest in-policy change: reuse a trusted event, repair a mapping, add a permitted reference, or add one typed observation. A denied read, immature traffic or a restricted field adds no capture. The proposal stays on one branch and does not merge itself. Production evidence stays pending.
+`propose_observation_repair` reads the gap from stored question evidence and rejects a caller-supplied gap. From that stored gap it proposes the smallest in-policy change: reuse a trusted event, repair a mapping, add a permitted reference, or add one typed observation. A denied read, immature traffic or a restricted field adds no capture. The proposal stays on one branch and does not merge itself. Production evidence stays pending.
 
-`assess_coverage` returns discovery, fixture readiness and observed answerability as separate results for one question, release, environment and window. It joins an independent population to project-scoped evidence, counts each logical case once, and withholds a rate when the counter, sampling, support or join cannot support one. Eligible production traffic is not a CI gate.
+`assess_coverage` accepts an application-owned population and reads stored observations for one question, release, environment and window. Caller discovery, readiness and delivery claims are rejected. Discovery and fixture readiness stay `unknown` because those checks are not persisted on the coverage read. The join counts each logical case once and withholds a rate when the counter, sampling, support or join cannot support one. Eligible production traffic is not a CI gate.
 
-`maintain_questions` re-evaluates that question when source, deployment or traffic changes. A moved probe keeps its meaning. A semantic split records the next revision and leaves earlier cases on the previous meaning. Repeated triggers for the same installation, behavior, question and revision become one repair, attached to the open feature change when that pull request is still the right place. A wait, insufficient authority, revocation or expired support opens no instrumentation. Fixture readback restores readiness. Only eligible observations on the repaired deployment restore live answerability. The fresh read contains no earlier transcript.
+`maintain_questions` re-evaluates that question from the stored installation, manifests and observations when source, deployment or traffic changes. A traffic trigger may include the independent population. A moved probe keeps its meaning. A semantic split records the next revision and leaves earlier cases on the previous meaning. The repair is a proposal. It does not open a branch. A wait, insufficient authority, revocation or expired support opens no instrumentation. Fixture readback restores readiness. Only eligible observations on the repaired deployment restore live answerability. The fresh read contains no earlier transcript.
 
 Review carries the decision, the intended guarantee, the ordinary regression test, one citation, a contrary case and any missing evidence. Protected payloads and identifiers stay out of the pull request. A reviewer reopens a citation under that reviewer's own grant. An expired or denied citation states the limitation and includes no case. The booking reschedule fixture is synthetic: deduplicating by the logical change yields one suppression, two intents and two acceptances, and recipient delivery stays unknown. Deduplicating by the envelope or the booking reference fails that guarantee. Test expectations come from the application intent, including a test that asserts the opposite of an observed bug.
 
@@ -95,13 +95,20 @@ explicit field, retention and overhead policy via Studio and
 `repositoryInstallation` procedures, receive a scoped deployment token and
 deterministic bootstrap PR plan, handle signed installation webhooks at
 `POST /v1/installations/github`, and verify disposable readback with a separate
-diagnostic read identity. The bootstrap PR installs a Cursor planning and
-review rule plus a repository instruction that preserves unrelated guidance.
+diagnostic read identity. A configured host opens or updates one bootstrap
+branch and stores that pull request. An unconfigured host returns the files
+with `pr-not-opened` and stores no pull request. The bootstrap plan installs a
+Cursor planning and review rule plus a repository instruction that preserves
+unrelated guidance. Hosted GitHub App credentials are not verified by the
+local fixture.
 [Repository installation](runtime-memory.md#repository-and-environment-installation-under-policy)
 
-## Planned product capabilities
+## Persisted loop
 
-A local warehouse-handoff fixture walks installation, repair, readback, coverage, review, release, loss, citation expiry and revocation. It is labeled a fixture and is not an observed production case. Estate discovery remains planned. Studio now exposes connections and policy,
-the evidence inspector, and coverage exceptions. Insights, overview, attention
-and shared investigation routes redirect to coverage. See
-[the target surfaces](product.md) and [coverage](runtime-memory.md).
+The [two-session fixture](../apps/server/test/http/two-session-loop.test.ts) is the deterministic loop. It is a fixture, not production traffic. The first session gets `opened` from the local repository adapter, receives a repair for a missing confirmation link from stored evidence, and reads the linked, other-change and unlinked confirmations back from PostgreSQL. A second runtime, sharing only the stored project, retrieves the supporting case, the contrary case and the applicable reviewed lesson. The same read after the grant is revoked returns no case body, citation or lesson statement. Release evaluation and coverage in that test reject a caller-supplied resolution.
+
+The [warehouse rules unit](../packages/core/test/independent-lifecycle.test.ts) checks pure coverage, repair and release rules. It does not install a repository, persist a run or start a second session.
+
+A manual second coding-agent session against the [sample payments application](../apps/sample-payments/README.md) is recorded separately. It is not an automated pass and it is not production evidence.
+
+`discover_boundaries` is implemented. It reconciles supplied source registrations with stored receipts and an optional inventory. Studio exposes connections and policy, the evidence inspector, and coverage exceptions. Insights, overview, attention and shared investigation routes redirect to coverage. See [the product surfaces](product.md) and [coverage](runtime-memory.md).
