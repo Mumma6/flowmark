@@ -717,8 +717,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           },
         ],
         toolContracts: {
+          changeEvidence: expect.arrayContaining(["propose_lesson"]),
           versioned: {
             assess_coverage: {
+              version: 2,
+              readsStoredEvidence: true,
+              unsupportedVersions: [1],
+            },
+            maintain_questions: {
+              version: 2,
+              readsStoredEvidence: true,
+              unsupportedVersions: [1],
+            },
+            evaluate_release: {
               version: 2,
               readsStoredEvidence: true,
               unsupportedVersions: [1],

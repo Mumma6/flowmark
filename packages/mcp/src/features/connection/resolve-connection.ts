@@ -31,6 +31,7 @@ export const resolveMcpConnection = Effect.fn("McpConnection.resolve")(
               "context_for_change",
               "discover_boundaries",
               "propose_observation_repair",
+              "propose_lesson",
             ],
             runInspection: [
               "list_workflows",
