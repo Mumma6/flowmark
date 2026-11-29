@@ -33,7 +33,7 @@ export function CoverageRows({
   readonly coverage: Coverage
   readonly filtered: boolean
 }) {
-  if (coverage.installations.length === 0)
+  if (coverage.installations.length === 0) {
     return (
       <Alert>
         <AlertTitle>Unavailable</AlertTitle>
@@ -42,6 +42,7 @@ export function CoverageRows({
         </AlertDescription>
       </Alert>
     )
+  }
   return (
     <div className="grid gap-4">
       {coverage.installations.map((installation) => {

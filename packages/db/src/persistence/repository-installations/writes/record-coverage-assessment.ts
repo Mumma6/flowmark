@@ -32,7 +32,9 @@ export const recordCoverageAssessment = Effect.fn("recordCoverageAssessment")(
               )
               .for("update"),
         )
-        if (!installation) return "installation-unavailable" as const
+        if (!installation) {
+          return "installation-unavailable" as const
+        }
         const [saved] = yield* runQuery(
           DatabaseOperation.RepositoryInstallation,
           () =>

@@ -12,10 +12,14 @@ export const resolveRuntimeCitation = Effect.fn("resolveRuntimeCitation")(
       (projectId) => User({ userId, projectId }),
       now,
     )
-    if (opened.status !== "exact") return opened
+    if (opened.status !== "exact") {
+      return opened
+    }
     const { projectId, repository, examples, ...selection } = opened
     const lessons = yield* Effect.gen(function* () {
-      if (!repository || !selection.lessonIds?.length) return []
+      if (!repository || !selection.lessonIds?.length) {
+        return []
+      }
       const reader = User({ userId, projectId })
       const reads = yield* GetProjectWorkflowData
       const scope = { repository, environment: selection.environment }
@@ -37,7 +41,9 @@ export const resolveRuntimeCitation = Effect.fn("resolveRuntimeCitation")(
           ...scope,
           receipt,
         })).mappings.find(sameReceipt)
-      if (!deployment) return []
+      if (!deployment) {
+        return []
+      }
       const candidates = Array.filterMap(
         deployment.manifest.probes,
         (probe) => {
@@ -45,8 +51,9 @@ export const resolveRuntimeCitation = Effect.fn("resolveRuntimeCitation")(
             probe.location.kind !== "source" ||
             (probe.probeId !== probeId &&
               !selection.relatedProbeIds?.includes(probe.probeId))
-          )
+          ) {
             return Result.fail(undefined)
+          }
           return Result.succeed({
             deployment,
             probe: { ...probe, location: probe.location },

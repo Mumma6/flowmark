@@ -405,10 +405,11 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
               },
               installation.bindingId,
             )
-            if (saved === "installation-unavailable")
+            if (saved === "installation-unavailable") {
               return yield* new InvalidInput({
                 cause: "Coverage installation is unavailable.",
               })
+            }
             return { status: saved }
           },
         ),
