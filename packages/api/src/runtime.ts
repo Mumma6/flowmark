@@ -43,6 +43,7 @@ import { ManageResultDeclarations } from "./features/result-declarations/use-cas
 import { ResultDeclarationsLive } from "./features/result-declarations/adapters/result-declarations.js"
 import { ResultDeclarationStore } from "@flowmark/db/persistence"
 import { Effect, Layer } from "effect"
+import { RepositoryHostAdapter } from "./features/repository-installations/ports/repository-host-adapter.js"
 import { ApiSettings } from "./config.js"
 import { AuthorizeProject } from "./features/project-access/use-cases/authorize-project.js"
 import { AgentAccessLive } from "./features/project-access/adapters/agent-access.js"
@@ -150,46 +151,59 @@ const baseApi = Layer.mergeAll(
   Layer.provide(Engine.layer),
 )
 
-export const ApiLive = RepositoryInstallations.layer.pipe(
-  Layer.provide(repositoryHostAdapterLayer(process.env)),
-  Layer.provideMerge(baseApi),
-  Layer.provide(dependencies),
-  Layer.provide(ApiSettings.layer),
-)
+const apiLive = (host: Layer.Layer<RepositoryHostAdapter>) =>
+  RepositoryInstallations.layer.pipe(
+    Layer.provide(host),
+    Layer.provideMerge(baseApi),
+    Layer.provide(dependencies),
+    Layer.provide(ApiSettings.layer),
+  )
+
+export const ApiLive = apiLive(repositoryHostAdapterLayer(process.env))
+
+type ApiRuntime =
+  | Deployments
+  | RepositoryInstallations
+  | JoinWaitlist
+  | ManageSharedInvestigations
+  | ManageEvidenceCaptures
+  | GetBusinessEvidence
+  | ManageProjectSharing
+  | ManageAccountLifecycle
+  | ManageDataExports
+  | ManageDataLifecycle
+  | ManageInvestigations
+  | AuthorizeAgentRead
+  | ReadPublicPeriod
+  | ReadPublicRun
+  | AgentAccess
+  | AgentConsent
+  | ManageResultDeclarations
+  | IngestWorkflowEvents
+  | MaintainRuntimeQuestion
+  | GetProjectWorkflowData
+  | IngestBrowserWorkflowEvents
+  | ManageProject
+  | Onboarding
+  | GetMcpAgentConnection
 
 /** Request boundary: acquire dependencies, execute once, then release the scope. */
 export function runApi<A, E>(
-  operation: Effect.Effect<
-    A,
-    E,
-    | Deployments
-    | RepositoryInstallations
-    | JoinWaitlist
-    | ManageSharedInvestigations
-    | ManageEvidenceCaptures
-    | GetBusinessEvidence
-    | ManageProjectSharing
-    | ManageAccountLifecycle
-    | ManageDataExports
-    | ManageDataLifecycle
-    | ManageInvestigations
-    | AuthorizeAgentRead
-    | ReadPublicPeriod
-    | ReadPublicRun
-    | AgentAccess
-    | AgentConsent
-    | ManageResultDeclarations
-    | IngestWorkflowEvents
-    | MaintainRuntimeQuestion
-    | GetProjectWorkflowData
-    | IngestBrowserWorkflowEvents
-    | ManageProject
-    | Onboarding
-    | GetMcpAgentConnection
-  >,
+  operation: Effect.Effect<A, E, ApiRuntime>,
   signal?: AbortSignal,
 ) {
   return Effect.runPromiseExit(operation.pipe(Effect.provide(ApiLive)), {
+    signal,
+  })
+}
+
+/** Same request boundary with an explicit repository host, for the local adapter. */
+export function runApiWithHost<A, E>(
+  operation: Effect.Effect<A, E, ApiRuntime>,
+  host: Layer.Layer<RepositoryHostAdapter>,
+  signal?: AbortSignal,
+) {
+  return Effect.runPromiseExit(operation.pipe(Effect.provide(apiLive(host))), {
     signal,
   })
 }

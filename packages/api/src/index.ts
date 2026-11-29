@@ -82,7 +82,7 @@ export {
 } from "./features/workflows/period-report-query.js"
 export { WorkflowRepositoryLive } from "./features/workflows/adapters/workflow-repository.js"
 export { DatabaseLive } from "./adapters/database.js"
-export { ApiLive, logFailure, runApi } from "./runtime.js"
+export { ApiLive, logFailure, runApi, runApiWithHost } from "./runtime.js"
 
 export {
   ManageResultDeclarations,
