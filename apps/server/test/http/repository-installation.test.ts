@@ -531,6 +531,145 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           .includes(connected.deploymentToken),
       ).toBe(false)
 
+      const selection = {
+        projectId: owned.projectId,
+        question: "booking.confirmation",
+      }
+      expect(
+        await api.repositoryInstallation.coverage(selection),
+      ).toMatchObject({
+        installations: [
+          {
+            coldStartStatus: "pending-deployment-receipt",
+            bootstrapPr: null,
+            assessments: [],
+          },
+        ],
+      })
+      await expect(
+        caller().repositoryInstallation.coverage(selection),
+      ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+      await expect(
+        api.repositoryInstallation.coverage({
+          ...selection,
+          projectId: randomUUID(),
+        }),
+      ).rejects.toThrow()
+      const release = `sha256:${"a".repeat(64)}`
+      const deployed = await deployment(
+        new Request("http://localhost/v1/deployments", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${connected.deploymentToken}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            bindingId: connected.installation.bindingId,
+            deploymentId: "coverage-fixture",
+            manifest: {
+              version: 1,
+              repository: "example/bookings",
+              revision: "b".repeat(40),
+              artifactDigest: release,
+              probes: [
+                {
+                  probeId: "confirmation",
+                  behaviorId: "booking.confirmation",
+                  behaviorRevision: "1",
+                  location: {
+                    kind: "source",
+                    path: "src/bookings.ts",
+                    symbol: "confirm",
+                  },
+                },
+              ],
+            },
+          }),
+        }),
+      )
+      expect(deployed.status).toBe(200)
+      const start = new Date(Date.now() - 86_400_000).toISOString()
+      const end = new Date().toISOString()
+      const assessment = {
+        questionId: selection.question,
+        questionRevision: 1,
+        release,
+        environment: "staging",
+        behaviorRevision: "1",
+        provenance: "fixture" as const,
+        populationSource: { id: "coverage-outbox", kind: "outbox" as const },
+        window: { start, end },
+        maturityDelayMs: 0,
+        observedAt: end,
+        supportExpiresAt: null,
+        sampling: "complete" as const,
+        join: "case-handle" as const,
+        drilldownLimit: 1,
+        permittedHandles: ["coverage-private-canary"],
+        population: [{ handle: "coverage-private-canary", eligibleAt: start }],
+      }
+      const record = {
+        projectId: selection.projectId,
+        installationId: connected.installation.id,
+        deploymentId: "coverage-fixture",
+        assessment,
+      }
+      await expect(
+        caller().repositoryInstallation.recordCoverage(record),
+      ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+      await expect(
+        api.repositoryInstallation.recordCoverage({
+          ...record,
+          deploymentId: "other-receipt",
+        }),
+      ).rejects.toThrow()
+      await expect(
+        api.repositoryInstallation.recordCoverage(record),
+      ).resolves.toEqual({ status: "recorded" })
+      const coverage = await api.repositoryInstallation.coverage(selection)
+      expect(coverage).toMatchObject({
+        installations: [
+          {
+            assessments: [
+              {
+                questionId: selection.question,
+                status: "waiting-for-eligible-traffic",
+                limitation: "none",
+              },
+            ],
+          },
+        ],
+      })
+      expect(JSON.stringify(coverage)).not.toContain("coverage-private-canary")
+      expect(JSON.stringify(coverage)).not.toContain("coverage-outbox")
+      expect(
+        await api.repositoryInstallation.coverage({
+          ...selection,
+          question: "absent",
+        }),
+      ).toMatchObject({ installations: [{ assessments: [] }] })
+      await connection.db
+        .update(repositoryInstallations)
+        .set({
+          prBranch: "flowmark/connect-worker-staging",
+          prNumber: 17,
+          prUrl: "https://github.com/example/bookings/pull/17",
+          prHeadSha: "c".repeat(40),
+        })
+        .where(eq(repositoryInstallations.id, connected.installation.id))
+      expect(
+        await api.repositoryInstallation.coverage(selection),
+      ).toMatchObject({
+        installations: [
+          {
+            bootstrapPr: {
+              url: "https://github.com/example/bookings/pull/17",
+              number: 17,
+            },
+          },
+        ],
+      })
+
       await expect(
         caller().repositoryInstallation.prepareBootstrapPr({
           projectId: owned.projectId,
@@ -544,6 +683,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         projectId: owned.projectId,
         installationId: connected.installation.id,
       })
+      expect(
+        await api.repositoryInstallation.coverage(selection),
+      ).toMatchObject({
+        installations: [
+          { status: "revoked", bootstrapPr: null, assessments: [] },
+        ],
+      })
+      await expect(
+        api.repositoryInstallation.recordCoverage(record),
+      ).rejects.toThrow()
       await expect(
         api.repositoryInstallation.prepareBootstrapPr({
           projectId: owned.projectId,

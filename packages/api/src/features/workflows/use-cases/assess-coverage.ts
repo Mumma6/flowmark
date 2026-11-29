@@ -29,6 +29,7 @@ export const StoredCoverageInputSchema = Schema.Struct({
 export const assessCoverage = Effect.fn("assessCoverage")(function* (
   reader: ProjectReader,
   raw: unknown,
+  receipt?: { readonly bindingId: string; readonly deploymentId: string },
 ) {
   const input = yield* Schema.decodeUnknownEffect(StoredCoverageInputSchema, {
     onExcessProperty: "error",
@@ -43,6 +44,7 @@ export const assessCoverage = Effect.fn("assessCoverage")(function* (
   )
   const reads = yield* GetProjectWorkflowData
   const stored = yield* reads.coverageObservations(reader, {
+    ...receipt,
     environment: input.environment,
     artifactDigest: input.release,
     behaviorRevision: input.behaviorRevision,

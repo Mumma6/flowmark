@@ -78,6 +78,8 @@ function makeHarness(options?: {
   })
 
   const repo = RepositoryInstallationRepository.of({
+    listCoverage: () => Effect.succeed({ rows: [], truncated: false }),
+    recordCoverage: () => Effect.die("Not used by this fixture"),
     list: (_userId, projectId) =>
       Effect.succeed(
         Array.filter(

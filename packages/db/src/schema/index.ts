@@ -26,6 +26,7 @@ import { user } from "./auth.js"
 import { oauthClient, oauthConsent } from "./oauth-provider.js"
 import type {
   ArtifactManifest,
+  CoverageAssessmentSummary,
   RepositoryColdStartStatus,
   RepositoryCollectionPolicy,
   RepositoryHost,
@@ -879,6 +880,33 @@ export const repositoryInstallations = pgTable(
     foreignKey({
       columns: [table.projectId, table.bindingId],
       foreignColumns: [deploymentBindings.projectId, deploymentBindings.id],
+    }).onDelete("cascade"),
+  ],
+)
+
+/** Latest owner-recorded coverage assessment for each installation question. */
+export const repositoryCoverageAssessments = pgTable(
+  "repository_coverage_assessments",
+  {
+    projectId: uuid("project_id").notNull(),
+    installationId: uuid("installation_id").notNull(),
+    questionId: text("question_id").notNull(),
+    summary: jsonb("summary").$type<CoverageAssessmentSummary>().notNull(),
+    supportExpiresAt: timestamp("support_expires_at", { withTimezone: true }),
+    assessedAt: timestamp("assessed_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    primaryKey({
+      name: "repository_coverage_assessments_pk",
+      columns: [table.projectId, table.installationId, table.questionId],
+    }),
+    foreignKey({
+      columns: [table.projectId, table.installationId],
+      foreignColumns: [
+        repositoryInstallations.projectId,
+        repositoryInstallations.id,
+      ],
+      name: "repository_coverage_assessments_installation_fk",
     }).onDelete("cascade"),
   ],
 )

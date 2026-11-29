@@ -329,6 +329,8 @@ export const contextForChangeForMcp: (
                 "/runs/citation#" +
                   sealRuntimeCitation(citationSecret, {
                     projectId: input.projectId,
+                    repository: deployment.manifest.repository,
+                    revisionClasses: observedClass.revisionClasses,
                     probe: {
                       bindingId: deployment.bindingId,
                       deploymentId: deployment.deploymentId,
@@ -493,6 +495,19 @@ export const contextForChangeForMcp: (
                         selected,
                         window,
                         item,
+                        questionClass,
+                        lessons.items
+                          .filter(
+                            (lesson) =>
+                              lesson.bindingId ===
+                                selected.deployment.bindingId &&
+                              lesson.deploymentId ===
+                                selected.deployment.deploymentId &&
+                              questionProbeIds(question).includes(
+                                lesson.probeId,
+                              ),
+                          )
+                          .map(({ id }) => id),
                       ),
                     identity.issuer,
                   ).href,

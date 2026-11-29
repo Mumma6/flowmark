@@ -4,6 +4,7 @@ import {
   RepositoryInstallationEventSchema,
   RepositoryInstallationRevokeSchema,
   RepositoryInstallationVerifyReadbackSchema,
+  RuntimeProbeReferenceSchema,
   buildNodeBootstrapPrPlan,
   containsSecretMaterial,
   describeColdStartState,
@@ -25,7 +26,14 @@ import {
 import { InvalidInput } from "../../../errors.js"
 import { AuthorizeProject } from "../../project-access/use-cases/authorize-project.js"
 import { Deployments } from "../../runtime-deployment/use-cases/deployments.js"
-import type { ProjectReader } from "../../workflows/models/project-reader.js"
+import {
+  User,
+  type ProjectReader,
+} from "../../workflows/models/project-reader.js"
+import {
+  StoredCoverageInputSchema,
+  assessCoverage,
+} from "../../workflows/use-cases/assess-coverage.js"
 import { GetProjectWorkflowData } from "../../workflows/use-cases/get-project-workflow-data.js"
 import { RepositoryInstallationRejected } from "../errors.js"
 import { RepositoryHostAdapter } from "../ports/repository-host-adapter.js"
@@ -64,6 +72,18 @@ const presentInstallation = (row: StoredRepositoryInstallation) => ({
 })
 
 export type RepositoryInstallationView = ReturnType<typeof presentInstallation>
+
+export const RecordRepositoryCoverageInput = Schema.Struct({
+  projectId: Schema.String.check(Schema.isUUID()),
+  installationId: Schema.String.check(Schema.isUUID()),
+  deploymentId: RuntimeProbeReferenceSchema.fields.deploymentId,
+  assessment: StoredCoverageInputSchema,
+})
+
+export const RepositoryCoverageInput = Schema.Struct({
+  projectId: Schema.String.check(Schema.isUUID()),
+  question: Schema.optional(StoredCoverageInputSchema.fields.questionId),
+})
 
 export type BootstrapPreparation =
   | {
@@ -251,6 +271,147 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
           const rows = yield* repo.list(userId, projectId)
           return Array.map(rows, presentInstallation)
         }),
+
+        coverage: Effect.fn("RepositoryInstallations.coverage")(function* (
+          userId: string,
+          input: typeof RepositoryCoverageInput.Type,
+        ) {
+          yield* authorization.authorizeOwner(userId, input.projectId)
+          const { rows, truncated } = yield* repo.listCoverage(
+            input.projectId,
+            input.question,
+          )
+          const installed = yield* repo.list(userId, input.projectId)
+          const now = Date.now()
+          return {
+            truncated,
+            installations: Array.map(installed, (entry) => {
+              const {
+                id,
+                repository,
+                service,
+                environment,
+                status,
+                coldStartStatus,
+                coldStart,
+                bootstrapPr,
+              } = presentInstallation(entry)
+              return {
+                id,
+                repository,
+                service,
+                environment,
+                status,
+                coldStartStatus,
+                coldStart,
+                bootstrapPr: status === "revoked" ? null : bootstrapPr,
+                assessments:
+                  status === "revoked"
+                    ? []
+                    : Array.map(
+                        Array.filter(rows, (row) => row.installationId === id),
+                        (row) => ({
+                          questionId: row.questionId,
+                          ...row.summary,
+                          status:
+                            row.supportExpiresAt &&
+                            row.supportExpiresAt.getTime() <= now
+                              ? ("stale" as const)
+                              : row.summary.status,
+                          assessedAt: row.assessedAt.toISOString(),
+                        }),
+                      ),
+              }
+            }),
+          }
+        }),
+
+        recordCoverage: Effect.fn("RepositoryInstallations.recordCoverage")(
+          function* (
+            userId: string,
+            input: typeof RecordRepositoryCoverageInput.Type,
+          ) {
+            yield* authorization.authorizeOwner(userId, input.projectId)
+            const assessedAt = new Date()
+            const installation = yield* repo.get(
+              userId,
+              input.projectId,
+              input.installationId,
+            )
+            const reader = User({ userId, projectId: input.projectId })
+            if (
+              !installation ||
+              installation.status === "revoked" ||
+              installation.environment !== input.assessment.environment
+            ) {
+              return yield* new InvalidInput({
+                cause:
+                  "Coverage requires an available installation in the assessed environment.",
+              })
+            }
+            const receipt = {
+              bindingId: installation.bindingId,
+              deploymentId: input.deploymentId,
+            }
+            const {
+              mappings: [mapping],
+            } = yield* workflowData.artifactMappings(reader, {
+              repository: installation.repository,
+              environment: installation.environment,
+              receipt,
+            })
+            if (
+              !mapping ||
+              mapping.manifest.artifactDigest !== input.assessment.release ||
+              !mapping.manifest.probes.some(
+                ({ behaviorRevision }) =>
+                  behaviorRevision === input.assessment.behaviorRevision,
+              )
+            ) {
+              return yield* new InvalidInput({
+                cause:
+                  "Coverage requires the installation's accepted artifact and behavior revision.",
+              })
+            }
+            const {
+              answerability: {
+                status,
+                limitation,
+                questionRevision,
+                release,
+                window,
+              },
+            } = yield* assessCoverage(
+              reader,
+              { ...input.assessment, observedAt: assessedAt.toISOString() },
+              receipt,
+            ).pipe(Effect.provideService(GetProjectWorkflowData, workflowData))
+            const saved = yield* repo.recordCoverage(
+              {
+                projectId: input.projectId,
+                installationId: input.installationId,
+                questionId: input.assessment.questionId,
+                summary: {
+                  status,
+                  limitation,
+                  questionRevision,
+                  release,
+                  window,
+                },
+                assessedAt,
+                supportExpiresAt: input.assessment.supportExpiresAt
+                  ? new Date(input.assessment.supportExpiresAt)
+                  : null,
+              },
+              installation.bindingId,
+            )
+            if (saved === "installation-unavailable")
+              return yield* new InvalidInput({
+                cause: "Coverage installation is unavailable.",
+              })
+            return { status: saved }
+          },
+        ),
 
         get: Effect.fn("RepositoryInstallations.get")(function* (
           userId: string,

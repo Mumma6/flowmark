@@ -2004,6 +2004,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       const reopen = () => ownerStudio.run.citation({ handle })
       const originalCitation = await reopen()
       assert.equal(originalCitation.status, "exact")
+      expect(originalCitation.revisionClasses).toEqual([
+        "historical",
+        "mapping-uncertain",
+      ])
+      expect(JSON.stringify(originalCitation)).not.toContain(booking.digest)
       expect(
         originalCitation.examples.map(({ events }) =>
           events.map(({ id }) => id),
@@ -3524,7 +3529,18 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           "confirm-d",
         ],
       })
-      expect(JSON.stringify(lessonLink)).not.toContain(reviewed.statement)
+      expect(lessonLink).toMatchObject({
+        revisionClasses: ["reported-current", "diff-affected"],
+        lessons: expect.arrayContaining([
+          {
+            id: "confirm-a",
+            status: "reviewed-constraint",
+            statement: reviewed.statement,
+            test: reviewed.test,
+            staleReason: null,
+          },
+        ]),
+      })
       assert.equal(lessonLink.status, "exact")
       const reviewedDrilldown = await callTool(935, "explain_execution", {
         ...execution,
@@ -3656,6 +3672,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         status: "exact",
         probe: { deploymentId: "release-carried" },
         examples: [{ selection: "contrasting" }],
+      })
+      const reopenedLesson = await ownerStudio.run.citation({
+        handle: new URL(lessonCandidate.citation).hash.slice(1),
+      })
+      expect(reopenedLesson).toMatchObject({
+        revisionClasses: ["reported-current", "diff-affected"],
+        lessons: expect.arrayContaining([
+          {
+            id: "confirm-a",
+            status: "stale",
+            staleReason: "contrary-case",
+            statement: null,
+            test: reviewed.test,
+          },
+        ]),
       })
       assert.equal(contraryCitation.status, "exact")
       const staleDrilldown = await callTool(936, "explain_execution", {

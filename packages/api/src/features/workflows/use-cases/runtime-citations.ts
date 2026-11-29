@@ -5,6 +5,7 @@ import {
   randomBytes,
 } from "node:crypto"
 import {
+  ArtifactManifestSchema,
   RuntimeLessonSchema,
   RuntimeProbeReferenceSchema,
   questionProbeIds,
@@ -12,7 +13,11 @@ import {
 } from "@flowmarkdev/core"
 import { Effect, Schema } from "effect"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
-import { User, type ProjectReader } from "../models/project-reader.js"
+import type { ProjectReader } from "../models/project-reader.js"
+import {
+  revisionClasses,
+  type ObservedCaseClass,
+} from "../models/revision-class.js"
 import type {
   QuestionEvidenceSelection,
   SelectedQuestionCase,
@@ -29,6 +34,10 @@ const CitationSelection = Schema.Struct({
   ),
   lessonIds: Schema.optional(
     Schema.Array(RuntimeLessonSchema.fields.id).check(Schema.isMaxLength(5)),
+  ),
+  repository: Schema.optional(ArtifactManifestSchema.fields.repository),
+  revisionClasses: Schema.optional(
+    Schema.Array(Schema.Literals(revisionClasses)).check(Schema.isMaxLength(4)),
   ),
   revision: Schema.String,
   environment: Schema.String,
@@ -84,6 +93,8 @@ export function sealQuestionCaseCitation(
   selection: Pick<QuestionEvidenceSelection, "deployment" | "selection">,
   window: Pick<CitationSelection, "startedAfter" | "startedBefore">,
   observed: SelectedQuestionCase,
+  classification: ObservedCaseClass,
+  lessonIds?: readonly string[],
 ) {
   const { deployment } = selection
   const [firstProbe, secondProbe] = questionProbeIds(question)
@@ -96,6 +107,9 @@ export function sealQuestionCaseCitation(
       probeId: firstProbe,
     },
     relatedProbeIds: [secondProbe],
+    repository: deployment.manifest.repository,
+    revisionClasses: classification.revisionClasses,
+    ...(lessonIds?.length ? { lessonIds } : {}),
     revision: deployment.manifest.revision,
     environment: deployment.environment,
     startedAfter: window.startedAfter,
@@ -217,6 +231,7 @@ export const readRuntimeCitation = Effect.fn("readRuntimeCitation")(function* (
   }
   return {
     status: "exact" as const,
+    projectId: selection.projectId,
     asOf: new Date(selection.asOf).toISOString(),
     revision: selection.revision,
     environment: selection.environment,
@@ -224,21 +239,15 @@ export const readRuntimeCitation = Effect.fn("readRuntimeCitation")(function* (
     startedAfter: selection.startedAfter,
     startedBefore: selection.startedBefore,
     ...(selection.lessonIds ? { lessonIds: selection.lessonIds } : {}),
+    ...(selection.relatedProbeIds
+      ? { relatedProbeIds: selection.relatedProbeIds }
+      : {}),
+    ...(selection.repository ? { repository: selection.repository } : {}),
+    ...(selection.revisionClasses
+      ? { revisionClasses: selection.revisionClasses }
+      : {}),
     matchedRuns: selection.matchedRuns,
     sampleIncomplete: selection.sampleIncomplete,
     examples,
   }
 })
-
-export const resolveRuntimeCitation = (
-  userId: string,
-  secret: string,
-  handle: string,
-  now = Date.now(),
-) =>
-  readRuntimeCitation(
-    secret,
-    handle,
-    (projectId) => User({ userId, projectId }),
-    now,
-  )

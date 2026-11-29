@@ -1,4 +1,5 @@
 import { Array, Match, Option, Schema } from "effect"
+import { RuntimeProbeReferenceSchema } from "./runtime-observation.js"
 
 const Identifier = Schema.String.check(
   Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/),
@@ -51,6 +52,10 @@ export const CoverageStoredEventSchema = Schema.Struct({
 export type CoverageStoredEvent = typeof CoverageStoredEventSchema.Type
 
 export const CoverageObservationQuerySchema = Schema.Struct({
+  bindingId: Schema.optional(RuntimeProbeReferenceSchema.fields.bindingId),
+  deploymentId: Schema.optional(
+    RuntimeProbeReferenceSchema.fields.deploymentId,
+  ),
   environment: Identifier,
   artifactDigest: Digest,
   behaviorRevision: Identifier,
@@ -386,3 +391,8 @@ export const assessLiveCoverage = (input: CoverageAssessmentInput) => {
     },
   }
 }
+
+export type CoverageAssessmentSummary = Pick<
+  ReturnType<typeof assessLiveCoverage>["answerability"],
+  "status" | "limitation" | "release" | "questionRevision" | "window"
+>

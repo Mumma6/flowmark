@@ -1,20 +1,12 @@
+import { coverageQuestion } from "../../../features/coverage-exceptions/coverage-destination"
 import { CoveragePage } from "../../../features/coverage-exceptions/coverage-page"
 
 export default async function Page({
   searchParams,
 }: {
-  searchParams: Promise<{
-    status?: string
-    question?: string
-    repair?: string
+  readonly searchParams: Promise<{
+    readonly [key: string]: string | string[] | undefined
   }>
 }) {
-  const params = await searchParams
-  return (
-    <CoveragePage
-      status={params.status}
-      question={params.question}
-      repair={params.repair}
-    />
-  )
+  return <CoveragePage question={coverageQuestion(await searchParams)} />
 }

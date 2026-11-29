@@ -257,10 +257,10 @@ export {
 
 export {
   RUNTIME_CITATION_MAX_LENGTH,
-  resolveRuntimeCitation,
   sealQuestionCaseCitation,
   sealRuntimeCitation,
 } from "./features/workflows/use-cases/runtime-citations.js"
+export { resolveRuntimeCitation } from "./features/workflows/use-cases/resolve-runtime-citation.js"
 
 export { BehaviorComparisonSchema } from "@flowmarkdev/core"
 export {
@@ -321,6 +321,8 @@ export {
 } from "./features/repository-installations/errors.js"
 export {
   RepositoryInstallations,
+  RepositoryCoverageInput,
+  RecordRepositoryCoverageInput,
   type RepositoryInstallationView,
 } from "./features/repository-installations/use-cases/repository-installations.js"
 export {
