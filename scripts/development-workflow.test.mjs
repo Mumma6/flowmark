@@ -57,6 +57,8 @@ test("dev commands check ownership/readiness and keep database mutation explicit
     )
   }
   assert.match(scripts["dev"], /--filter=@flowmark\/server\.\.\./)
+  assert.match(scripts["dev"], /--filter=@flowmark\/sample-payments\.\.\./)
+  assert.doesNotMatch(scripts["dev"], /dev-harness/)
   assert.equal(
     scripts["dev:stack"],
     "pnpm dev:setup && pnpm infra up && turbo dev db:studio",
@@ -76,8 +78,29 @@ test("dev commands check ownership/readiness and keep database mutation explicit
 
 test("every application dev server binds to the documented loopback host", () => {
   for (const pkg of packages.values()) {
-    if (pkg.path.startsWith("apps/")) {
-      assert.match(pkg.scripts.dev, /next dev --hostname 127\.0\.0\.1/)
+    if (!pkg.path.startsWith("apps/")) {
+      continue
     }
+    if (pkg.path.startsWith("apps/sample-payments/")) {
+      assert.equal(pkg.scripts.dev, "tsx watch src/server.ts")
+      assert.match(
+        readFileSync(join(root, "apps/sample-payments/src/server.ts"), "utf8"),
+        /listen\(port, "127\.0\.0\.1"\)/,
+      )
+      continue
+    }
+    if (pkg.path.startsWith("apps/dev-harness/")) {
+      assert.equal(pkg.scripts.dev, undefined)
+      assert.match(
+        pkg.scripts["dev:diagnostics"],
+        /next dev --hostname 127\.0\.0\.1/,
+      )
+      assert.match(pkg.scripts.start, /next start --hostname 127\.0\.0\.1/)
+      assert.ok(
+        !existsSync(join(root, "apps/dev-harness/app/api/scenarios/route.ts")),
+      )
+      continue
+    }
+    assert.match(pkg.scripts.dev, /next dev --hostname 127\.0\.0\.1/)
   }
 })

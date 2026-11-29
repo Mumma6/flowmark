@@ -79,6 +79,7 @@ export enum DatabaseOperation {
   ReadBehaviorComparison = "read-behavior-comparison",
   ReadCoverageObservations = "read-coverage-observations",
   ReadRun = "read-run",
+  ReadRunArtifactProbes = "read-run-artifact-probes",
   ReadWorkflowSummaries = "read-workflow-summaries",
   ReadWorkflowDiscovery = "read-workflow-discovery",
   ReadDeclarationDiscovery = "read-declaration-discovery",

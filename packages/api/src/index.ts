@@ -51,6 +51,11 @@ export {
   type ProjectReader,
 } from "./features/workflows/use-cases/get-project-workflow-data.js"
 export {
+  DelegatedUser,
+  Key,
+  User,
+} from "./features/workflows/models/project-reader.js"
+export {
   IngestBrowserWorkflowEvents,
   type IngestBrowserWorkflowEventsService,
 } from "./features/workflows/use-cases/ingest-browser-events.js"
@@ -77,7 +82,7 @@ export {
 } from "./features/workflows/period-report-query.js"
 export { WorkflowRepositoryLive } from "./features/workflows/adapters/workflow-repository.js"
 export { DatabaseLive } from "./adapters/database.js"
-export { ApiLive, logFailure, runApi } from "./runtime.js"
+export { ApiLive, logFailure, runApi, runApiWithHost } from "./runtime.js"
 
 export {
   ManageResultDeclarations,
@@ -242,18 +247,28 @@ export { ExecutionSelectorSchema } from "@flowmarkdev/core"
 
 export type { DeployedArtifactMapping } from "@flowmarkdev/core"
 export { rankChangeMappings } from "./features/workflows/models/change-matching.js"
+export {
+  classifyObservedCase,
+  classifyQuestionEvidence,
+  revisionClassNote,
+  type ObservedCaseClass,
+  type RevisionClass,
+} from "./features/workflows/models/revision-class.js"
 
 export {
   RUNTIME_CITATION_MAX_LENGTH,
-  resolveRuntimeCitation,
+  sealQuestionCaseCitation,
   sealRuntimeCitation,
 } from "./features/workflows/use-cases/runtime-citations.js"
+export { resolveRuntimeCitation } from "./features/workflows/use-cases/resolve-runtime-citation.js"
 
 export { BehaviorComparisonSchema } from "@flowmarkdev/core"
 export {
   RuntimeQuestionCheckSchema,
   RuntimeQuestionSchema,
+  questionProbeIds,
   type RuntimeQuestion,
+  type RuntimeQuestionCheck,
 } from "@flowmarkdev/core"
 export { checkRuntimeQuestion } from "./features/workflows/use-cases/check-runtime-question.js"
 export {
@@ -267,9 +282,20 @@ export {
 } from "./features/workflows/use-cases/select-question-evidence.js"
 export { discoverEvidenceBoundaries } from "./features/workflows/use-cases/discover-evidence-boundaries.js"
 export { proposeObservationRepair } from "./features/workflows/use-cases/propose-observation-repair.js"
-export { assessCoverage } from "./features/workflows/use-cases/assess-coverage.js"
-export { maintainQuestionRepair } from "./features/workflows/use-cases/maintain-question.js"
-export { evaluateReleaseChange } from "./features/workflows/use-cases/evaluate-release.js"
+export { StoredObservationRepairSchema } from "@flowmarkdev/core"
+export {
+  assessCoverage,
+  StoredCoverageInputSchema,
+} from "./features/workflows/use-cases/assess-coverage.js"
+export {
+  MaintainRuntimeQuestion,
+  maintainQuestionRepair,
+  StoredQuestionMaintenanceSchema,
+} from "./features/workflows/use-cases/maintain-question.js"
+export {
+  evaluateReleaseChange,
+  StoredReleaseEvaluationSchema,
+} from "./features/workflows/use-cases/evaluate-release.js"
 export {
   DeployedBoundarySchema,
   EvidenceEstateInputSchema,
@@ -295,6 +321,8 @@ export {
 } from "./features/repository-installations/errors.js"
 export {
   RepositoryInstallations,
+  RepositoryCoverageInput,
+  RecordRepositoryCoverageInput,
   type RepositoryInstallationView,
 } from "./features/repository-installations/use-cases/repository-installations.js"
 export {
@@ -310,3 +338,16 @@ export {
   UnconfiguredRepositoryHostAdapterLive,
   type LocalGitHubPullRequestRecord,
 } from "./features/repository-installations/adapters/local-github-adapter.js"
+export {
+  createGitHubRepositoryWriter,
+  readGitHubWriterConfig,
+  repositoryHostAdapterLayer,
+} from "./features/repository-installations/adapters/github-repository-writer.js"
+
+export {
+  ProposeLessonInputSchema,
+  proposeRuntimeLesson,
+} from "./features/workflows/use-cases/propose-lesson.js"
+
+export { assessReviewedLessons } from "./features/workflows/use-cases/assess-reviewed-lessons.js"
+export { explainExecutionContext } from "./features/workflows/use-cases/explain-execution-context.js"

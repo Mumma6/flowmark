@@ -36,7 +36,7 @@ export function SummarySection({
             actions={
               <>
                 <ViewLink
-                  href={`/workflows/${encodeURIComponent(first.workflow)}`}
+                  href={`/runs?workflow=${encodeURIComponent(first.workflow)}`}
                 >
                   View workflow
                 </ViewLink>

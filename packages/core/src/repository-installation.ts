@@ -349,13 +349,26 @@ export function buildNodeBootstrapPrPlan(input: {
 } from "@flowmarkdev/node"
 
 const allowedNamespaces = ${namespacesLiteral} as const
+const deploymentId = process.env.FLOWMARK_DEPLOYMENT_ID
+const artifactDigest = process.env.FLOWMARK_ARTIFACT_DIGEST
+const probeId = process.env.FLOWMARK_PROBE_ID
 
-export const flowmark = createFlowmark()
+// Stays unbound until deployment id, artifact digest and probe id are all set.
+export const flowmark = createFlowmark(
+  deploymentId && artifactDigest && probeId
+    ? {
+        deployment: {
+          bindingId: ${JSON.stringify(input.bindingId)},
+          deploymentId,
+          artifactDigest,
+          probeId,
+        },
+      }
+    : {},
+)
 
-export function createServiceObservationEmitter(probeId: string) {
+export function createServiceObservationEmitter(serviceProbeId: string) {
   const referenceKey = process.env.FLOWMARK_REFERENCE_KEY
-  const deploymentId = process.env.FLOWMARK_DEPLOYMENT_ID
-  const artifactDigest = process.env.FLOWMARK_ARTIFACT_DIGEST
   if (!referenceKey || !deploymentId || !artifactDigest) {
     return createRuntimeObservationEmitter({
       enabled: false,
@@ -365,7 +378,7 @@ export function createServiceObservationEmitter(probeId: string) {
         bindingId: ${JSON.stringify(input.bindingId)},
         deploymentId: "unconfigured",
         artifactDigest: "sha256:${"0".repeat(64)}",
-        probeId,
+        probeId: serviceProbeId,
       },
     })
   }
@@ -376,12 +389,13 @@ export function createServiceObservationEmitter(probeId: string) {
       bindingId: ${JSON.stringify(input.bindingId)},
       deploymentId,
       artifactDigest,
-      probeId,
+      probeId: serviceProbeId,
     },
   })
 }
 `
-  const manifestScript = `import { readFileSync } from "node:fs"
+  const manifestScript = `import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { createHash } from "node:crypto"
 import { createArtifactManifest } from "@flowmarkdev/core"
 
@@ -392,12 +406,35 @@ if (!artifactPath || !probesPath || !revision) {
 }
 const artifactDigest = \`sha256:\${createHash("sha256").update(readFileSync(artifactPath)).digest("hex")}\`
 const probes = JSON.parse(readFileSync(probesPath, "utf8"))
+function readDeclarations(directory, limit) {
+  const files = existsSync(directory)
+    ? readdirSync(directory, { withFileTypes: true }).filter(
+        (entry) => entry.isFile() && entry.name.endsWith(".json"),
+      )
+    : []
+  if (files.length > limit) {
+    throw new Error("Too many Flowmark declarations in " + directory)
+  }
+  return files.map(({ name }) =>
+    JSON.parse(readFileSync(join(directory, name), "utf8")),
+  )
+}
+const lessons = readDeclarations(".flowmark/lessons", 32)
+const questionRevisions = readDeclarations(".flowmark/questions", 128).map(
+  ({ id, revision }) => ({ id, revision }),
+)
+const retiredPath = ".flowmark/retired-lessons.json"
 const manifest = createArtifactManifest({
   version: 1,
   repository: ${JSON.stringify(input.repository)},
   revision,
   artifactDigest,
   probes,
+  ...(lessons.length > 0 ? { lessons } : {}),
+  ...(questionRevisions.length > 0 ? { questionRevisions } : {}),
+  ...(existsSync(retiredPath) ? {
+    retiredLessonIds: JSON.parse(readFileSync(retiredPath, "utf8")),
+  } : {}),
 })
 console.log(JSON.stringify({ bindingId: ${JSON.stringify(input.bindingId)}, manifest }, null, 2))
 `

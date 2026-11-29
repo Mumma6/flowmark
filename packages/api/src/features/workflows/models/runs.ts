@@ -159,6 +159,16 @@ export interface RunEventPage {
   readonly totalEvents: number
 }
 
+export interface RunArtifactProbes {
+  readonly probes: ReadonlyArray<{
+    readonly reference: import("@flowmarkdev/core").RuntimeProbeReference
+    readonly repository: string | null
+    readonly environment: string
+    readonly manifestDigest: string
+  }>
+  readonly truncated: boolean
+}
+
 export interface RunInvestigationSummary {
   readonly id: string
   readonly externalId: string

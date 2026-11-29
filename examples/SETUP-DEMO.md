@@ -45,14 +45,12 @@ pnpm dev
 does neither, and neither command resets another checkout's database. If
 `infra up` reports `startedByThisCall: false`, leave that container alone.
 
-`db:setup` provisions the documented local project and write key
-`fm_demo_write_local_only`. Sign in at `http://localhost:3001` and continue
-onboarding for that project. The existing secret is not shown again. The API
-listens on `http://127.0.0.1:3003`; pass that origin as `apiUrl` and the local
-write key as `apiKey`. Build `@flowmarkdev/node` first. Keep the script outside
-the repository.
+Sign in at `http://localhost:3001` with the local fixture account. Create a
+project in Studio and generate a server write key for it. The API listens on
+`http://127.0.0.1:3003`. Pass that origin as `apiUrl` and the new key as
+`apiKey`. Build `@flowmarkdev/node` first. Keep the script outside the repository.
 
-After delivery, finish onboarding and open the run from Explore. The live
+After delivery, finish onboarding and open the run in Studio. The live
 execution is `booking.create` with external id `liveRunId`. Its reported
 completion is evidence that the events were stored, not proof that booking work
 succeeded. Copying an onboarding agent instruction does not send the events.

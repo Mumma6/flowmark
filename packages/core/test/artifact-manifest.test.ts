@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { createArtifactManifest } from "../src/artifact-manifest.js"
+import { lessonConstraints } from "../src/runtime-lesson.js"
 
 const source = { kind: "source", path: "examples/booking.ts", symbol: "record" }
 const probe = {
@@ -16,6 +17,91 @@ const input = {
 }
 
 describe("artifact manifest", () => {
+  it("carries only bounded, scoped lessons with a question and evidence link", () => {
+    const lesson = {
+      version: 1,
+      id: "original-change",
+      revision: 1,
+      statement: lessonConstraints.laterConfirmation,
+      repository: input.repository,
+      behaviorId: probe.behaviorId,
+      behaviorRevision: probe.behaviorRevision,
+      probeId: probe.probeId,
+      path: source.path,
+      symbol: source.symbol,
+      questionId: "booking.receipt-link",
+      questionRevision: 1,
+      test: "test/booking.test.ts",
+      sourceRevision: input.revision,
+      evidence: {
+        kind: "verified-fixture",
+        fixtureId: "booking.receipt-fixture",
+      },
+    }
+    const base = { ...input, probes: [probe] }
+    expect(
+      createArtifactManifest({ ...base, lessons: [lesson] }).lessons,
+    ).toEqual([lesson])
+    expect(() =>
+      createArtifactManifest({ ...base, lessons: [lesson, lesson] }),
+    ).toThrow()
+    expect(() =>
+      createArtifactManifest({
+        ...base,
+        lessons: [lesson],
+        retiredLessonIds: [lesson.id],
+      }),
+    ).toThrow()
+    for (const invalid of [
+      { evidence: undefined },
+      { questionId: undefined },
+      { repository: "example/other" },
+      { statement: "Copy private customer payload here" },
+      {
+        evidence: { kind: "citation", handle: `hmac-sha256:${"c".repeat(64)}` },
+      },
+      { test: "../private.test.ts" },
+    ]) {
+      expect(() =>
+        createArtifactManifest({
+          ...base,
+          lessons: [{ ...lesson, ...invalid }],
+        }),
+      ).toThrow()
+    }
+  })
+
+  it("canonicalizes explicit retirements and question revisions and rejects duplicate declarations", () => {
+    const base = { ...input, probes: [probe] }
+    const retirements = ["old-confirmation", "old-booking"]
+    const revisions = [
+      { id: "booking.receipt", revision: 2 },
+      { id: "booking.confirmation", revision: 3 },
+    ]
+    expect(
+      createArtifactManifest({
+        ...base,
+        retiredLessonIds: retirements,
+        questionRevisions: revisions,
+      }),
+    ).toMatchObject({
+      retiredLessonIds: [...retirements].reverse(),
+      questionRevisions: [...revisions].reverse(),
+    })
+    expect(() =>
+      createArtifactManifest({
+        ...base,
+        retiredLessonIds: [retirements[0], retirements[0]],
+      }),
+    ).toThrow()
+    expect(() =>
+      createArtifactManifest({
+        ...base,
+        questionRevisions: [revisions[0], { ...revisions[0], revision: 3 }],
+      }),
+    ).toThrow()
+  })
+
   it("keeps identity across a source move and records a declared semantic split", () => {
     const before = createArtifactManifest({ ...input, probes: [probe] })
     const moved = createArtifactManifest({

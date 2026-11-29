@@ -1,5 +1,27 @@
-import { Context, type Effect } from "effect"
+import {
+  RepositoryColdStartStatusSchema,
+  RepositoryInstallationStatusSchema,
+} from "@flowmarkdev/core"
+import { Context, Schema, type Effect } from "effect"
 import type { PersistenceError } from "../../../errors.js"
+
+export const DelegatedConnectionProjectSchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  installationAccess: Schema.Literals(["diagnostic", "restricted"]),
+  installations: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      repository: Schema.String,
+      service: Schema.String,
+      environment: Schema.String,
+      status: RepositoryInstallationStatusSchema,
+      coldStartStatus: RepositoryColdStartStatusSchema,
+      pullRequestStatus: Schema.Literals(["opened", "pr-not-opened"]),
+    }),
+  ),
+  moreInstallations: Schema.Boolean,
+})
 
 export interface GrantFamilySelection {
   readonly subjectUserId: string
@@ -14,7 +36,7 @@ export interface DelegatedConnectionSelection {
 }
 export interface DelegatedConnectionRecord extends DelegatedConnectionSelection {
   readonly clientName: string | null
-  readonly projects: readonly { readonly id: string; readonly name: string }[]
+  readonly projects: ReadonlyArray<typeof DelegatedConnectionProjectSchema.Type>
 }
 export type AdmissionDecision = {
   readonly allowed: boolean

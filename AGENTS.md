@@ -18,7 +18,7 @@
 - Business results are application-reported evidence, not verified correctness.
   Completed does not mean every record succeeded. Progress is last reported;
   missing terminal telemetry does not prove a run is active or failed.
-- `apps/dev-harness` and `apps/internal-docs` are local-only. Never deploy them.
+- `apps/dev-harness`, `apps/internal-docs`, and `apps/sample-payments` are local-only. Never deploy them.
 - Discuss fundamental SDK/model redesign, new major dependencies, telemetry
   migrations, and significant product-scope changes before implementing.
 
@@ -106,7 +106,7 @@
   changed to the Compose template. Never fall back to unmanaged PostgreSQL or a
   hosted database. See [local infrastructure](./docs/development.md#local-postgresql-with-compose)
   and the [command inventory](./docs/development-commands.md).
-- Use `pnpm dev` for API, dashboard, harness, both documentation apps and
+- Use `pnpm dev` for API, dashboard, sample payments, both documentation apps and
   native library watchers; append `--ui=stream` for non-interactive logs.
   `pnpm dev:all` also includes web when PostgreSQL is already healthy. `pnpm dev:stack`
   runs `infra up`, then every application and Drizzle Studio; record its

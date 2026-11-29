@@ -17,38 +17,29 @@
 
 Your agent knows the code. Flowmark remembers what happened in production.
 
-Every code change starts with a decision about which behavior to preserve,
-what to fix, and what to test. Production history can inform that decision.
-It can show which paths actually ran, which attempts belonged together, and
-which outcomes arrived after the original execution ended.
+- **Connect.** Grant the agent diagnostic access in Studio and connect the repository, service and environment.
+- **Understand.** Ask `context_for_change` with a ticket, diff, file or symbol, then open the cited case.
+- **Improve Memory.** When stored evidence cannot settle the change, review the proposed observation or lesson in the same pull request.
+- **Verify Changes.** Carry a contrary case into a regression test, then check the stored observations with `evaluate_release`.
 
-We’re building Flowmark so an agent can start with a ticket, diff, file or
-symbol and retrieve the production cases that matter for its next change.
-The team sets intent and approves the change. The agent uses the evidence to
-implement and test it. Once the application runs again, its observations
-become evidence for future agents.
-
-Authorized agents can already use MCP to find and inspect recorded executions.
-Automatic retrieval from a code change is in development.
+The team sets collection policy and approves the merge. The SDK records work the application still owns. Coverage joins those observations to a population the application supplies. A configured repository host opens one bootstrap pull request. An unconfigured host returns the files and opens none.
 
 ## Start here
 
 - [Connect a coding agent to Flowmark via MCP](https://docs.flowmark.dev/docs/mcp)
-
-- [Product definition and target agent tools](docs/product.md)
-- [Using runtime memory in the software factory](docs/agent-workflow.md)
+- [Product definition](docs/product.md)
+- [How an agent uses runtime memory](docs/agent-workflow.md)
 - [Runtime evidence and coverage](docs/runtime-memory.md)
-- [Implemented capabilities and outstanding work](docs/implementation-status.md)
-- [SDK integration reference for agents and adapters](packages/sdk/README.md)
+- [What is implemented](docs/implementation-status.md)
+- [SDK integration](packages/sdk/README.md)
 
 ## Documentation
 
 - [flowmark.dev](https://flowmark.dev) — product
-- [app.flowmark.dev](https://app.flowmark.dev) — dashboard
+- [app.flowmark.dev](https://app.flowmark.dev) — Studio
 - [docs.flowmark.dev](https://docs.flowmark.dev) — guides and SDK reference
 - [api.flowmark.dev](https://api.flowmark.dev) — API
 - [`@flowmarkdev/node`](https://www.npmjs.com/package/@flowmarkdev/node) — npm
-- [`packages/sdk/README.md`](./packages/sdk/README.md) — package details
 
 ## Repository
 
@@ -72,20 +63,14 @@ Automatic retrieval from a code change is in development.
 | `apps/web`               | Landing page                                |
 | `apps/docs`              | Customer documentation                      |
 
-`apps/dev-harness` and
-`apps/internal-docs` are local-only and bind to loopback. The
+The [payment sample](./apps/sample-payments/README.md),
+[SDK diagnostics host](./apps/dev-harness/README.md) and `apps/internal-docs`
+are local-only and bind to loopback. The
 [architecture guide](./docs/architecture.md) describes how the pieces connect.
 
 ## Local development
 
-TypeScript + Effect is the primary application platform. PostgreSQL owns
-data-local persistence and analytics. Rust is a permanent architectural option
-for cohesive computation, analysis, algorithms and data processing; the
-[Flowmark Engine](./docs/engine.md) is its first production integration.
-Future Rust modules and crates can build on the same explicit ownership and
-contract boundaries. See [architecture](./docs/architecture.md#typescript-postgresql-and-rust).
-
-Node.js 24.x (see `.node-version`), pnpm 10.18.1, and Docker Compose.
+Node.js 24.x (see `.node-version`), pnpm 10.18.1, and Docker Compose. TypeScript, PostgreSQL and Rust ownership is in the [architecture guide](./docs/architecture.md#typescript-postgresql-and-rust).
 
 ```sh
 pnpm install

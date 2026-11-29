@@ -1,18 +1,256 @@
 import {
   ReleaseEvaluationInputSchema,
-  evaluateRelease,
-  type ReleaseEvaluationInput,
+  RuntimeProbeReferenceSchema,
+  RuntimeQuestionSchema,
+  classifyReceiptCohort,
+  questionProbeIds,
 } from "@flowmarkdev/core"
-import { Effect, Schema } from "effect"
+import { Array, Clock, Effect, Schema, pipe } from "effect"
 import { InvalidInput } from "../../../errors.js"
+import {
+  classifyQuestionEvidence,
+  revisionClassNote,
+} from "../models/revision-class.js"
+import type { ProjectReader } from "../models/project-reader.js"
+import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
+import {
+  RUNTIME_CITATION_MAX_LENGTH,
+  readRuntimeCitation,
+} from "./runtime-citations.js"
+import { selectQuestionEvidence } from "./select-question-evidence.js"
 
-export const evaluateReleaseChange = (input: ReleaseEvaluationInput) =>
-  Schema.decodeUnknownEffect(ReleaseEvaluationInputSchema)(input).pipe(
-    Effect.map(evaluateRelease),
-    Effect.mapError(
-      () =>
-        new InvalidInput({
-          cause: "Release evaluation input is outside the supported contract.",
-        }),
+const instant = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/),
+)
+const window = {
+  startedAfter: instant,
+  startedBefore: instant,
+}
+const deploymentId = RuntimeProbeReferenceSchema.fields.deploymentId
+const hour = 60 * 60 * 1000
+
+export const StoredReleaseEvaluationSchema = Schema.Struct({
+  question: RuntimeQuestionSchema,
+  bindingId: RuntimeProbeReferenceSchema.fields.bindingId,
+  environment: RuntimeProbeReferenceSchema.fields.probeId,
+  before: Schema.optional(Schema.Struct({ ...window, deploymentId })),
+  after: Schema.Struct({
+    ...window,
+    deploymentIds: Schema.Array(deploymentId).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(2),
     ),
-  )
+  }),
+  maturityDelayMs: Schema.Int.check(
+    Schema.isBetween({ minimum: 0, maximum: 7 * 24 * hour }),
+  ),
+  test: ReleaseEvaluationInputSchema.fields.test,
+  guarantee: ReleaseEvaluationInputSchema.fields.guarantee,
+  citationHandle: Schema.optional(
+    Schema.String.check(Schema.isMaxLength(RUNTIME_CITATION_MAX_LENGTH)),
+  ),
+})
+
+const validWindow = ({
+  startedAfter,
+  startedBefore,
+}: {
+  startedAfter: string
+  startedBefore: string
+}) => {
+  const duration = Date.parse(startedBefore) - Date.parse(startedAfter)
+  return duration > 0 && duration <= 31 * 24 * hour
+}
+
+export const evaluateReleaseChange = Effect.fn("evaluateReleaseChange")(
+  function* (
+    reader: ProjectReader,
+    projectId: string,
+    citationSecret: string,
+    raw: unknown,
+  ) {
+    const input = yield* Schema.decodeUnknownEffect(
+      StoredReleaseEvaluationSchema,
+      {
+        onExcessProperty: "error",
+      },
+    )(raw).pipe(
+      Effect.mapError(
+        () => new InvalidInput({ cause: "Invalid stored release request." }),
+      ),
+    )
+    const { question, before, after, bindingId, environment } = input
+    const ids = before
+      ? [before.deploymentId, ...after.deploymentIds]
+      : after.deploymentIds
+    if (
+      !validWindow(after) ||
+      (before &&
+        (!validWindow(before) ||
+          Date.parse(before.startedBefore) > Date.parse(after.startedAfter))) ||
+      Array.dedupe(ids).length !== ids.length
+    ) {
+      return yield* new InvalidInput({
+        cause:
+          "Use distinct deployment receipts and ordered, non-overlapping windows of up to 31 days.",
+      })
+    }
+
+    const scope = { repository: question.scope.repository, environment }
+    const queries = yield* GetProjectWorkflowData
+    const recent = yield* queries.artifactMappings(reader, scope)
+    const now = yield* Clock.currentTimeMillis
+    const follow = {
+      questionId: question.id,
+      questionRevision: question.revision,
+      test: input.test,
+      guarantee: input.guarantee,
+    }
+    const empty = {
+      status: "inconclusive" as const,
+      supporting: [],
+      contrary: [],
+      counterexample: null,
+      rate: null,
+      causalClaim: false as const,
+      follow,
+    }
+    if (!input.citationHandle) {
+      return { ...empty, reason: "missing-citation" as const }
+    }
+    const citation = yield* readRuntimeCitation(
+      citationSecret,
+      input.citationHandle,
+      (citedProject) => (citedProject === projectId ? reader : undefined),
+      now,
+    )
+    const probeIds = questionProbeIds(question)
+    if (
+      citation.status !== "exact" ||
+      citation.probe.bindingId !== bindingId ||
+      citation.environment !== environment ||
+      !probeIds.includes(citation.probe.probeId)
+    ) {
+      return { ...empty, reason: "citation-unavailable" as const }
+    }
+    if (question.excludedReason) {
+      return { ...empty, reason: "question-excluded" as const }
+    }
+
+    const deployments = yield* Effect.forEach(ids, (id) =>
+      queries
+        .artifactMappings(reader, {
+          ...scope,
+          receipt: { bindingId, deploymentId: id },
+        })
+        .pipe(Effect.map(({ mappings }) => mappings[0])),
+    )
+    const mappings = Array.filter(
+      deployments,
+      (deployment) => deployment !== undefined,
+    )
+    if (
+      mappings.length !== ids.length ||
+      mappings.some(
+        (deployment) => deployment.service !== question.scope.service,
+      )
+    ) {
+      return { ...empty, reason: "deployment-unavailable" as const }
+    }
+    const compatible = mappings.every((deployment) =>
+      probeIds.every((id) =>
+        deployment.manifest.probes.some(
+          (probe) =>
+            probe.probeId === id &&
+            probe.behaviorId === question.behaviorId &&
+            probe.behaviorRevision === question.behaviorRevision &&
+            probe.location.kind === "source",
+        ),
+      ),
+    )
+    if (!compatible) {
+      return { ...empty, reason: "incompatible-meaning" as const }
+    }
+    const latest = recent.mappings.find((item) => item.bindingId === bindingId)
+    const latestIds = pipe(
+      recent.mappings,
+      Array.filter(
+        (item) =>
+          item.bindingId === bindingId &&
+          item.receivedAt === latest?.receivedAt,
+      ),
+      Array.map((item) => item.deploymentId),
+    )
+    const assessed = yield* Effect.forEach(mappings, (deployment) =>
+      Effect.gen(function* () {
+        const baseline = before?.deploymentId === deployment.deploymentId
+        const selected = yield* selectQuestionEvidence(
+          reader,
+          baseline ? before : after,
+          deployment,
+          question,
+        )
+        const revision = classifyQuestionEvidence({
+          deployment,
+          mappings: recent.mappings,
+          probeIds,
+        })
+        const describe = (item: typeof selected.sameChange) =>
+          item && {
+            runId: item.runId,
+            distinction: item.distinction,
+            executionStatus: item.status,
+            deploymentId: deployment.deploymentId,
+            artifactDigest: deployment.manifest.artifactDigest,
+            cohort: baseline ? ("before" as const) : ("after" as const),
+            ...revision,
+          }
+        return {
+          deploymentId: deployment.deploymentId,
+          baseline,
+          supporting: describe(selected.sameChange),
+          contrary: describe(selected.differentChange),
+          selection: selected.selection,
+        }
+      }),
+    )
+    const observedAfter = pipe(
+      assessed,
+      Array.filter((item) => !item.baseline && item.selection.eligibleRuns > 0),
+      Array.map((item) => item.deploymentId),
+    )
+    const selectionTruncated = assessed.some((item) => item.selection.truncated)
+    const receiptCohort =
+      observedAfter.length === 0
+        ? null
+        : classifyReceiptCohort({
+            deploymentIds: observedAfter,
+            latestDeploymentIds: latestIds,
+            scanTruncated: recent.truncated || selectionTruncated,
+          })
+    const supporting = assessed.flatMap((item) =>
+      item.supporting ? [item.supporting] : [],
+    )
+    const contrary = assessed.flatMap((item) =>
+      item.contrary ? [item.contrary] : [],
+    )
+    const counterexample =
+      contrary.find((item) => item.cohort === "after") ?? null
+    const waiting =
+      now < Date.parse(after.startedBefore) + input.maturityDelayMs
+    return {
+      ...empty,
+      status: waiting ? ("waiting" as const) : ("inconclusive" as const),
+      reason: waiting
+        ? ("waiting-for-mature-traffic" as const)
+        : ("missing-compatible-population" as const),
+      supporting,
+      contrary,
+      counterexample,
+      nextAction: counterexample ? ("investigate" as const) : ("none" as const),
+      receiptCohort,
+      revisionClassNote: revisionClassNote(recent.truncated),
+      selectionTruncated,
+    }
+  },
+)

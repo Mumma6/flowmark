@@ -1,6 +1,7 @@
+import { MaintainRuntimeQuestion } from "./features/workflows/use-cases/maintain-question.js"
 import { DeploymentRepositoryLive } from "./features/runtime-deployment/adapters/deployment-repository.js"
 import { Deployments } from "./features/runtime-deployment/use-cases/deployments.js"
-import { UnconfiguredRepositoryHostAdapterLive } from "./features/repository-installations/adapters/local-github-adapter.js"
+import { repositoryHostAdapterLayer } from "./features/repository-installations/adapters/github-repository-writer.js"
 import { RepositoryInstallationRepositoryLive } from "./features/repository-installations/adapters/repository-installation-repository.js"
 import { RepositoryInstallations } from "./features/repository-installations/use-cases/repository-installations.js"
 import { DataExportStore } from "@flowmark/db/persistence"
@@ -42,6 +43,7 @@ import { ManageResultDeclarations } from "./features/result-declarations/use-cas
 import { ResultDeclarationsLive } from "./features/result-declarations/adapters/result-declarations.js"
 import { ResultDeclarationStore } from "@flowmark/db/persistence"
 import { Effect, Layer } from "effect"
+import { RepositoryHostAdapter } from "./features/repository-installations/ports/repository-host-adapter.js"
 import { ApiSettings } from "./config.js"
 import { AuthorizeProject } from "./features/project-access/use-cases/authorize-project.js"
 import { AgentAccessLive } from "./features/project-access/adapters/agent-access.js"
@@ -137,6 +139,7 @@ const baseApi = Layer.mergeAll(
   ManageResultDeclarations.layer,
   IngestWorkflowEvents.layer,
   GetProjectWorkflowData.layer,
+  MaintainRuntimeQuestion.layer,
   IngestBrowserWorkflowEvents.layer,
   ManageProject.layer,
   Onboarding.layer,
@@ -148,45 +151,59 @@ const baseApi = Layer.mergeAll(
   Layer.provide(Engine.layer),
 )
 
-export const ApiLive = RepositoryInstallations.layer.pipe(
-  Layer.provide(UnconfiguredRepositoryHostAdapterLive),
-  Layer.provideMerge(baseApi),
-  Layer.provide(dependencies),
-  Layer.provide(ApiSettings.layer),
-)
+const apiLive = (host: Layer.Layer<RepositoryHostAdapter>) =>
+  RepositoryInstallations.layer.pipe(
+    Layer.provide(host),
+    Layer.provideMerge(baseApi),
+    Layer.provide(dependencies),
+    Layer.provide(ApiSettings.layer),
+  )
+
+export const ApiLive = apiLive(repositoryHostAdapterLayer(process.env))
+
+type ApiRuntime =
+  | Deployments
+  | RepositoryInstallations
+  | JoinWaitlist
+  | ManageSharedInvestigations
+  | ManageEvidenceCaptures
+  | GetBusinessEvidence
+  | ManageProjectSharing
+  | ManageAccountLifecycle
+  | ManageDataExports
+  | ManageDataLifecycle
+  | ManageInvestigations
+  | AuthorizeAgentRead
+  | ReadPublicPeriod
+  | ReadPublicRun
+  | AgentAccess
+  | AgentConsent
+  | ManageResultDeclarations
+  | IngestWorkflowEvents
+  | MaintainRuntimeQuestion
+  | GetProjectWorkflowData
+  | IngestBrowserWorkflowEvents
+  | ManageProject
+  | Onboarding
+  | GetMcpAgentConnection
 
 /** Request boundary: acquire dependencies, execute once, then release the scope. */
 export function runApi<A, E>(
-  operation: Effect.Effect<
-    A,
-    E,
-    | Deployments
-    | RepositoryInstallations
-    | JoinWaitlist
-    | ManageSharedInvestigations
-    | ManageEvidenceCaptures
-    | GetBusinessEvidence
-    | ManageProjectSharing
-    | ManageAccountLifecycle
-    | ManageDataExports
-    | ManageDataLifecycle
-    | ManageInvestigations
-    | AuthorizeAgentRead
-    | ReadPublicPeriod
-    | ReadPublicRun
-    | AgentAccess
-    | AgentConsent
-    | ManageResultDeclarations
-    | IngestWorkflowEvents
-    | GetProjectWorkflowData
-    | IngestBrowserWorkflowEvents
-    | ManageProject
-    | Onboarding
-    | GetMcpAgentConnection
-  >,
+  operation: Effect.Effect<A, E, ApiRuntime>,
   signal?: AbortSignal,
 ) {
   return Effect.runPromiseExit(operation.pipe(Effect.provide(ApiLive)), {
+    signal,
+  })
+}
+
+/** Same request boundary with an explicit repository host, for the local adapter. */
+export function runApiWithHost<A, E>(
+  operation: Effect.Effect<A, E, ApiRuntime>,
+  host: Layer.Layer<RepositoryHostAdapter>,
+  signal?: AbortSignal,
+) {
+  return Effect.runPromiseExit(operation.pipe(Effect.provide(apiLive(host))), {
     signal,
   })
 }

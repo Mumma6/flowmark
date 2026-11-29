@@ -2,18 +2,23 @@ import { readAuthSecret } from "@flowmark/auth"
 import { requireAgentAccessProjectId } from "@flowmark/auth/agent-access"
 import {
   GetProjectWorkflowData,
+  classifyObservedCase,
+  classifyQuestionEvidence,
   rankChangeMappings,
+  revisionClassNote,
+  assessReviewedLessons,
+  sealQuestionCaseCitation,
   sealRuntimeCitation,
   RuntimeQuestionSchema,
   selectQuestionEvidence,
   type AuthorizeAgentRead,
   type DeployedArtifactMapping,
   type ProjectReader,
-  type QuestionEvidenceSelection,
+  questionProbeIds,
   type RuntimeQuestion,
   type SelectedQuestionCase,
 } from "@flowmark/api"
-import { Array, Effect, Option, Schema } from "effect"
+import { Array, Effect, Option, Result, Schema } from "effect"
 import type { FlowmarkMcpAuthInfo } from "../../auth/claims.js"
 import { McpToolInputError, McpToolReadError } from "../../errors.js"
 import {
@@ -76,67 +81,20 @@ const deploymentForQuestion = (
   )
   return Option.orElse(
     Array.findFirst(scoped, (deployment) =>
-      Array.every(
-        [question.requestProbe, question.committedReceiptProbe],
-        (probeId) =>
-          Array.some(
-            deployment.manifest.probes,
-            (probe) =>
-              probe.probeId === probeId &&
-              probe.location.kind === "source" &&
-              probe.behaviorId === question.behaviorId &&
-              probe.behaviorRevision === question.behaviorRevision,
-          ),
+      Array.every(questionProbeIds(question), (probeId) =>
+        Array.some(
+          deployment.manifest.probes,
+          (probe) =>
+            probe.probeId === probeId &&
+            probe.location.kind === "source" &&
+            probe.behaviorId === question.behaviorId &&
+            probe.behaviorRevision === question.behaviorRevision,
+        ),
       ),
     ),
     () => Array.head(scoped),
   )
 }
-
-const questionCitation = (
-  issuer: string,
-  secret: string,
-  projectId: string,
-  question: RuntimeQuestion,
-  deployment: QuestionEvidenceSelection["deployment"],
-  window: { readonly startedAfter: string; readonly startedBefore: string },
-  observed: SelectedQuestionCase,
-  eligibleRuns: number,
-  truncated: boolean,
-) =>
-  new URL(
-    "/runs/citation#" +
-      sealRuntimeCitation(secret, {
-        projectId,
-        probe: {
-          bindingId: deployment.bindingId,
-          deploymentId: deployment.deploymentId,
-          artifactDigest: deployment.manifest.artifactDigest,
-          probeId: question.requestProbe,
-        },
-        revision: deployment.manifest.revision,
-        environment: deployment.environment,
-        startedAfter: window.startedAfter,
-        startedBefore: window.startedBefore,
-        asOf: Date.now(),
-        matchedRuns: eligibleRuns,
-        sampleIncomplete: truncated,
-        examples: [
-          {
-            runId: observed.runId,
-            startedAt: observed.startedAt,
-            status: observed.status,
-            outcome: observed.outcome,
-            selection:
-              observed.distinction === "same-change"
-                ? "representative"
-                : "contrasting",
-            eventIds: [...observed.eventIds],
-          },
-        ],
-      }),
-    issuer,
-  ).href
 
 const readCases = Effect.fn("ContextForChange.readCases")(function* (
   reader: ProjectReader,
@@ -279,6 +237,25 @@ export const contextForChangeForMcp: (
           }),
       ),
     )
+    const window = {
+      startedAfter: input.startedAfter,
+      startedBefore: input.startedBefore,
+    }
+    const lessons = yield* assessReviewedLessons({
+      reader,
+      projectId: input.projectId,
+      citationSecret,
+      change: input,
+      candidates: ranked.candidates,
+      mappings,
+    }).pipe(
+      Effect.mapError(
+        () =>
+          new McpToolReadError({
+            reason: "Reviewed lessons could not be read.",
+          }),
+      ),
+    )
     const candidates = yield* Effect.forEach(ranked.candidates, (candidate) =>
       Effect.gen(function* () {
         const { deployment, probe, strength, reason, terms, otherRevision } =
@@ -304,12 +281,33 @@ export const contextForChangeForMcp: (
               (item.outcome !== ordinary.outcome ||
                 item.status !== ordinary.status)),
         )
+        const observedClass = classifyObservedCase({
+          deployment,
+          probe,
+          mappings,
+          diff: input.diff,
+          matchReason: reason,
+          strength,
+          otherRevision,
+        })
         const examples = [
           ...(ordinary
-            ? [{ ...ordinary, selection: "representative" as const }]
+            ? [
+                {
+                  ...ordinary,
+                  selection: "representative" as const,
+                  ...observedClass,
+                },
+              ]
             : []),
           ...(contrast
-            ? [{ ...contrast, selection: "contrasting" as const }]
+            ? [
+                {
+                  ...contrast,
+                  selection: "contrasting" as const,
+                  ...observedClass,
+                },
+              ]
             : []),
         ]
         const sampleIncomplete =
@@ -317,6 +315,13 @@ export const contextForChangeForMcp: (
           sampled.cases.some(
             ({ evidencePageTruncated }) => evidencePageTruncated,
           )
+        const lessonIds = Array.filterMap(lessons.items, (lesson) =>
+          lesson.bindingId === deployment.bindingId &&
+          lesson.deploymentId === deployment.deploymentId &&
+          lesson.probeId === probe.probeId
+            ? Result.succeed(lesson.id)
+            : Result.fail(undefined),
+        )
         const citation =
           examples.length === 0
             ? null
@@ -324,6 +329,8 @@ export const contextForChangeForMcp: (
                 "/runs/citation#" +
                   sealRuntimeCitation(citationSecret, {
                     projectId: input.projectId,
+                    repository: deployment.manifest.repository,
+                    revisionClasses: observedClass.revisionClasses,
                     probe: {
                       bindingId: deployment.bindingId,
                       deploymentId: deployment.deploymentId,
@@ -337,6 +344,7 @@ export const contextForChangeForMcp: (
                     asOf: Date.now(),
                     matchedRuns: sampled.total,
                     sampleIncomplete,
+                    ...(lessonIds.length > 0 ? { lessonIds } : {}),
                     examples: examples.map(
                       ({
                         runId,
@@ -381,6 +389,7 @@ export const contextForChangeForMcp: (
           },
           matchedRuns: sampled.total,
           sampleIncomplete,
+          lessonIds,
           examples,
         }
       }),
@@ -460,29 +469,48 @@ export const contextForChangeForMcp: (
                 ),
             }),
           )
+          const questionClass = classifyQuestionEvidence({
+            deployment,
+            mappings,
+            probeIds: questionProbeIds(question),
+            diff: input.diff,
+            requestedRevision: input.revision,
+          })
           const attachCitation = (item: SelectedQuestionCase | null) =>
             item === null
               ? null
               : {
                   ...item,
+                  ...questionClass,
                   selection:
                     item.distinction === "same-change"
                       ? ("supporting" as const)
                       : ("contrary" as const),
-                  citation: questionCitation(
+                  citation: new URL(
+                    "/runs/citation#" +
+                      sealQuestionCaseCitation(
+                        citationSecret,
+                        input.projectId,
+                        question,
+                        selected,
+                        window,
+                        item,
+                        questionClass,
+                        lessons.items
+                          .filter(
+                            (lesson) =>
+                              lesson.bindingId ===
+                                selected.deployment.bindingId &&
+                              lesson.deploymentId ===
+                                selected.deployment.deploymentId &&
+                              questionProbeIds(question).includes(
+                                lesson.probeId,
+                              ),
+                          )
+                          .map(({ id }) => id),
+                      ),
                     identity.issuer,
-                    citationSecret,
-                    input.projectId,
-                    question,
-                    selected.deployment,
-                    {
-                      startedAfter: input.startedAfter,
-                      startedBefore: input.startedBefore,
-                    },
-                    item,
-                    selected.selection.eligibleRuns,
-                    selected.selection.truncated,
-                  ),
+                  ).href,
                 }
           resolvedQuestionEvidence = {
             questionId: question.id,
@@ -501,8 +529,7 @@ export const contextForChangeForMcp: (
             gap: selected.gap,
             selection: {
               ...selected.selection,
-              description:
-                "Counts and examples are bounded. They do not establish prevalence or absence across eligible traffic.",
+              description: `Counts and examples stop at ${selected.selection.scanLimit} examined runs. They do not establish prevalence, and a missing confirmation inside that scan does not establish that no confirmation exists beyond it.`,
             },
           }
         }
@@ -525,6 +552,8 @@ export const contextForChangeForMcp: (
             ? "observed"
             : "no-observed-cases",
       candidates,
+      lessons: lessons.items,
+      lessonsTruncated: lessons.truncated,
       questionEvidence: resolvedQuestionEvidence,
       uncertainty: {
         deploymentScanTruncated: truncated,
@@ -535,8 +564,11 @@ export const contextForChangeForMcp: (
             : mappings.some(
                 ({ manifest }) => manifest.revision === input.revision,
               ),
-        description:
+        description: [
           "Mappings identify candidates. Examples are a bounded sample of observed events and do not establish current traffic or the intended behavior.",
+          revisionClassNote(truncated),
+          "Lesson contradiction checks sample retained evidence within receipt and execution scan limits, independently of the requested examples window.",
+        ].join(" "),
       },
     }
   },

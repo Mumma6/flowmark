@@ -19,9 +19,9 @@ export const guidance = {
   instrument: {
     icon: Workflow,
     description:
-      "Wrap an existing invoice import or another process with one SDK call. A coding agent can help with the same setup.",
-    note: "Continue to Studio whenever you're ready.",
+      "Open Connections to grant your coding agent access to this project.",
+    note: "You can connect before the first execution.",
     detail:
-      "Run an existing safe application path to check delivery, or open Studio and wait for normal traffic.",
+      "Open Evidence to inspect recorded executions or Coverage to see what remains unresolved.",
   },
 } as const

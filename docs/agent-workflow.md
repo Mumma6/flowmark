@@ -48,4 +48,13 @@ For **self-service booking rescheduling**, the human specifies when the old slot
 5. The installation PR includes a compact source manifest, allowlisted observation changes, an agent planning instruction, CI verification, delivery budgets and a representative case plus counterexample. A human reviews and merges once. A collector outage must preserve application results and error identity.
 6. Read back evidence on a disposable test or staging run, then wait for matching deployed traffic. Flag unsupported integrations, ambiguous domain meaning and inaccessible sources explicitly. Move to the next consequential slice. Reconcile discovery and repair mappings whenever code or deployments change.
 
-**Available path today.** Connect the repository and environment. The installation PR adds a Cursor rule that starts planning from the ticket and review from the diff, and calls `context_for_change` when retained evidence could change the decision. Expand a cited case with `explain_execution`. Other hosts keep the same repository instruction and must treat the read as unavailable. A revoked grant, a failed read and a docs-only change produce no production fact. [Repository installation](runtime-memory.md#repository-and-environment-installation-under-policy)
+**Available path today.** The repository bootstrap adds a Cursor rule for the
+ticket, diff, file or symbol. Resolve an unknown grant with `get_connection`,
+then read with `context_for_change` and expand a cited case using
+`explain_execution`. Preserve its revision class and only use a reviewed lesson
+when the read says it applies. `propose_observation_repair` derives a gap from
+stored evidence and proposes a repository edit. Version 2 of `evaluate_release`
+reopens the citation and checks stored cases for accepted deployment receipts
+and windows. A docs-only change, skipped or failed read, denied grant or
+unsupported host supplies no production fact.
+[Repository installation](runtime-memory.md#repository-and-environment-installation-under-policy)

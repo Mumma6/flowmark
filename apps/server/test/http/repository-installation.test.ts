@@ -1,5 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
-import { Effect } from "effect"
+import { eq } from "drizzle-orm"
+import { Effect, Exit } from "effect"
+import { Key, maintainQuestionRepair, runApi } from "@flowmark/api"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import {
   createDatabase,
@@ -13,6 +15,7 @@ import {
   createOwnedProject,
   Database,
   hashApiKey,
+  WorkflowStore,
 } from "@flowmark/db/persistence"
 import {
   createFlowmark,
@@ -226,6 +229,184 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(verified.verifiedEventIds.length).toBeGreaterThan(0)
     })
 
+    it("preserves stable probes, identifies a semantic split and coalesces a stored repair", async () => {
+      const workflow = "booking.maintenance"
+      const question = {
+        version: 1,
+        id: "booking.confirmation-link",
+        revision: 1,
+        text: "Did the confirmation name the same change?",
+        scope: { repository, service, workflow },
+        behaviorId: "booking.reschedule",
+        behaviorRevision: "1",
+        choices: [
+          "Reconcile the same change.",
+          "Handle a different change separately.",
+        ],
+        eligibleUnit: "logical-request",
+        predicate: "confirmation-for-same-change",
+        attemptProbe: "maintenance.attempt",
+        confirmationProbe: "maintenance.confirmation",
+        changeNamespace: "reschedule",
+        maturity: "completed-fixture-transaction",
+        fixture: "maintenance.confirmation",
+      }
+      const deploy = async (
+        id: string,
+        letter: string,
+        behaviorRevision: string,
+        folder: string,
+      ) => {
+        const artifactDigest = `sha256:${letter.repeat(64)}`
+        const response = await deployment(
+          new Request("http://localhost/v1/deployments", {
+            method: "POST",
+            headers: { authorization: `Bearer ${deploymentToken}` },
+            body: JSON.stringify({
+              bindingId,
+              deploymentId: id,
+              manifest: {
+                version: 1,
+                repository,
+                artifactDigest,
+                revision: letter.repeat(40),
+                probes: [question.attemptProbe, question.confirmationProbe].map(
+                  (probeId) => ({
+                    probeId,
+                    behaviorId: question.behaviorId,
+                    behaviorRevision,
+                    location: {
+                      kind: "source",
+                      path: `src/${folder}/${probeId}.ts`,
+                      symbol: probeId,
+                    },
+                  }),
+                ),
+              },
+            }),
+          }),
+        )
+        expect(response.status).toBe(200)
+        return artifactDigest
+      }
+      const initial = `initial-${randomUUID()}`
+      const moved = `moved-${randomUUID()}`
+      const split = `split-${randomUUID()}`
+      await deploy(initial, "c", "1", "payments")
+      const movedArtifact = await deploy(moved, "d", "1", "settlements")
+      await deploy(split, "e", "2", "settlements")
+      const read = (request: object, key = readKey) =>
+        runApi(
+          maintainQuestionRepair(
+            Key({ header: `Bearer ${key}` }),
+            projectId,
+            request,
+          ),
+        )
+      const input = {
+        installationId,
+        question,
+        deploymentId: moved,
+        trigger: { kind: "deployment", deploymentId: moved },
+      }
+      const preserved = await read({ ...input, previousDeploymentId: initial })
+      expect(Exit.isSuccess(preserved) && preserved.value).toMatchObject({
+        decision: "preserve",
+        readiness: "unknown",
+        repair: null,
+      })
+      const changed = await read({
+        ...input,
+        previousDeploymentId: moved,
+        deploymentId: split,
+        trigger: { kind: "deployment", deploymentId: split },
+      })
+      expect(Exit.isSuccess(changed) && changed.value).toMatchObject({
+        decision: "successor",
+        meanings: {
+          previous: { questionRevision: 1, behaviorRevision: "1" },
+          current: { questionRevision: 2, behaviorRevision: "2" },
+        },
+      })
+      const store = await Effect.runPromise(
+        WorkflowStore.make.pipe(Effect.provideService(Database, connection.db)),
+      )
+      const now = Date.now()
+      const at = (offset: number) => new Date(now + offset).toISOString()
+      const handle = `hmac-sha256:${"a".repeat(64)}`
+      const run = { workflow, runId: randomUUID(), timestamp: at(-6_000) }
+      const append = (event: Parameters<typeof store.append>[2]) =>
+        Effect.runPromise(store.append(projectId, randomUUID(), event))
+      await append({ ...run, type: "started" })
+      for (const [probeId, offset, references] of [
+        [
+          question.attemptProbe,
+          -5_000,
+          [{ kind: "change", namespace: "reschedule", digest: handle }],
+        ],
+        [question.confirmationProbe, -4_000, []],
+      ] as const) {
+        await append({
+          ...run,
+          timestamp: at(offset),
+          type: "step",
+          step: "runtime.observation",
+          observation: {
+            kind: "observation",
+            references,
+            probe: {
+              bindingId,
+              deploymentId: moved,
+              artifactDigest: movedArtifact,
+              probeId,
+            },
+          },
+        })
+      }
+      await append({ ...run, timestamp: at(-3_000), type: "completed" })
+      const request = {
+        ...input,
+        trigger: { kind: "traffic" },
+        traffic: {
+          window: { start: at(-10_000), end: at(-2_000) },
+          populationSource: { id: "outbox", kind: "outbox" },
+          population: [{ handle, eligibleAt: at(-6_000) }],
+          sampling: "complete",
+          join: "case-handle",
+          maturityDelayMs: 0,
+          supportExpiresAt: null,
+        },
+      }
+      const repair = await read(request)
+      expect(Exit.isSuccess(repair) && repair.value).toMatchObject({
+        decision: "repair",
+        opensInstrumentation: false,
+        repair: { count: 1, write: "repair-branch" },
+      })
+      expect(await read(request)).toEqual(repair)
+      const waiting = await read({
+        ...request,
+        traffic: { ...request.traffic, maturityDelayMs: 60_000 },
+      })
+      expect(Exit.isSuccess(waiting) && waiting.value).toMatchObject({
+        decision: "wait",
+        repair: null,
+      })
+      for (const invalid of [
+        { fixtureReadback: "verified" },
+        { live: { mature: true } },
+      ]) {
+        expect(Exit.isFailure(await read({ ...request, ...invalid }))).toBe(
+          true,
+        )
+      }
+      expect(Exit.isFailure(await read(request, foreignReadKey))).toBe(true)
+      await connection.db
+        .delete(projectApiKeys)
+        .where(eq(projectApiKeys.keyHash, hashApiKey(readKey)))
+      expect(Exit.isFailure(await read(request))).toBe(true)
+    })
+
     it("rejects unsigned webhook delivery requests at the HTTP boundary", async () => {
       const response = await githubWebhook(
         new Request("http://localhost/v1/installations/github", {
@@ -350,6 +531,145 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           .includes(connected.deploymentToken),
       ).toBe(false)
 
+      const selection = {
+        projectId: owned.projectId,
+        question: "booking.confirmation",
+      }
+      expect(
+        await api.repositoryInstallation.coverage(selection),
+      ).toMatchObject({
+        installations: [
+          {
+            coldStartStatus: "pending-deployment-receipt",
+            bootstrapPr: null,
+            assessments: [],
+          },
+        ],
+      })
+      await expect(
+        caller().repositoryInstallation.coverage(selection),
+      ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+      await expect(
+        api.repositoryInstallation.coverage({
+          ...selection,
+          projectId: randomUUID(),
+        }),
+      ).rejects.toThrow()
+      const release = `sha256:${"a".repeat(64)}`
+      const deployed = await deployment(
+        new Request("http://localhost/v1/deployments", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${connected.deploymentToken}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            bindingId: connected.installation.bindingId,
+            deploymentId: "coverage-fixture",
+            manifest: {
+              version: 1,
+              repository: "example/bookings",
+              revision: "b".repeat(40),
+              artifactDigest: release,
+              probes: [
+                {
+                  probeId: "confirmation",
+                  behaviorId: "booking.confirmation",
+                  behaviorRevision: "1",
+                  location: {
+                    kind: "source",
+                    path: "src/bookings.ts",
+                    symbol: "confirm",
+                  },
+                },
+              ],
+            },
+          }),
+        }),
+      )
+      expect(deployed.status).toBe(200)
+      const start = new Date(Date.now() - 86_400_000).toISOString()
+      const end = new Date().toISOString()
+      const assessment = {
+        questionId: selection.question,
+        questionRevision: 1,
+        release,
+        environment: "staging",
+        behaviorRevision: "1",
+        provenance: "fixture" as const,
+        populationSource: { id: "coverage-outbox", kind: "outbox" as const },
+        window: { start, end },
+        maturityDelayMs: 0,
+        observedAt: end,
+        supportExpiresAt: null,
+        sampling: "complete" as const,
+        join: "case-handle" as const,
+        drilldownLimit: 1,
+        permittedHandles: ["coverage-private-canary"],
+        population: [{ handle: "coverage-private-canary", eligibleAt: start }],
+      }
+      const record = {
+        projectId: selection.projectId,
+        installationId: connected.installation.id,
+        deploymentId: "coverage-fixture",
+        assessment,
+      }
+      await expect(
+        caller().repositoryInstallation.recordCoverage(record),
+      ).rejects.toMatchObject({ code: "UNAUTHORIZED" })
+      await expect(
+        api.repositoryInstallation.recordCoverage({
+          ...record,
+          deploymentId: "other-receipt",
+        }),
+      ).rejects.toThrow()
+      await expect(
+        api.repositoryInstallation.recordCoverage(record),
+      ).resolves.toEqual({ status: "recorded" })
+      const coverage = await api.repositoryInstallation.coverage(selection)
+      expect(coverage).toMatchObject({
+        installations: [
+          {
+            assessments: [
+              {
+                questionId: selection.question,
+                status: "waiting-for-eligible-traffic",
+                limitation: "none",
+              },
+            ],
+          },
+        ],
+      })
+      expect(JSON.stringify(coverage)).not.toContain("coverage-private-canary")
+      expect(JSON.stringify(coverage)).not.toContain("coverage-outbox")
+      expect(
+        await api.repositoryInstallation.coverage({
+          ...selection,
+          question: "absent",
+        }),
+      ).toMatchObject({ installations: [{ assessments: [] }] })
+      await connection.db
+        .update(repositoryInstallations)
+        .set({
+          prBranch: "flowmark/connect-worker-staging",
+          prNumber: 17,
+          prUrl: "https://github.com/example/bookings/pull/17",
+          prHeadSha: "c".repeat(40),
+        })
+        .where(eq(repositoryInstallations.id, connected.installation.id))
+      expect(
+        await api.repositoryInstallation.coverage(selection),
+      ).toMatchObject({
+        installations: [
+          {
+            bootstrapPr: {
+              url: "https://github.com/example/bookings/pull/17",
+              number: 17,
+            },
+          },
+        ],
+      })
+
       await expect(
         caller().repositoryInstallation.prepareBootstrapPr({
           projectId: owned.projectId,
@@ -363,6 +683,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         projectId: owned.projectId,
         installationId: connected.installation.id,
       })
+      expect(
+        await api.repositoryInstallation.coverage(selection),
+      ).toMatchObject({
+        installations: [
+          { status: "revoked", bootstrapPr: null, assessments: [] },
+        ],
+      })
+      await expect(
+        api.repositoryInstallation.recordCoverage(record),
+      ).rejects.toThrow()
       await expect(
         api.repositoryInstallation.prepareBootstrapPr({
           projectId: owned.projectId,

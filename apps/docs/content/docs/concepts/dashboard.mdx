@@ -1,142 +1,43 @@
 ---
-title: Reading Studio
-description: Move from workflow outcomes to the evidence behind a specific execution.
+title: Studio
+description: Manage connections, inspect cited executions and review evidence gaps.
 ---
 
-Use Studio to inspect what an agent can learn from recorded executions and to manage access. This guide documents the current routes. Existing Explore, analytics and saved-investigation screens predate the planned connections, evidence and coverage destinations. Use the [MCP interface](/docs/mcp) for agent reads.
+Use Studio when you need to grant access, inspect a cited case or follow up on
+a question the evidence could not answer. Select the project before acting on
+a connection, execution or coverage exception.
 
-## Process health in Explore
+## Connections
 
-Select a workflow and enter the exact expectation name your application reports.
-Choose a health period of 7 or 30 UTC days. Each assessment shows execution,
-reported business outcomes, and evidence quality alongside the number of overdue
-and mature declarations. For example, the Meridian booking demo reports
-`external-confirmation` on `appointment.book`.
+**Connections** shows repository and environment setup and the agent's
+read access. Choose a project, check the connected repository and deployment
+status, and use the [MCP setup guide](/docs/mcp) to verify the agent's own
+grant. A copied configuration or signed-in client alone does not establish a
+successful project read.
 
-An exact run start and exclusive end can substitute for the standard period.
-Other history filters are listed when they prevent an assessment. The execution
-list keeps its own filters and pagination. Missing declarations leave intended
-coverage unknown. A quiet result requires mature evidence with zero overdue
-declarations.
+Repository connection prepares bootstrap files under the owner's collection
+policy. The result reports whether a pull request opened. If the environment
+has no configured writer, use the returned files for a manual handoff.
 
-Choose a declaration in **Overdue declarations** to open that confirmation in
-the run inspector. **Close**, **Escape**, and browser **Back** return to the
-same page and declaration link. The inspector reads current evidence, so a
-confirmation that settled after the assessment can show its new state. Business
-readers continue to use their published evidence workspace.
+## Evidence
 
-## Choose the question you want to answer
+Open a citation from `context_for_change` or select a recorded execution in
+**Evidence**. A citation reopens its scoped sample under the current viewer's
+permissions. Preserve the selection and revision class when linking a run
+from a pull request. Cases can be reported-current, historical, affected by the
+diff or uncertain in their mapping. A reviewed lesson may be stale even when the run is still
+available.
 
-Open **Explore** to select a process, search its recorded runs and inspect one
-without losing the filters. The command palette (**⌘K** / **Ctrl+K**) reaches
-Explore, project overview, processes, execution history, Insights, Issues and
-Connect.
+Use the reported outcome, timeline and related runs as needed. A completed
+execution can report skipped items. An absent terminal event leaves the
+outcome unknown. [Run inspection](/docs/concepts/runs) explains the lifecycle.
 
-Use **Project overview** when you want a seven-day summary and a path onward:
+## Coverage
 
-- **Issues:** identify affected runs and gather evidence for an application investigation.
-- **Insights:** determine which recorded measurements changed between two periods.
-- **Runs:** find a known execution and take its identifiers and evidence to your application logs.
+**Coverage** shows installation cold-start state and stored question exceptions.
+Check the question and revision when an assessment is waiting, unavailable or
+stale. Follow the stored repair pull request when one exists. Revoked or
+forbidden access returns you to Connections without exposing the case.
 
-Each page groups its content into tabs. The selected tab is included in the URL,
-so you can reload or share the same view. Switching tabs preserves the current
-filters; it does not clear the investigation scope.
-Opening a run from the history also keeps a return link to the same filtered
-list, so you can inspect an execution and return to the affected population.
-
-## Start with the workflow overview
-
-The overview shows volume, run completion, failed-run count and p95 duration
-for runs started in the last seven UTC days, compared with the previous seven.
-**Health & attention** lists workflows and attention links; **Latest activity**
-shows the latest runs. Open **Insights** for trends and
-reported outcomes, and **Issues** for failure groups that need investigation.
-
-## Browse workflows and runs
-
-Open **Workflows** for a table grouped by name prefix. Search, filter by naming
-namespace, or sort by name group or run count. Each page contains
-at most 12 workflows. Selecting one opens tabs for **Overview**, **Runs**, **Reported results**,
-**Confirmations**, **Diagnostics**, and **Configuration**.
-
-Open **Runs** to search SDK run IDs, workflow names, last checkpoints,
-correlation IDs or parent IDs. Combine workflow, status and naming-namespace
-filters using the **Execution**, **Reported results**, **Business reference**,
-and **Technical context** filter tabs. All groups narrow the same list, and
-the applied-filter chips remain visible when switching groups.
-Each page requests 25 runs. Enabled business-reference keys and declared
-result fields can add an exact filter. Arbitrary JSON is not searchable.
-
-Run history is the project's recorded runs, not only the overview's latest 100.
-Metrics on the overview use their labelled populations. Insights and Issues
-compare a 7- or 30-day UTC start window with the previous window of the same
-length. Naming namespace is inferred from workflow name prefixes.
-
-## Read trends and problems
-
-**Insights** shows started-run volume, technical completion, duration, a
-workflow breakdown and recorded changes. Choosing a workflow compares that
-workflow's declared business outcomes inside the same window. Completion is not
-a business success score, and a difference is not a cause.
-
-**Issues** groups failed runs by workflow and terminal failure code. Each group
-shows how often it happened, the previous window's count, when a run last
-started, and links to the workflow and matching runs. Groups are calculated
-when you open the page. Flowmark does not assign, acknowledge or resolve them.
-Longer operation medians are recorded differences, not confirmed anomalies.
-
-## Open an execution
-
-Run details open on **Run summary**. Separate tabs keep investigation focused:
-
-- **Run summary:** execution status, reported highlights and recorded milestones.
-- **Reported results:** reported result, failure, last-reported progress, and evidence
-  counts. Expand raw result data when needed.
-- **Timeline:** filter event types and expand rows for occurrence/receipt
-  times, operation timing, properties, progress and safe error details.
-  Each page contains 50 events. The read accepts 1–100.
-- **Context:** properties, environment, release and the external SDK run ID.
-- **Compare:** this run versus up to 50 earlier runs of the same workflow.
-  The default window is 30 days and the same environment. Duration is compared
-  with the peer median and p95.
-- **Related runs:** explicitly declared parent matches and correlated runs,
-  paginated independently at 25 rows per table.
-- **Confirmations:** application-declared expectations and observed resolutions,
-  separate from technical completion.
-- **Take findings forward:** copy an investigation summary with status, failure
-  evidence, timestamps and identifiers, or export the run and timeline as JSON.
-
-An investigation is useful when you can identify the execution, describe what
-was observed and decide the next action in the owning application. Use the
-summary as a factual handoff and add your diagnosis separately. It does not
-claim a root cause or verified business correctness.
-
-For an import, check the imported/skipped result first. For an interrupted sync,
-inspect the last-reported progress and the failure. For an order failure,
-inspect checkpoints before retrying work that may already have side effects.
-
-## Settings and projects
-
-**Connect** explains agent and manual SDK setup. Copied configuration, a
-configured project and an observed run stay separate. It does not establish or
-display a live agent connection. **Settings** is where you rename or create a
-project, create, rotate, or revoke ingestion keys, and update the signed-in
-name or password. A write key
-is shown once. Emergency rotation revokes the selected write key immediately.
-To overlap credentials, create a new key, update the application, then revoke
-the old one. A project name does not restrict the environment a run reports.
-The sidebar switches between projects you own. Dashboard sign-in does not
-replace the SDK key.
-
-## How to read a run
-
-Completed means the application called `done()`. Failed means it called
-`fail()`. A handled error can sit next to a completed run. Last-reported
-progress is the latest snapshot your code sent.
-
-## Connect to deeper investigation
-
-Use stable, non-sensitive business identifiers in properties when you want to
-look up the same work in your logs. [Related runs](/docs/concepts/related-runs)
-use the IDs you pass. The [API guide](/docs/api) explains internal IDs and
-project-scoped queries.
+See [coverage and release verification](/docs/concepts/insights) for the input
+and evidence requirements.

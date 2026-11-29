@@ -13,7 +13,6 @@ import { useOnboarding } from "./use-onboarding"
 import { guidance } from "./onboarding-guidance"
 import { KeyStep } from "./step-views/key-step"
 import { InstrumentStep } from "./step-views/instrument-step"
-import { RecordedRunCheck } from "./step-views/recorded-run-check"
 import { ProjectStep } from "./step-views/project-step"
 function OnboardingContent({
   email,
@@ -35,9 +34,6 @@ function OnboardingContent({
     setCreatedSecret,
     currentStep,
     hasWriteKey,
-    canCheckRun,
-    firstRun,
-    recordedRun,
     advance,
     complete,
     snippet,
@@ -141,12 +137,11 @@ function OnboardingContent({
             From application to understanding
           </p>
           <h1 className="mt-4 text-3xl font-medium leading-tight tracking-[-0.045em] sm:text-[42px]">
-            {reviewMode ? "Keep your application" : "Make your first process"}
-            <br className="hidden sm:block" /> understandable.
+            Set up application memory
           </h1>
           <p className="mt-4 max-w-lg text-xs leading-7 text-muted-foreground">
-            Create a project, save its key and get your SDK setup instructions.
-            You can install and deploy on your own schedule.
+            Create a project, save its ingestion key and connect your coding
+            agent.
           </p>
         </div>
         <div className="grid items-start gap-8 lg:grid-cols-[240px_minmax(0,1fr)] lg:gap-12">
@@ -276,17 +271,14 @@ function OnboardingContent({
                 </>
               )}
               {currentStep.id === "instrument" && (
-                <>
-                  <InstrumentStep origin={origin} snippet={snippet} />
-                  {canCheckRun && (
-                    <RecordedRunCheck
-                      run={recordedRun}
-                      checking={firstRun.isFetching}
-                      failed={firstRun.isError}
-                      check={() => void firstRun.refetch()}
-                    />
-                  )}
-                </>
+                <details>
+                  <summary className="cursor-pointer text-sm text-primary">
+                    Application SDK instructions
+                  </summary>
+                  <div className="mt-4">
+                    <InstrumentStep origin={origin} snippet={snippet} />
+                  </div>
+                </details>
               )}
               <div className="border-l border-primary/25 pl-4">
                 <p className="text-[11px] font-medium">
@@ -322,11 +314,9 @@ function OnboardingContent({
                 {busy
                   ? "Saving…"
                   : currentStep.id === "instrument"
-                    ? recordedRun
-                      ? "Open recorded run"
-                      : "Open Studio"
+                    ? "Open Connections"
                     : currentStep.id === "key"
-                      ? "Get setup instructions"
+                      ? "Continue to agent setup"
                       : "Continue"}
                 <ArrowRight aria-hidden="true" className="size-3.5" />
               </Button>

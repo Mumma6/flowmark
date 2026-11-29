@@ -2,9 +2,8 @@ import type { Metadata } from "next"
 import "./globals.css"
 
 export const metadata: Metadata = {
-  title: "Flowmark Local Dev Harness",
-  description:
-    "A local-only Flowmark development harness for exercising SDK telemetry.",
+  title: "Flowmark SDK Diagnostics",
+  description: "Local browser SDK diagnostics and supplied evidence snapshots.",
 }
 
 export default function RootLayout({

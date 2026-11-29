@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
+  AGENT_ENTRY_START,
+  AGENT_ENTRY_END,
   CURSOR_AGENT_ENTRY_PATH,
   decideAgentEntry,
   mergeAgentEntryInstruction,
@@ -100,6 +102,10 @@ describe("agent entry for planning and review", () => {
     const rule = renderCursorAgentEntryRule(scope)
     expect(rule).toContain("alwaysApply: true")
     expect(rule).toContain("Repair proposals are not available")
+    expect(rule).not.toContain("propose_observation_repair")
+    expect(mergeAgentEntryInstruction("", instruction)).toBe(
+      `${AGENT_ENTRY_START}\n${instruction}\n${AGENT_ENTRY_END}\n`,
+    )
     const first = mergeAgentEntryInstruction(
       "# Repository\n\nKeep the release checklist.\n",
       instruction,
@@ -108,13 +114,13 @@ describe("agent entry for planning and review", () => {
       ...scope,
       capabilities: { question: true, repair: true },
     })
-    const second = mergeAgentEntryInstruction(first, revised)
-    expect(second).toContain("Keep the release checklist.")
-    expect(second).toContain("Repair proposals are available")
-    expect(second.match(/flowmark:agent-entry/g)).toHaveLength(2)
-    expect(second.indexOf("Keep the release checklist.")).toBeLessThan(
-      second.indexOf("flowmark:agent-entry"),
+    const after = "\r\n\r\n## Owner notes\r\nKeep this suffix exactly."
+    const existing = first.trimEnd() + after
+    const second = mergeAgentEntryInstruction(existing, revised)
+    expect(second).toBe(
+      `# Repository\n\nKeep the release checklist.\n\n${AGENT_ENTRY_START}\n${revised}\n${AGENT_ENTRY_END}${after}`,
     )
+    expect(mergeAgentEntryInstruction(second, revised)).toBe(second)
     const plan = buildNodeBootstrapPrPlan({
       projectId: scope.projectId,
       installationId: "00000000-0000-4000-8000-000000000002",
@@ -135,11 +141,32 @@ describe("agent entry for planning and review", () => {
       mcpOrigin: scope.mcpOrigin,
       existingInstructions: "# Owners\n\nDo not rewrite this note.\n",
     })
-    expect(plan.files.map((file) => file.path)).toContain(
-      CURSOR_AGENT_ENTRY_PATH,
+    expect(plan.files.find((file) => file.path === "AGENTS.md")?.content).toBe(
+      mergeAgentEntryInstruction(
+        "# Owners\n\nDo not rewrite this note.\n",
+        revised,
+      ),
     )
-    expect(
-      plan.files.find((file) => file.path === "AGENTS.md")?.content,
-    ).toContain("Do not rewrite this note.")
+    const generatedRule = plan.files.find(
+      (file) => file.path === CURSOR_AGENT_ENTRY_PATH,
+    )?.content
+    expect(generatedRule).toBe(
+      renderCursorAgentEntryRule({
+        ...scope,
+        capabilities: { question: true, repair: true },
+      }),
+    )
+    expect(generatedRule).toContain(
+      "Leave business labels and citation status out",
+    )
+    expect(generatedRule).not.toContain(
+      "After release, call `evaluate_release` with that same review question",
+    )
+    expect(generatedRule?.match(/\bFLOWMARK_[A-Z_]+\b/g)).toEqual([
+      "FLOWMARK_API_KEY",
+      "FLOWMARK_REFERENCE_KEY",
+      "FLOWMARK_DEPLOYMENT_TOKEN",
+    ])
+    expect(generatedRule).toMatchSnapshot()
   })
 })

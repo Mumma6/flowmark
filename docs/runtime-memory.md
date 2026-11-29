@@ -38,6 +38,27 @@ Count each eligible logical case once. Compute the numerator by joining resolved
 4. **Repair.** Record the question, affected site, observed symptom and smallest useful change. Deduplicate proposals by repo, behavior, question and failing revision. Attach the fix and its test to the open feature PR when applicable, otherwise open one scoped repair PR. Suppress repeats while open and re-evaluate after merge and deploy. Only fixture readback establishes restored readiness. Only eligible live cases establish restored observed answerability. `maintain_questions` applies that decision to one question: a moved probe keeps its meaning, a semantic split records the next revision, and a wait, missing grant or expired case opens no instrumentation.
 5. **Presentation.** MCP returns the three results independently with reason codes, revision, count units and citations. Studio renders the same response with labels, last observation and repair link. Rechecking after expiry, late arrival or revocation can change what the viewer can establish.
 
+### Stored question maintenance
+
+`maintain_questions` version 2 resolves the named installation and deployment
+receipts under the current diagnostic grant. Pass the repository's question
+declaration and the previous declaration and receipt when comparing a change
+in predicate. A source trigger must match the selected manifest revision, and
+a deployment trigger must match the selected receipt. With a traffic trigger,
+supply the independent population and its window.
+
+Moving a probe while preserving its identity and behavior revision preserves
+the question. A semantic split returns the next question revision and keeps
+prior observations on their original meaning. An optional fixture selection
+is checked against authorized stored runs from the same build, under the
+installed field policy. Without a fixture selection, readiness is unknown.
+
+The authorized coverage read supplies answerability. A mature window with a
+stored missing-link diagnosis can yield a stable repair proposal. The tool
+does not open a branch or attach changes to a pull request whose current
+state it cannot verify. Missing authority, expired support and immature
+traffic block repair. Version 1 inputs containing verdicts are unsupported.
+
 ### Build artifact manifest
 
 See also the [repository-owned question check](#check-a-repository-owned-runtime-question) for verifying these mappings with fixture events.
@@ -94,6 +115,14 @@ disposable test, a Cursor planning/review rule and a marked section in
 of the file in place. Cursor is the host whose rule actually runs. Other hosts
 keep the instruction and record the read as unavailable.
 
+`repositoryInstallation.prepareBootstrapPr` returns `opened` when the
+repository host creates or updates that one branch, and the stored
+installation then carries the pull request. An unconfigured host returns
+`pr-not-opened` with the same files and stores no pull request. Studio shows
+a branch only for an opened result. The local adapter fixture proves that
+choice. Hosted GitHub App credentials are a separate approval and are not
+established by the fixture.
+
 Before eligible traffic arrives, cold-start status explicitly distinguishes
 `pending-deployment-receipt` (waiting for the first deployment attestation) from
 `pending-eligible-traffic` (bootstrap readback verified, waiting for live
@@ -115,12 +144,34 @@ callbacks with equivalent manifests return the same receipt. Reusing an ID
 with different evidence returns HTTP 409. A rollback uses a new deployment ID
 with the original artifact manifest. Multiple artifacts can remain in the
 history at once. The receipt records callback arrival time and does not
-establish a serving interval.
+establish a serving interval. `reported-current` means the latest accepted
+receipt for that binding and environment. Older receipts are `historical`.
+A diff can also mark a case `diff-affected`. An ambiguous, lexical or
+cross-revision match is `mapping-uncertain` and cannot be cited as current
+behavior. These classes can combine.
 
 Project owners can read an exact receipt through `project.deploymentReceipt`.
 A receipt proves that a credential scoped to the binding reported the
 deployment. Keep credentials off browsers and ordinary application
 instrumentation. Provider-specific setup is separate.
+
+### Resolve the agent's connection scope
+
+Call `get_connection` to find the projects covered by the current OAuth
+grant and their repository installations. A single granted project supplies
+`projectId`. Multiple projects return their choices with a null `projectId`.
+Subsequent evidence reads require the explicit project id.
+
+A diagnostic grant can see repository, service, environment, cold-start
+status and whether a bootstrap pull request was opened. The result reports
+`not-connected` when a diagnostic project has no installation and
+`diagnostic-access-required` when its grant has only business access. Each
+project lists up to 12 installations and indicates if more exist. Issued
+credentials and provider installation identifiers are excluded.
+
+`toolContracts` lists change evidence separately from run inspection and
+reflects the supported versions of coverage, release evaluation and question
+maintenance for this deployment.
 
 ### Recording a bound observation
 
@@ -179,12 +230,18 @@ adjacent evidence. Ambiguity is visible when competing candidates tie or an
 artifact cannot identify a unique source location. The tool only inspects
 diff paths and rename headers and leaves patch text out of its response.
 
-An optional versioned `question` turns the read toward a supported
-distinction such as `receipt-for-same-change`. The response includes
-`questionEvidence` with a supporting case, a contrary case when observed,
-citation handles, the missing fact or link when evidence supports that
-diagnosis, and explicit scan limits. The ordinary bounded candidate list
-remains available when the field is omitted.
+An optional versioned `question` turns the read toward a stored distinction.
+The supported predicates are `receipt-for-same-change` and
+`confirmation-for-same-change`. The response includes `questionEvidence`
+with a supporting case, a contrary case when both were observed, citation
+handles, the missing fact or link when the stored observations support that
+diagnosis, and explicit scan limits. The question declaration is an input.
+A caller gap, business label or citation status is not. The ordinary bounded
+candidate list remains available when the field is omitted.
+
+Reviewed lessons on the matched artifact are returned separately. Only a
+lesson carried by an accepted manifest can be an instruction, and only while
+it is not stale. A proposed file and a stale lesson supply no statement.
 
 It considers up to 12 deployment receipts and reads up to four ranked probe
 candidates. Each supported candidate can return a representative example
@@ -199,6 +256,67 @@ artifacts, and no observed cases. Evidence across artifacts can come from
 different times within the window. When scope exceeds a read limit, narrow
 the environment or window. Missing observations and truncated samples
 remain explicit.
+
+### Propose a repository lesson
+
+`propose_lesson` verifies an authorized stored case through a fresh question
+citation or checks persisted fixture runs for the same question and artifact.
+It returns one proposed JSON file under `.flowmark/lessons/`, tied to the
+manifest source site and a repository regression test path. Its statement
+comes from the supported predicate, keeping caller and runtime text out of
+the lesson. The PR reviewer owns the decision to adopt it and checks the test.
+
+A build manifest may include up to 32 repository lessons. The Node bootstrap
+manifest script loads the proposed file after the team commits it in the
+repository. Every included lesson requires a question identity and a sealed
+citation or a verified fixture reference. New proposals carry the fields
+needed to classify stored cases: question identity, scope, behavior, probe
+roles, predicate and reference namespace. The proposal omits question text
+and choices. Flowmark's proposal read makes no repository or persistence writes.
+
+### Retrieve reviewed lessons for a change
+
+An explicit file, symbol or diff match can surface up to five lessons carried
+by accepted artifact manifests. `context_for_change` returns these as
+reviewed constraints, with their source and manifest revisions, source of
+support and regression test path. A vocabulary match in a ticket does not
+retrieve a lesson. Case revision classes keep their own meaning. Unmatched
+revisions and uncertain source mappings carry no active statement. A case
+citation can carry the lesson ids without embedding the statements.
+
+An accepted receipt can make a lesson stale by declaring a different behavior
+or a higher revision of its question. Flowmark also checks newer receipts for a
+stored contrary case using the reviewed question. The check samples retained
+evidence within receipt and execution scan limits, independently of the
+requested examples window. A stale response includes the reason and an authorized citation when a contrary
+case was found. Quiet traffic gives no new reason to change the reviewed state.
+An explicitly selected older receipt is historical. Cases and lesson citations
+keep their existing authorization and retention boundaries.
+
+To record a question revision, commit its declaration under
+`.flowmark/questions/`. To retire a lesson, remove its file and include its ID
+in the `.flowmark/retired-lessons.json` array. The bootstrap manifest script
+carries question IDs and revisions and the retirement IDs into the receipt.
+Keep retirement IDs in subsequent builds while earlier receipts can surface
+the retired lesson. Omitting a lesson from a manifest alone leaves the
+historical entry available. A legacy lesson without the fields for case
+classification needs a new review before it can guide a later receipt that
+carries it forward.
+
+### Carry context into an execution
+
+`explain_execution` includes `runtimeContext` on the observations section.
+It reads bound probe identities for the whole run independently of the displayed
+page. Pass the same `environment`, `revision`, source inputs and `question` used
+with `context_for_change` to preserve the same mapping and question interpretation.
+The response labels the bindings with their receipt classes and returns only
+lessons associated with those bindings. Older receipts remain historical and
+stale lessons carry no instruction text. An unbound run has no receipt classes
+or lessons. Missing diff and question inputs are reported explicitly.
+
+Question classification uses the same bound observations and scan limits as the
+change read. If the question's observations exceed the scan limit, the drill-down
+reports that gap. The event page and the other sections keep their existing shape.
 
 ### Cite runtime evidence in a pull request
 
@@ -251,7 +369,9 @@ candidate runs or 20,000 events, narrow the selection to get a complete count.
 
 ### Check a repository-owned runtime question
 
-The [receipt declaration](../examples/questions/committed-receipt.json) asks whether the application committed a receipt for the original logical request. Version 1 supports one predicate, `receipt-for-same-change`. It checks the scoped change reference reported at two stable probe sites within a controlled execution. Both sites must resolve to source in the fixture artifact. File and symbol moves can preserve their IDs. Change the question revision when the choice, eligibility, linkage, or exclusion changes. Change the behavior revision when the reporting sites change meaning.
+Two predicates are supported. The [receipt declaration](../examples/questions/committed-receipt.json) asks whether the application committed a receipt for the original logical request (`receipt-for-same-change`). The [confirmation declaration](../examples/questions/later-confirmation.json) asks whether a later confirmation names that same change (`confirmation-for-same-change`). Each checks the scoped change reference reported at two stable probe sites within a controlled execution. Both sites must resolve to source in the fixture artifact. File and symbol moves can preserve their IDs. Change the question revision when the choice, eligibility, linkage, or exclusion changes. Change the behavior revision when the reporting sites change meaning.
+
+A confirmation fixture maps `linked`, `otherChange` and `unlinked` to three completed runs. The linked confirmation matches the attempt. The other change does not. The unlinked confirmation is not the same change. The [persisted loop fixture](../apps/server/test/http/two-session-loop.test.ts) runs that distinction through a stored installation, repair and second read. It is a fixture, not production traffic. The [warehouse rules unit](../packages/core/test/independent-lifecycle.test.ts) does not install a repository or start a second session.
 
 In a disposable fixture, commit a receipt for the same request, commit one for a different request, and force a transaction rollback. Assert the actual database effects independently. Report the receipt only after commit. Close each run, drain SDK delivery, and fail the fixture on lost or failed delivery. Resolve each fresh external run ID to its internal execution ID using an authorized run read. The [executable fixture](../apps/server/test/http/runtime-question.test.ts) includes two deliberately broken observation placements. Run it with `pnpm test:integration`.
 
@@ -259,16 +379,63 @@ Call `POST /api/trpc/run.questionReadiness` with a diagnostic project read crede
 
 - `question` is the checked-in declaration. For an existing question, supply `previousQuestion` from the reviewed base revision. Removing a required declaration should fail the repository's CI check.
 - `questionId`, `questionRevision`, `fixture` and `allowedChangeNamespaces` come from the reviewed CI policy, independently of the candidate declaration. Only scoped change digests are supported. For deliberate retirement, retain the revised declaration with `excludedReason` and supply the matching `approvedExclusion` from policy. These inputs constrain this check. They grant no collection or read authority.
-- `environment`, `bindingId`, `deploymentId`, `sourceRevision` and `artifactDigest` identify the fixture build and its deployment receipt. The question can keep its meaning across environments. `runs` maps `linked`, `otherRequest` and `rollback` to three distinct internal IDs. Use the runs from this fixture invocation.
+- `environment`, `bindingId`, `deploymentId`, `sourceRevision` and `artifactDigest` identify the fixture build and its deployment receipt. The question can keep its meaning across environments. For a receipt question, `runs` maps `linked`, `otherRequest` and `rollback`. For a confirmation question, `runs` maps `linked`, `otherChange` and `unlinked`. Each map uses three distinct internal IDs from this fixture invocation.
 
 The response contains a status, a reason and, for a case-specific limitation, the fixture case name. A check looks up the exact deployment receipt and reads at most 25 observation events per case.
 
-| CI status  | Meaning                                                                                                                      |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `verified` | Both committed cases contain the required distinction. The rolled-back run contains the request marker and no commit marker. |
-| `missing`  | A fixture, receipt, observation or required reference is absent from the checked scope.                                      |
-| `stale`    | The declaration or source mapping disagrees with the fixture build or its observations.                                      |
-| `failed`   | The fixture contradicts the expected distinction, violates field policy, reports loss or exceeds the read budget.            |
-| `excluded` | The declaration and reviewed CI policy explicitly agree on the exclusion.                                                    |
+| CI status  | Meaning                                                                                                                                                                                                                       |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `verified` | The persisted cases contain the required distinction. A receipt question requires both committed cases and a rollback with no commit marker. A confirmation question accepts only the linked confirmation as the same change. |
+| `missing`  | A fixture, receipt, observation or required reference is absent from the checked scope.                                                                                                                                       |
+| `stale`    | The declaration or source mapping disagrees with the fixture build or its observations.                                                                                                                                       |
+| `failed`   | The fixture contradicts the expected distinction, violates field policy, reports loss or exceeds the read budget.                                                                                                             |
+| `excluded` | The declaration and reviewed CI policy explicitly agree on the exclusion.                                                                                                                                                     |
 
 For a required active question, require `result.data.status === "verified"`. Keep authorization, malformed input and transport failures as errors. Report only the safe verdict in public CI. Fixture readiness applies to the tested build and collection path. A production claim requires separately observed eligible traffic.
+
+### Stored coverage contract
+
+`assess_coverage` requires `version: 2`. It accepts an independently described
+population and observation window. Population metadata describes the application's
+counter and does not verify that counter. The API reads authorized retained
+observations for the requested environment, artifact and behavior revision.
+Caller `deliveries`, `discovery`, `readiness`, `stored` and version 1 payloads
+are rejected. Duplicate population handles and observation deliveries count once.
+Missing observations leave cases unresolved or waiting and cannot manufacture a
+resolved rate. Truncated reads withhold the rate. Outcome handles are restricted
+to the permitted set. Failed authorization returns no assessment or population.
+
+Boundary reconciliation and question fixture checks currently return their
+results without persisting a reusable result record. Coverage therefore reports
+both discovery and fixture readiness as `unknown`. A supplied label cannot
+establish either state. The pure fixture evaluator remains available to local
+contract fixtures, separate from the authorized public read.
+
+Studio Coverage reads installation cold start and the latest stored assessment
+for each question. A project owner can record an assessment through
+`repositoryInstallation.recordCoverage` with the installation, accepted
+deployment ID and the same coverage inputs. Flowmark validates the receipt and
+recomputes the status from its scoped observations. The stored summary includes
+the status, limitation and revision context. Population and case handles stay
+out of the summary. The diagnostic MCP read keeps its existing permissions.
+The `question` query parameter filters these rows. The only pull request links
+come from stored installation records.
+
+### Stored release evaluation
+
+`evaluate_release` requires `version: 2`, a reviewed question declaration, a
+binding and environment, one or two after deployment receipts, an optional
+before receipt, and their run-start windows. Pass the sealed fragment of a
+runtime citation URL as `citationHandle`, the ordinary regression test path,
+and the intended guarantee. The API reopens that citation under the caller's
+current project grant before selecting cases. A missing, invalid, expired or
+inaccessible citation yields no examples.
+
+Supporting and contrary cases come from the stored predicate observations on
+each selected emitting artifact. A completed run can still contradict the
+guarantee. The result highlights a contrary after case even when the population
+is unknown. This read returns examples and withholds the rate because it cannot
+establish an independent compatible population. A window can also be waiting
+for maturity or use incompatible behavior revisions. The result makes no
+causal claim. Version 1 caller cases, business labels and citation states are
+unsupported.

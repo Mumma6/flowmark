@@ -35,6 +35,7 @@ import type {
   RelatedRuns,
   RunComparisonEvidence,
   RunEventPage,
+  RunArtifactProbes,
   RunEventPageQuery,
   RunInvestigationSummary,
   RelatedRunsPage,
@@ -85,6 +86,10 @@ export interface WorkflowRepositoryRuns {
     },
     PersistenceError
   >
+  readonly runArtifactProbes: (
+    projectId: string,
+    runId: string,
+  ) => Effect.Effect<RunArtifactProbes, PersistenceError>
   readonly coverageObservations: (
     projectId: string,
     query: CoverageObservationQuery,

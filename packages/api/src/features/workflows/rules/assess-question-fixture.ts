@@ -1,14 +1,27 @@
 import type {
   DeployedArtifactMapping,
-  RuntimeQuestion,
+  RuntimeQuestionEvidence,
   RuntimeQuestionCheck,
   StoredRuntimeObservation,
+  confirmationQuestionCases,
   runtimeQuestionCases,
 } from "@flowmarkdev/core"
-import { Array, Match, pipe } from "effect"
+import { questionProbeIds } from "@flowmarkdev/core"
+import { Array, Match, Option, pipe } from "effect"
 
-type FixtureCase = (typeof runtimeQuestionCases)[number]
+type FixtureCase =
+  | (typeof runtimeQuestionCases)[number]
+  | (typeof confirmationQuestionCases)[number]
 type Status = "verified" | "missing" | "stale" | "failed" | "excluded"
+type ObservationScope = Pick<
+  RuntimeQuestionCheck,
+  | "bindingId"
+  | "deploymentId"
+  | "artifactDigest"
+  | "sourceRevision"
+  | "allowedChangeNamespaces"
+  | "environment"
+>
 
 export const fixtureReadiness = (
   status: Status,
@@ -22,7 +35,7 @@ export const fixtureReadiness = (
 }
 
 export function verifyQuestionCase(
-  input: RuntimeQuestionCheck,
+  input: ObservationScope & { readonly question: RuntimeQuestionEvidence },
   mapping: Pick<DeployedArtifactMapping, "manifestDigest" | "environment">,
   fixtureCase: FixtureCase,
   observations: ReadonlyArray<StoredRuntimeObservation>,
@@ -42,23 +55,26 @@ export function verifyQuestionCase(
   ) {
     return fixtureReadiness("stale", "unbound-observation", fixtureCase)
   }
-  const sites = Array.flatMap(observations, ({ binding, observation }) => {
-    const probe = observation.probe
-    if (
-      binding.status !== "bound" ||
-      observation.kind !== "observation" ||
-      !probe
-    ) {
-      return []
-    }
-    if (
-      probe.probeId !== question.requestProbe &&
-      probe.probeId !== question.committedReceiptProbe
-    ) {
-      return []
-    }
-    return [{ binding, probe, references: observation.references }]
-  })
+  const [firstProbe, secondProbe] = questionProbeIds(question)
+  const sites = Array.getSomes(
+    Array.map(observations, ({ binding, observation }, index) => {
+      const probe = observation.probe
+      if (
+        binding.status !== "bound" ||
+        observation.kind !== "observation" ||
+        !probe ||
+        (probe.probeId !== firstProbe && probe.probeId !== secondProbe)
+      ) {
+        return Option.none()
+      }
+      return Option.some({
+        index,
+        binding,
+        probe,
+        references: observation.references,
+      })
+    }),
+  )
   if (
     Array.some(
       sites,
@@ -75,12 +91,17 @@ export function verifyQuestionCase(
   ) {
     return fixtureReadiness("stale", "observation-mapping-changed", fixtureCase)
   }
+  if (question.predicate === "confirmation-for-same-change") {
+    return verifyConfirmationCase(
+      question,
+      fixtureCase,
+      sites,
+      input.allowedChangeNamespaces,
+    )
+  }
   if (
     fixtureCase === "rollback" &&
-    Array.some(
-      sites,
-      ({ probe }) => probe.probeId === question.committedReceiptProbe,
-    )
+    Array.some(sites, ({ probe }) => probe.probeId === secondProbe)
   ) {
     return fixtureReadiness(
       "failed",
@@ -125,8 +146,8 @@ export function verifyQuestionCase(
       Array.flatMap((link) => link.digests),
     )
   }
-  const requests = digestsAt(question.requestProbe)
-  const receipts = digestsAt(question.committedReceiptProbe)
+  const requests = digestsAt(firstProbe)
+  const receipts = digestsAt(secondProbe)
   if (!requests.length || (fixtureCase !== "rollback" && !receipts.length)) {
     return fixtureReadiness("missing", "missing-observation", fixtureCase)
   }
@@ -140,6 +161,123 @@ export function verifyQuestionCase(
     fixtureCase !== "rollback" &&
     (requests[0] === receipts[0]) !== (fixtureCase === "linked")
   ) {
+    return fixtureReadiness("failed", "wrong-request-distinction", fixtureCase)
+  }
+  return fixtureReadiness("verified", "fixture-case-verified", fixtureCase)
+}
+
+type ObservationReferences = Extract<
+  StoredRuntimeObservation["observation"],
+  { kind: "observation" }
+>["references"]
+
+const changeDigests = (
+  references: ObservationReferences,
+  namespace: string,
+  allowed: readonly string[],
+) => {
+  const changes = Array.filter(references, (ref) => ref.kind === "change")
+  if (Array.some(changes, (ref) => !allowed.includes(ref.namespace))) {
+    return { rejected: true as const, digests: [] as readonly string[] }
+  }
+  return {
+    rejected: false as const,
+    digests: pipe(
+      changes,
+      Array.filter((ref) => ref.namespace === namespace),
+      Array.map((ref) => ref.digest),
+    ),
+  }
+}
+
+function verifyConfirmationCase(
+  question: Extract<
+    RuntimeQuestionEvidence,
+    { predicate: "confirmation-for-same-change" }
+  >,
+  fixtureCase: FixtureCase,
+  sites: ReadonlyArray<{
+    readonly index: number
+    readonly probe: { readonly probeId: string }
+    readonly references: ObservationReferences
+  }>,
+  allowed: readonly string[],
+) {
+  const attempts = Array.getSomes(
+    Array.map(sites, (site) =>
+      site.probe.probeId === question.attemptProbe
+        ? Option.some(site)
+        : Option.none(),
+    ),
+  )
+  const confirmations = Array.getSomes(
+    Array.map(sites, (site) =>
+      site.probe.probeId === question.confirmationProbe
+        ? Option.some(site)
+        : Option.none(),
+    ),
+  )
+  const collected = Array.map(confirmations, (site) =>
+    changeDigests(site.references, question.changeNamespace, allowed),
+  )
+  if (Array.some(collected, (item) => item.rejected)) {
+    return fixtureReadiness(
+      "failed",
+      "field-outside-fixture-policy",
+      fixtureCase,
+    )
+  }
+  const attemptCollected = Array.map(attempts, (site) =>
+    changeDigests(site.references, question.changeNamespace, allowed),
+  )
+  if (Array.some(attemptCollected, (item) => item.rejected)) {
+    return fixtureReadiness(
+      "failed",
+      "field-outside-fixture-policy",
+      fixtureCase,
+    )
+  }
+  if (confirmations.length === 0) {
+    return fixtureReadiness("missing", "missing-observation", fixtureCase)
+  }
+  const confirmationDigests = Array.dedupe(
+    Array.flatMap(collected, (item) => item.digests),
+  )
+  if (confirmationDigests.length === 0) {
+    return fixtureCase === "unlinked"
+      ? fixtureReadiness("verified", "unlinked-confirmation", fixtureCase)
+      : fixtureReadiness("missing", "missing-change-link", fixtureCase)
+  }
+  if (attempts.length === 0) {
+    return fixtureReadiness("missing", "missing-observation", fixtureCase)
+  }
+  const attemptDigests = Array.dedupe(
+    Array.flatMap(attemptCollected, (item) => item.digests),
+  )
+  if (attemptDigests.length !== 1 || confirmationDigests.length !== 1) {
+    return fixtureReadiness("failed", "ambiguous-change-link", fixtureCase)
+  }
+  const attemptAt = Array.reduce(attempts, -1, (latest, site) =>
+    site.index > latest ? site.index : latest,
+  )
+  const laterConfirmations = Array.getSomes(
+    Array.map(confirmations, (site) =>
+      site.index > attemptAt ? Option.some(site) : Option.none(),
+    ),
+  )
+  const laterDigests = Array.dedupe(
+    Array.flatMap(
+      laterConfirmations,
+      (site) =>
+        changeDigests(site.references, question.changeNamespace, allowed)
+          .digests,
+    ),
+  )
+  if (laterDigests.length !== 1) {
+    return fixtureReadiness("missing", "missing-change-link", fixtureCase)
+  }
+  const sameChange = laterDigests[0] === attemptDigests[0]
+  if (fixtureCase === "unlinked" || sameChange !== (fixtureCase === "linked")) {
     return fixtureReadiness("failed", "wrong-request-distinction", fixtureCase)
   }
   return fixtureReadiness("verified", "fixture-case-verified", fixtureCase)
@@ -181,29 +319,34 @@ export const questionRecommendedAction = (reason: string) =>
 /** Classify live observations against a supported runtime question. */
 export function classifyQuestionDistinction(
   observations: ReadonlyArray<StoredRuntimeObservation>,
-  question: RuntimeQuestion,
-  input: Pick<
-    RuntimeQuestionCheck,
-    | "bindingId"
-    | "deploymentId"
-    | "artifactDigest"
-    | "sourceRevision"
-    | "allowedChangeNamespaces"
-    | "environment"
-  >,
+  question: RuntimeQuestionEvidence,
+  input: ObservationScope,
   mapping: Pick<DeployedArtifactMapping, "manifestDigest" | "environment">,
 ): QuestionDistinction {
-  const check: RuntimeQuestionCheck = {
-    question,
-    questionId: question.id,
-    questionRevision: question.revision,
-    fixture: question.fixture,
-    allowedChangeNamespaces: input.allowedChangeNamespaces,
-    environment: input.environment,
-    bindingId: input.bindingId,
-    deploymentId: input.deploymentId,
-    artifactDigest: input.artifactDigest,
-    sourceRevision: input.sourceRevision,
+  const check = { ...input, question }
+  if (question.predicate === "confirmation-for-same-change") {
+    const linked = verifyQuestionCase(check, mapping, "linked", observations)
+    if (linked.status === "verified") {
+      return {
+        status: "observed",
+        distinction: "same-change",
+        reason: linked.reason,
+      }
+    }
+    const other = verifyQuestionCase(
+      check,
+      mapping,
+      "otherChange",
+      observations,
+    )
+    if (other.status === "verified") {
+      return {
+        status: "observed",
+        distinction: "different-change",
+        reason: other.reason,
+      }
+    }
+    return { status: "inconclusive", reason: linked.reason }
   }
   const linked = verifyQuestionCase(check, mapping, "linked", observations)
   if (linked.status === "verified") {

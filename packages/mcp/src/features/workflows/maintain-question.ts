@@ -1,45 +1,63 @@
 import { requireAgentAccessProjectId } from "@flowmark/auth/agent-access"
 import {
-  QuestionMaintenanceInputSchema,
+  StoredQuestionMaintenanceSchema,
   maintainQuestionRepair,
 } from "@flowmark/api"
 import { Effect, Schema } from "effect"
 import type { FlowmarkMcpAuthInfo } from "../../auth/claims.js"
-import { McpToolInputError } from "../../errors.js"
+import { McpToolInputError, McpToolReadError } from "../../errors.js"
+import { resolveMcpGrantFamily } from "../delegated/grant-family.js"
+import { mcpDelegatedReader } from "../delegated/reader.js"
 
 export const MaintainQuestionSchema = Schema.Struct({
-  version: Schema.Literal(1),
+  version: Schema.Literal(2),
   projectId: Schema.String.check(Schema.isUUID()),
-  ...QuestionMaintenanceInputSchema.fields,
+  ...StoredQuestionMaintenanceSchema.fields,
 })
 
 export const maintainQuestionForMcp = Effect.fn("MaintainQuestion.execute")(
   function* (identity: FlowmarkMcpAuthInfo, raw: unknown) {
-    const input = yield* Schema.decodeUnknownEffect(MaintainQuestionSchema, {
-      onExcessProperty: "error",
-    })(raw).pipe(
-      Effect.mapError(
-        () =>
-          new McpToolInputError({
-            reason:
-              "Supply version 1, an authorized project, and one question with its source and traffic status.",
-          }),
-      ),
-    )
-    yield* requireAgentAccessProjectId("maintain_questions", input.projectId)
-    const maintenance = yield* maintainQuestionRepair(input).pipe(
-      Effect.mapError(
-        () =>
-          new McpToolInputError({
-            reason: "The maintenance input is outside the supported contract.",
-          }),
-      ),
+    const { version, projectId, ...request } =
+      yield* Schema.decodeUnknownEffect(MaintainQuestionSchema, {
+        onExcessProperty: "error",
+      })(raw).pipe(
+        Effect.mapError(
+          () =>
+            new McpToolInputError({
+              reason:
+                "Only version 2 is supported. Supply the installation, question and deployment. Caller conclusions are unsupported.",
+            }),
+        ),
+      )
+    yield* requireAgentAccessProjectId("maintain_questions", projectId)
+    const family = yield* resolveMcpGrantFamily(identity)
+    const maintenance = yield* maintainQuestionRepair(
+      mcpDelegatedReader(identity, family.familyId, projectId),
+      projectId,
+      request,
+    ).pipe(
+      Effect.catchTags({
+        Unauthorized: () =>
+          Effect.fail(
+            new McpToolReadError({
+              reason: "This grant cannot read the question installation.",
+            }),
+          ),
+        PersistenceError: () =>
+          Effect.fail(
+            new McpToolReadError({
+              reason: "Question evidence could not be read.",
+            }),
+          ),
+        InvalidInput: (error) =>
+          Effect.fail(new McpToolInputError({ reason: String(error.cause) })),
+      }),
     )
     return {
       tool: "maintain_questions" as const,
-      version: input.version,
-      projectId: input.projectId,
-      repository: input.repository,
+      version,
+      projectId,
+      repository: request.question.scope.repository,
       maintenance,
     }
   },

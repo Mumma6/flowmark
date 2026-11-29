@@ -138,6 +138,10 @@ export const WorkflowRepositoryLive = Layer.effect(
         (projectId, scope) =>
           persist(withReadSubject(store.artifactMappings(projectId, scope))),
       ),
+      runArtifactProbes: Effect.fn("WorkflowRepositoryLive.runArtifactProbes")(
+        (projectId, runId) =>
+          persist(withReadSubject(store.runArtifactProbes(projectId, runId))),
+      ),
       coverageObservations: Effect.fn(
         "WorkflowRepositoryLive.coverageObservations",
       )((projectId, query) =>

@@ -45,7 +45,14 @@ export interface DeliveryHealth {
   readonly coalesced: number
   readonly dropped: number
   readonly failed: number
-  readonly lastFailure: { readonly type: DeliveryFailure["_tag"] } | null
+  readonly lastFailure: {
+    readonly type:
+      | "FlowmarkExpectationError"
+      | "WorkflowTransportError"
+      | "WorkflowEventValidationError"
+      | "FlowmarkQueueError"
+      | "FlowmarkErrorMappingError"
+  } | null
 }
 
 /** Server-only client options. Omit values to read FLOWMARK_* environment variables. */
@@ -68,6 +75,12 @@ export interface FlowmarkConfig {
   readonly release?: string
   /** Receives typed failures. If omitted, the SDK logs delivery warnings. */
   readonly onInstrumentationError?: InstrumentationErrorHandler
+  /**
+   * Deployment executing this process. Present and valid values emit one
+   * bound observation per workflow run. Absent, disabled or partial values
+   * emit nothing. Server and Next only — never a browser client.
+   */
+  readonly deployment?: import("../config/deployment-binding.js").DeploymentBindingConfig
 }
 
 /** Optional metadata for one execution of a workflow. */

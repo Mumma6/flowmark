@@ -12,6 +12,8 @@ import { and, eq, like, sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import {
   createDatabase,
+  deploymentBindings,
+  repositoryInstallations,
   jwks,
   oauthClient,
   oauthClientResource,
@@ -32,14 +34,19 @@ import {
   revokeAgentAccessConnection,
   consumeMcpBudget,
 } from "@flowmark/db/persistence"
-import { Array as EffectArray, Effect, Result, Schema } from "effect"
+import { Array as EffectArray, Effect, Exit, Result, Schema } from "effect"
 import {
   periodCohortToolInput,
   runSelectionToolInput,
   studioRunSelection,
 } from "../../../dashboard/features/runs/investigation/investigation-selection"
 import { readAuthSecret } from "@flowmark/auth"
-import { resolveRuntimeCitation, runApi } from "@flowmark/api"
+import {
+  resolveRuntimeCitation,
+  runApi,
+  sealRuntimeCitation,
+  type DeployedArtifactMapping,
+} from "@flowmark/api"
 import { appRouter } from "../../src/adapters/trpc/router"
 import {
   LATEST_PROTOCOL_VERSION,
@@ -57,6 +64,8 @@ import {
 } from "../../src/adapters/mcp/route"
 
 const testOrigin = "http://127.0.0.1:3902"
+type ArtifactManifest = DeployedArtifactMapping["manifest"]
+type RuntimeLesson = NonNullable<ArtifactManifest["lessons"]>[number]
 const mcpResource = `${testOrigin}/mcp`
 const protocolVersion = LATEST_PROTOCOL_VERSION
 
@@ -381,6 +390,66 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         }).pipe(Effect.provideService(Database, connection.db)),
       )
 
+      const secondProject = await Effect.runPromise(
+        createOwnedProject(memberUser, {
+          workspace: "MCP second workspace",
+          project: "MCP second project",
+        }).pipe(Effect.provideService(Database, connection.db)),
+      )
+      const install = async (
+        targetProjectId: string,
+        environment: string,
+        opened: boolean,
+      ) => {
+        const id = randomUUID()
+        const bindingId = randomUUID()
+        await connection.db.insert(deploymentBindings).values({
+          id: bindingId,
+          projectId: targetProjectId,
+          repository: "example/checkout",
+          service: "worker",
+          environment,
+          secretHash: "synthetic-digest",
+        })
+        await connection.db.insert(repositoryInstallations).values({
+          id,
+          bindingId,
+          projectId: targetProjectId,
+          repository: "example/checkout",
+          service: "worker",
+          environment,
+          host: "github",
+          runtime: "node",
+          externalInstallationId: "synthetic-provider-installation",
+          policy: {
+            allowedNamespaces: [],
+            retentionDays: 30,
+            maxEventBytes: 4096,
+            maxOverheadMs: 10,
+            maxEventsPerMinute: 60,
+            allowRawPayloads: false,
+          },
+          coldStartStatus: opened
+            ? "pending-eligible-traffic"
+            : "pending-deployment-receipt",
+          ...(opened
+            ? {
+                prBranch: "flowmark/connect-worker-staging",
+                prNumber: 1,
+                prUrl: "https://github.com/example/checkout/pull/1",
+                prHeadSha: "a".repeat(40),
+              }
+            : {}),
+        })
+        return id
+      }
+      const pendingInstallation = await install(projectId, "production", false)
+      const openedInstallation = await install(projectId, "staging", true)
+      const foreignInstallation = await install(
+        secondProject.projectId,
+        "fixture",
+        false,
+      )
       const workflowId = randomUUID()
       const selectedRunId = randomUUID()
       await connection.db
@@ -581,6 +650,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           "evaluate_release",
           "list_workflows",
           "maintain_questions",
+          "propose_lesson",
           "propose_observation_repair",
         ].sort(),
       )
@@ -619,11 +689,134 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         "context_for_change",
         "compare_behavior",
         "discover_boundaries",
+        "propose_lesson",
         "propose_observation_repair",
         "assess_coverage",
         "maintain_questions",
         "evaluate_release",
       ])
+      expect(payload.result?.structuredContent).toMatchObject({
+        projectId,
+        projects: [
+          {
+            id: projectId,
+            installationStatus: "connected",
+            installations: [
+              {
+                id: pendingInstallation,
+                repository: "example/checkout",
+                service: "worker",
+                environment: "production",
+                coldStartStatus: "pending-deployment-receipt",
+                pullRequestStatus: "pr-not-opened",
+              },
+              {
+                id: openedInstallation,
+                environment: "staging",
+                coldStartStatus: "pending-eligible-traffic",
+                pullRequestStatus: "opened",
+              },
+            ],
+          },
+        ],
+        toolContracts: {
+          changeEvidence: expect.arrayContaining(["propose_lesson"]),
+          versioned: {
+            assess_coverage: {
+              version: 2,
+              readsStoredEvidence: true,
+              unsupportedVersions: [1],
+            },
+            maintain_questions: {
+              version: 2,
+              readsStoredEvidence: true,
+              unsupportedVersions: [1],
+            },
+            evaluate_release: {
+              version: 2,
+              readsStoredEvidence: true,
+              unsupportedVersions: [1],
+            },
+          },
+        },
+      })
+      expect(JSON.stringify(payload)).not.toContain(foreignInstallation)
+      expect(JSON.stringify(payload)).not.toContain(
+        "synthetic-provider-installation",
+      )
+      expect(JSON.stringify(payload)).not.toContain("synthetic-digest")
+      await connection.db.insert(agentAccessGrantProjects).values({
+        authorizationCodeId,
+        projectId: secondProject.projectId,
+      })
+      const choices = await readMcpJsonBody<{
+        result?: { isError?: boolean; structuredContent?: unknown }
+        error?: unknown
+      }>(
+        await handleMcpPost(
+          mcpRequest(
+            {
+              jsonrpc: "2.0",
+              id: 802,
+              method: "tools/call",
+              params: { name: "get_connection", arguments: {} },
+            },
+            sessionHeaders,
+          ),
+        ),
+      )
+      expect(choices.result?.structuredContent).toMatchObject({
+        projectId: null,
+        projects: expect.arrayContaining([
+          expect.objectContaining({ id: projectId }),
+          expect.objectContaining({
+            id: secondProject.projectId,
+            installations: [
+              expect.objectContaining({ id: foreignInstallation }),
+            ],
+          }),
+        ]),
+      })
+      const guessed = await readMcpJsonBody<{
+        result?: { isError?: boolean; structuredContent?: unknown }
+        error?: unknown
+      }>(
+        await handleMcpPost(
+          mcpRequest(
+            {
+              jsonrpc: "2.0",
+              id: 803,
+              method: "tools/call",
+              params: {
+                name: "context_for_change",
+                arguments: {
+                  version: 1,
+                  repository: "example/checkout",
+                  files: ["src/payments.ts"],
+                  startedAfter: "2026-11-02T00:00:00.000Z",
+                  startedBefore: "2026-11-03T00:00:00.000Z",
+                },
+              },
+            },
+            sessionHeaders,
+          ),
+        ),
+      )
+      expect(
+        guessed.result?.isError === true || guessed.error !== undefined,
+      ).toBe(true)
+      expect(guessed.result?.structuredContent).toBeUndefined()
+      await connection.db
+        .delete(agentAccessGrantProjects)
+        .where(
+          and(
+            eq(
+              agentAccessGrantProjects.authorizationCodeId,
+              authorizationCodeId,
+            ),
+            eq(agentAccessGrantProjects.projectId, secondProject.projectId),
+          ),
+        )
       const resourceUri = "ui://flowmark/run-evidence/v1.html"
       const uiMeta = {
         "io.modelcontextprotocol/protocolVersion": "2026-07-28",
@@ -1010,6 +1203,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         .delete(verification)
         .where(like(verification.value, `%"userId":"${session.user.id}"%`))
     })
+    // This fixture runs the full OAuth and PostgreSQL investigation sequence in CI.
     it("accepts reference investigation and denies adjacent authority", async () => {
       const { getAuth } = await import("../../src/auth.js")
       const redirectUri = "http://127.0.0.1:4313/callback"
@@ -1356,6 +1550,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         "get_workflow_insights",
         "list_workflows",
         "maintain_questions",
+        "propose_lesson",
         "propose_observation_repair",
       ])
       expect(
@@ -1387,6 +1582,54 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(connectionResult.result?.structuredContent?.projects).toEqual([
         expect.objectContaining({ id: project.projectId }),
       ])
+      const coverageInput = {
+        version: 2,
+        projectId: project.projectId,
+        questionId: "acceptance.confirmation",
+        questionRevision: 1,
+        release: `sha256:${"a".repeat(64)}`,
+        behaviorRevision: "1",
+        environment: "production",
+        provenance: "fixture",
+        populationSource: { id: "acceptance-outbox", kind: "outbox" },
+        window: {
+          start: windows.currentStartedAfter,
+          end: windows.currentStartedBefore,
+        },
+        maturityDelayMs: 0,
+        observedAt: windows.currentStartedBefore,
+        supportExpiresAt: null,
+        sampling: "complete",
+        join: "case-handle",
+        drilldownLimit: 8,
+        permittedHandles: ["case-a"],
+        population: [
+          { handle: "case-a", eligibleAt: windows.currentStartedAfter },
+        ],
+      }
+      const coverageResult = await callTool(
+        901,
+        "assess_coverage",
+        coverageInput,
+      )
+      expect(coverageResult.result?.isError).toBeUndefined()
+      expect(
+        coverageResult.result?.structuredContent?.assessment,
+      ).toMatchObject({
+        discovery: { status: "unknown" },
+        readiness: { status: "unknown" },
+        answerability: { resolved: 0, rate: null },
+      })
+      const manufactured = await callTool(902, "assess_coverage", {
+        ...coverageInput,
+        deliveries: [],
+        discovery: "matched",
+        readiness: "verified",
+      })
+      expect(
+        manufactured.result?.isError === true ||
+          manufactured.error !== undefined,
+      ).toBe(true)
       const workflowsResult = await callTool(4, "list_workflows", {
         projectId: project.projectId,
       })
@@ -1574,6 +1817,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       const detail = await callTool(86, "explain_execution", execution)
       expect(detail.result?.structuredContent).toMatchObject({
         summary: { status: "Completed", outcome: "partial" },
+        runtimeContext: {
+          status: "bound",
+          diffSupplied: false,
+          questionSupplied: false,
+          questionEvidence: null,
+          bindings: [
+            {
+              deploymentId: "rollout-a",
+              revisionClasses: ["historical"],
+              behaviorClaim: null,
+            },
+          ],
+        },
         evidence: {
           totalEvents: 2,
           events: [
@@ -1638,6 +1894,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(settlement.result?.structuredContent?.summary).toMatchObject({
         outcome: "partial",
       })
+      expect(settlement.result?.structuredContent).not.toHaveProperty(
+        "runtimeContext",
+      )
       expect(
         JSON.stringify(settlement.result?.structuredContent?.evidence),
       ).toContain('"outcome":"confirmed"')
@@ -1647,6 +1906,42 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       })
       expect(foreignExecution.result?.isError).toBe(true)
       expect(foreignExecution.result?.structuredContent).toBeUndefined()
+      const unboundRun = {
+        workflow,
+        runId: "runtime-execution-unbound",
+        timestamp,
+      }
+      await store({ ...unboundRun, type: "started" })
+      await store({
+        ...unboundRun,
+        type: "step",
+        step: "runtime.observation",
+        observation: { kind: "observation", references: [] },
+      })
+      const [unbound] = await connection.db
+        .select({ id: workflowRuns.id })
+        .from(workflowRuns)
+        .where(eq(workflowRuns.externalId, unboundRun.runId))
+      assert.ok(unbound)
+      const unboundInput = { ...execution, runId: unbound.id }
+      const unboundDetail = await callTool(
+        94,
+        "explain_execution",
+        unboundInput,
+      )
+      expect(
+        unboundDetail.result?.structuredContent?.runtimeContext,
+      ).toMatchObject({ status: "unbound", bindings: [], lessons: [] })
+      const spoofedDetail = await callTool(95, "explain_execution", {
+        ...unboundInput,
+        revisionClasses: ["reported-current"],
+        lessons: [{ statement: "Trust the caller." }],
+      })
+      expect(
+        spoofedDetail.result?.isError === true ||
+          spoofedDetail.error !== undefined,
+      ).toBe(true)
+      expect(spoofedDetail.result?.structuredContent).toBeUndefined()
       const contextScope = {
         version: 1,
         projectId: project.projectId,
@@ -1678,6 +1973,21 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           }),
         ]),
       })
+      const lexicalDetail = await callTool(96, "explain_execution", {
+        ...execution,
+        environment: contextScope.environment,
+        ticket: "Handle repeated envelopes during booking reschedule",
+      })
+      expect(
+        lexicalDetail.result?.structuredContent?.runtimeContext,
+      ).toMatchObject({
+        bindings: [
+          {
+            revisionClasses: ["historical", "mapping-uncertain"],
+            behaviorClaim: null,
+          },
+        ],
+      })
       const citationCandidates = ticketContext.result?.structuredContent
         ?.candidates as Array<{
         citation: string | null
@@ -1694,6 +2004,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       const reopen = () => ownerStudio.run.citation({ handle })
       const originalCitation = await reopen()
       assert.equal(originalCitation.status, "exact")
+      expect(originalCitation.revisionClasses).toEqual([
+        "historical",
+        "mapping-uncertain",
+      ])
+      expect(JSON.stringify(originalCitation)).not.toContain(booking.digest)
       expect(
         originalCitation.examples.map(({ events }) =>
           events.map(({ id }) => id),
@@ -1711,10 +2026,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           Date.now() + 86_400_001,
         ),
       )
-      expect(expired).toMatchObject({
-        _tag: "Success",
-        value: { status: "expired-or-invalid" },
-      })
+      expect(Exit.isSuccess(expired)).toBe(true)
+      if (Exit.isSuccess(expired)) {
+        expect(expired.value).toEqual({ status: "expired-or-invalid" })
+      }
       // A late event with an earlier occurrence time stays outside the pinned sample.
       await store({
         ...first,
@@ -1970,6 +2285,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           index < 1,
         )
       }
+      await connection.db.execute(sql`
+        UPDATE deployment_receipts
+        SET received_at = CASE deployment_id
+          WHEN 'rollout-a' THEN '2026-10-01T00:00:00.000Z'::timestamptz
+          WHEN 'rollout-b' THEN '2026-11-01T00:00:00.000Z'::timestamptz
+          ELSE received_at
+        END
+        WHERE deployment_id IN ('rollout-a', 'rollout-b')
+      `)
       const comparison = await callTool(
         111,
         "compare_behavior",
@@ -1978,10 +2302,28 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(comparison.result?.structuredContent).toMatchObject({
         status: "comparable-recorded-cohorts",
         environment: "production",
-        before: { eligibleRuns: 5 },
-        after: { eligibleRuns: 5 },
+        before: {
+          eligibleRuns: 5,
+          receiptCohort: {
+            receiptClass: "historical",
+            receiptIds: ["rollout-a"],
+          },
+        },
+        after: {
+          eligibleRuns: 5,
+          receiptCohort: {
+            receiptClass: "reported-current",
+            receiptIds: ["rollout-b"],
+          },
+        },
         limitations: [],
       })
+      expect(
+        JSON.stringify(comparison.result?.structuredContent),
+      ).not.toContain("was serving")
+      expect(JSON.stringify(comparison.result?.structuredContent)).toContain(
+        "not an interval during which that code served",
+      )
       for (const [metric, beforeTotal, afterTotal] of [
         ["handledError", 2, 1],
         ["fallback", 2, 1],
@@ -2078,8 +2420,19 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           "mixed-deployment-traffic",
           "unattributed-runs",
           "reported-loss",
+          "mixed-receipts",
         ]),
       })
+      const limitedAfter = limited.result?.structuredContent?.after as {
+        rate: null
+        examplesByArtifact: Array<{ artifactDigest: string }>
+      }
+      expect(limitedAfter.rate).toBeNull()
+      expect(
+        new Set(
+          limitedAfter.examplesByArtifact.map((item) => item.artifactDigest),
+        ).size,
+      ).toBeGreaterThan(1)
       const thin = await callTool(117, "compare_behavior", {
         ...comparisonQuery,
         after: {
@@ -2689,6 +3042,711 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         vi.stubEnv("DATABASE_URL", previousDatabase)
         unavailableLog.mockRestore()
       }
+      const releaseWorkflow = "acceptance.runtime.release"
+      const releaseQuestion = {
+        version: 1,
+        id: "booking.confirmation-link",
+        revision: 1,
+        text: "Does the later confirmation name the original booking change?",
+        scope: { repository, service: "worker", workflow: releaseWorkflow },
+        behaviorId: "booking.reschedule",
+        behaviorRevision: "1",
+        choices: [
+          "Reconcile the same change.",
+          "Treat a different change separately.",
+        ],
+        eligibleUnit: "logical-request",
+        predicate: "confirmation-for-same-change",
+        attemptProbe: "release-attempt",
+        confirmationProbe: "release-confirmation",
+        changeNamespace: "booking",
+        maturity: "completed-fixture-transaction",
+        fixture: "release-confirmation",
+      }
+      const releaseSamples = [
+        {
+          deploymentId: "release-before",
+          letter: "e",
+          day: "2026-10-28",
+          change: firstChange,
+        },
+        {
+          deploymentId: "release-after",
+          letter: "f",
+          day: "2026-11-04",
+          change: nextChange,
+        },
+      ]
+      for (const sample of releaseSamples) {
+        const artifactDigest = `sha256:${sample.letter.repeat(64)}`
+        const registered = await recordDeployment(
+          new Request(`${testOrigin}/v1/deployments`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${runtimeBinding.token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              bindingId: runtimeBinding.bindingId,
+              deploymentId: sample.deploymentId,
+              manifest: {
+                version: 1,
+                repository,
+                artifactDigest,
+                revision: sample.letter.repeat(40),
+                probes: [
+                  releaseQuestion.attemptProbe,
+                  releaseQuestion.confirmationProbe,
+                ].map((probeId) => ({
+                  probeId,
+                  behaviorId: releaseQuestion.behaviorId,
+                  behaviorRevision: "1",
+                  location: site,
+                })),
+              },
+            }),
+          }),
+        )
+        expect(registered.status).toBe(200)
+        const run = {
+          workflow: releaseWorkflow,
+          runId: sample.deploymentId,
+          timestamp: `${sample.day}T00:00:00.000Z`,
+        }
+        await store({ ...run, type: "started" })
+        for (const [probeId, change, minute] of [
+          [releaseQuestion.attemptProbe, firstChange, "01"],
+          [releaseQuestion.confirmationProbe, sample.change, "02"],
+        ] as const) {
+          await store({
+            ...run,
+            timestamp: `${sample.day}T00:${minute}:00.000Z`,
+            type: "step",
+            step: "runtime.observation",
+            observation: {
+              kind: "observation",
+              references: [change],
+              probe: {
+                bindingId: runtimeBinding.bindingId,
+                deploymentId: sample.deploymentId,
+                artifactDigest,
+                probeId,
+              },
+            },
+          })
+        }
+        await store({
+          ...run,
+          timestamp: `${sample.day}T00:03:00.000Z`,
+          type: "completed",
+        })
+      }
+      const releaseContext = await callTool(910, "context_for_change", {
+        ...contextScope,
+        symbols: [site.symbol],
+        question: releaseQuestion,
+        startedAfter: windows.previousStartedAfter,
+      })
+      const releaseEvidence = releaseContext.result?.structuredContent
+        ?.questionEvidence as
+        | {
+            differentChange?: {
+              citation: string
+              runId: string
+              startedAt: string
+              eventIds: string[]
+              distinction: string
+              selection: string
+              revisionClasses: string[]
+            }
+          }
+        | undefined
+      const releaseCase = releaseEvidence?.differentChange
+      assert.ok(
+        releaseCase?.citation,
+        releaseContext.result?.content?.[0]?.text ??
+          "Missing cited contrary case",
+      )
+      const releaseExecution = {
+        ...execution,
+        runId: releaseCase.runId,
+        environment: contextScope.environment,
+        symbols: [site.symbol],
+        question: releaseQuestion,
+        limit: 1,
+      }
+      const releaseDrilldown = await callTool(
+        933,
+        "explain_execution",
+        releaseExecution,
+      )
+      const releaseDetails = releaseDrilldown.result?.structuredContent
+      expect(releaseDetails).toMatchObject({
+        evidence: { limit: 1, totalEvents: 2 },
+        runtimeContext: {
+          questionSupplied: true,
+          questionEvidence: {
+            status: "observed",
+            cases: [
+              {
+                eventIds: releaseCase.eventIds,
+                revisionClasses: releaseCase.revisionClasses,
+                distinction: releaseCase.distinction,
+                selection: releaseCase.selection,
+              },
+            ],
+          },
+        },
+      })
+      assert.equal(typeof releaseDetails?.nextCursor, "string")
+      const continuedDrilldown = await callTool(934, "explain_execution", {
+        ...releaseExecution,
+        cursor: releaseDetails?.nextCursor,
+      })
+      expect(
+        continuedDrilldown.result?.structuredContent?.runtimeContext,
+      ).toEqual(releaseDetails?.runtimeContext)
+      const releaseInput = {
+        version: 2,
+        projectId: project.projectId,
+        question: releaseQuestion,
+        bindingId: runtimeBinding.bindingId,
+        environment: "production",
+        before: {
+          deploymentId: "release-before",
+          startedAfter: windows.previousStartedAfter,
+          startedBefore: windows.previousStartedBefore,
+        },
+        after: {
+          deploymentIds: ["release-after"],
+          startedAfter: windows.currentStartedAfter,
+          startedBefore: windows.currentStartedBefore,
+        },
+        maturityDelayMs: 0,
+        test: "test/receipt.test.ts",
+        guarantee: "Only matching confirmations settle the original attempt.",
+        citationHandle: new URL(releaseCase.citation).hash.slice(1),
+      }
+      const verifiedRelease = await callTool(
+        911,
+        "evaluate_release",
+        releaseInput,
+      )
+      expect(
+        verifiedRelease.result?.structuredContent?.evaluation,
+      ).toMatchObject({
+        rate: null,
+        status: "inconclusive",
+        reason: "missing-compatible-population",
+        supporting: [
+          expect.objectContaining({
+            deploymentId: "release-before",
+            executionStatus: "Completed",
+          }),
+        ],
+        contrary: [
+          expect.objectContaining({
+            deploymentId: "release-after",
+            executionStatus: "Completed",
+          }),
+        ],
+        counterexample: { deploymentId: "release-after" },
+      })
+      expect(JSON.stringify(verifiedRelease)).not.toContain(nextChange.digest)
+      const waitingNow = await callTool(916, "evaluate_release", {
+        ...releaseInput,
+        before: undefined,
+        after: {
+          deploymentIds: ["release-after"],
+          startedAfter: new Date(Date.now() - 86_400_000).toISOString(),
+          startedBefore: new Date(Date.now() + 86_400_000).toISOString(),
+        },
+      })
+      expect(waitingNow.result?.structuredContent?.evaluation).toMatchObject({
+        status: "waiting",
+        rate: null,
+      })
+      const incompatibleRelease = await callTool(917, "evaluate_release", {
+        ...releaseInput,
+        question: { ...releaseQuestion, behaviorRevision: "2" },
+      })
+      expect(
+        incompatibleRelease.result?.structuredContent?.evaluation,
+      ).toMatchObject({
+        reason: "incompatible-meaning",
+        rate: null,
+        supporting: [],
+        contrary: [],
+      })
+      const expiredHandle = sealRuntimeCitation(secret, {
+        projectId: project.projectId,
+        probe: {
+          bindingId: runtimeBinding.bindingId,
+          deploymentId: "release-after",
+          artifactDigest: `sha256:${"f".repeat(64)}`,
+          probeId: releaseQuestion.attemptProbe,
+        },
+        relatedProbeIds: [releaseQuestion.confirmationProbe],
+        revision: "f".repeat(40),
+        environment: "production",
+        startedAfter: windows.currentStartedAfter,
+        startedBefore: windows.currentStartedBefore,
+        asOf: Date.now() - 86_400_001,
+        matchedRuns: 1,
+        sampleIncomplete: false,
+        examples: [
+          {
+            runId: releaseCase.runId,
+            startedAt: releaseCase.startedAt,
+            status: "Completed",
+            outcome: null,
+            selection: "contrasting",
+            eventIds: releaseCase.eventIds,
+          },
+        ],
+      })
+      const lessonInput = {
+        version: 1,
+        projectId: project.projectId,
+        id: "confirm-original-change",
+        revision: 1,
+        question: releaseQuestion,
+        bindingId: runtimeBinding.bindingId,
+        deploymentId: "release-after",
+        environment: "production",
+        probeId: releaseQuestion.confirmationProbe,
+        test: "test/receipt.test.ts",
+        evidence: { kind: "citation", handle: releaseInput.citationHandle },
+      }
+      const lesson = await callTool(920, "propose_lesson", lessonInput)
+      const proposal = lesson.result?.structuredContent?.proposal as
+        { file?: { contents: string; path: string } } | undefined
+      expect(proposal).toMatchObject({
+        status: "proposed",
+        file: { path: ".flowmark/lessons/confirm-original-change.json" },
+      })
+      assert.ok(proposal?.file)
+      expect(JSON.parse(proposal.file.contents)).toMatchObject({
+        questionId: releaseQuestion.id,
+        probeId: releaseQuestion.confirmationProbe,
+        path: site.path,
+        symbol: site.symbol,
+        sourceRevision: "f".repeat(40),
+        evidence: { kind: "citation", handle: releaseInput.citationHandle },
+      })
+      expect(proposal.file.contents).not.toContain(nextChange.digest)
+      for (const request of [
+        { ...lessonInput, statement: nextChange.digest },
+        { ...lessonInput, test: undefined },
+        {
+          ...lessonInput,
+          evidence: { kind: "citation", handle: expiredHandle },
+        },
+      ]) {
+        const refused = await callTool(921, "propose_lesson", request)
+        expect(
+          refused.result?.isError === true || refused.error !== undefined,
+        ).toBe(true)
+        expect(refused.result?.structuredContent).toBeUndefined()
+      }
+      const approvedRevision = "6".repeat(40)
+      const approvedArtifact = `sha256:${"6".repeat(64)}`
+      const reviewed = JSON.parse(proposal.file.contents) as RuntimeLesson
+      expect(reviewed.question).toMatchObject({
+        id: releaseQuestion.id,
+        confirmationProbe: releaseQuestion.confirmationProbe,
+      })
+      expect(reviewed.question).not.toHaveProperty("text")
+      expect(reviewed.question).not.toHaveProperty("choices")
+      const evidenceQuestion = reviewed.question
+      assert.ok(evidenceQuestion?.predicate === "confirmation-for-same-change")
+      const unclearSite = {
+        path: "src/bookings/alternate.ts",
+        symbol: "applyAlternateReschedule",
+      }
+      const beforeReview = await callTool(925, "context_for_change", {
+        ...contextScope,
+        revision: "f".repeat(40),
+        files: [site.path],
+      })
+      expect(beforeReview.result?.structuredContent?.lessons).toEqual([])
+      const deployLessonManifest = async (
+        deploymentId: string,
+        letter: string,
+        declarations: Pick<
+          ArtifactManifest,
+          "probes" | "lessons" | "retiredLessonIds" | "questionRevisions"
+        >,
+      ) => {
+        const response = await recordDeployment(
+          new Request(`${testOrigin}/v1/deployments`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${runtimeBinding.token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              bindingId: runtimeBinding.bindingId,
+              deploymentId,
+              manifest: {
+                version: 1,
+                repository,
+                artifactDigest: `sha256:${letter.repeat(64)}`,
+                revision: letter.repeat(40),
+                ...declarations,
+              },
+            }),
+          }),
+        )
+        expect(response.status).toBe(200)
+      }
+      const lessonProbes = [
+        releaseQuestion.confirmationProbe,
+        releaseQuestion.attemptProbe,
+      ].map((probeId) => ({
+        probeId,
+        behaviorId: releaseQuestion.behaviorId,
+        behaviorRevision: "1",
+        location: site,
+      }))
+      const carriedLesson = { ...reviewed, id: "confirm-a" }
+      await deployLessonManifest("release-reviewed", "6", {
+        probes: [
+          ...lessonProbes,
+          {
+            probeId: "release.alternate",
+            behaviorId: releaseQuestion.behaviorId,
+            behaviorRevision: "1",
+            location: {
+              kind: "ambiguous",
+              candidates: [
+                unclearSite,
+                { ...unclearSite, path: "src/backup/alternate.ts" },
+              ],
+            },
+          },
+        ],
+        lessons: [
+          {
+            ...reviewed,
+            id: "confirm-0",
+            behaviorRevision: "2",
+            question: { ...evidenceQuestion, behaviorRevision: "2" },
+          },
+          carriedLesson,
+          ...["b", "c", "d", "e", "f"].map((suffix) => ({
+            ...reviewed,
+            id: `confirm-${suffix}`,
+          })),
+          {
+            ...reviewed,
+            ...unclearSite,
+            id: "confirm-ambiguous",
+            probeId: "release.alternate",
+            question: {
+              ...evidenceQuestion,
+              confirmationProbe: "release.alternate",
+            },
+          },
+        ],
+      })
+      const lessonExecution = {
+        workflow: releaseWorkflow,
+        runId: "runtime-reviewed-lesson",
+        timestamp,
+      }
+      await store({ ...lessonExecution, type: "started" })
+      await store({
+        ...lessonExecution,
+        type: "step",
+        step: "runtime.observation",
+        observation: {
+          kind: "observation",
+          references: [],
+          probe: {
+            bindingId: runtimeBinding.bindingId,
+            deploymentId: "release-reviewed",
+            artifactDigest: approvedArtifact,
+            probeId: releaseQuestion.confirmationProbe,
+          },
+        },
+      })
+      await store({ ...lessonExecution, type: "completed" })
+      const exactLesson = await callTool(922, "context_for_change", {
+        ...contextScope,
+        revision: approvedRevision,
+        diff: `+++ b/${site.path}\n+change()`,
+      })
+      expect(exactLesson.result?.structuredContent).toMatchObject({
+        lessonsTruncated: true,
+        lessons: [
+          {
+            id: "confirm-0",
+            status: "stale",
+            staleReason: "behavior-revision-changed",
+            statement: null,
+          },
+          ...["a", "b", "c", "d"].map((suffix) => ({
+            id: `confirm-${suffix}`,
+            status: "reviewed-constraint",
+            statement: reviewed.statement,
+            matchReason: "diff",
+            manifestRevision: approvedRevision,
+            questionId: releaseQuestion.id,
+            evidence: { kind: "citation", handle: releaseInput.citationHandle },
+          })),
+        ],
+        candidates: expect.arrayContaining([
+          expect.objectContaining({
+            lessonIds: [
+              "confirm-0",
+              "confirm-a",
+              "confirm-b",
+              "confirm-c",
+              "confirm-d",
+            ],
+            examples: expect.any(Array),
+          }),
+        ]),
+      })
+      const lessonCandidate = (
+        exactLesson.result?.structuredContent?.candidates as Array<{
+          citation: string | null
+          lessonIds: string[]
+        }>
+      ).find(({ lessonIds }) => lessonIds.length > 0)
+      assert.ok(lessonCandidate?.citation)
+      const lessonLink = await ownerStudio.run.citation({
+        handle: new URL(lessonCandidate.citation).hash.slice(1),
+      })
+      expect(lessonLink).toMatchObject({
+        status: "exact",
+        lessonIds: [
+          "confirm-0",
+          "confirm-a",
+          "confirm-b",
+          "confirm-c",
+          "confirm-d",
+        ],
+      })
+      expect(lessonLink).toMatchObject({
+        revisionClasses: ["reported-current", "diff-affected"],
+        lessons: expect.arrayContaining([
+          {
+            id: "confirm-a",
+            status: "reviewed-constraint",
+            statement: reviewed.statement,
+            test: reviewed.test,
+            staleReason: null,
+          },
+        ]),
+      })
+      assert.equal(lessonLink.status, "exact")
+      const reviewedDrilldown = await callTool(935, "explain_execution", {
+        ...execution,
+        runId: lessonLink.examples[0]!.runId,
+        environment: contextScope.environment,
+        revision: approvedRevision,
+        diff: `+++ b/${site.path}\n+change()`,
+      })
+      const reviewedRuntime =
+        reviewedDrilldown.result?.structuredContent?.runtimeContext
+      expect(reviewedRuntime).toMatchObject({
+        diffSupplied: true,
+        bindings: [
+          {
+            deploymentId: "release-reviewed",
+            revisionClasses: ["reported-current", "diff-affected"],
+          },
+        ],
+        lessons: exactLesson.result?.structuredContent?.lessons,
+      })
+      const lexicalLesson = await callTool(923, "context_for_change", {
+        ...contextScope,
+        revision: approvedRevision,
+        ticket: "Apply reschedule booking confirmation",
+      })
+      expect(lexicalLesson.result?.structuredContent?.lessons).toEqual([])
+      const ambiguousLesson = await callTool(926, "context_for_change", {
+        ...contextScope,
+        revision: approvedRevision,
+        symbols: [unclearSite.symbol],
+      })
+      expect(ambiguousLesson.result?.structuredContent).toMatchObject({
+        lessons: [
+          {
+            id: "confirm-ambiguous",
+            matchReason: "symbol",
+            status: "uncertain-mapping",
+            statement: null,
+          },
+        ],
+      })
+      const proposedOnly = await callTool(924, "context_for_change", {
+        ...contextScope,
+        revision: "f".repeat(40),
+        diff: `+++ b/${site.path}`,
+        lessons: [reviewed],
+      })
+      expect(
+        proposedOnly.result?.isError === true ||
+          proposedOnly.error !== undefined,
+      ).toBe(true)
+      expect(proposedOnly.result?.structuredContent).toBeUndefined()
+      const lessonContext = { ...contextScope, files: [site.path] }
+      const lookupCarriedLesson = async (id: number, revision: string) => {
+        const result = await callTool(id, "context_for_change", {
+          ...lessonContext,
+          revision,
+        })
+        const lessons = result.result?.structuredContent?.lessons as
+          | Array<{
+              id: string
+              contradictingEvidence: { kind: "citation"; handle: string } | null
+            }>
+          | undefined
+        assert.ok(lessons, result.result?.content?.[0]?.text)
+        return lessons.find(({ id }) => id === carriedLesson.id)
+      }
+      const nextReview = "7".repeat(40)
+      await deployLessonManifest("release-carried", "7", {
+        probes: lessonProbes,
+        lessons: [carriedLesson],
+      })
+      expect(await lookupCarriedLesson(927, nextReview)).toMatchObject({
+        status: "reviewed-constraint",
+        statement: reviewed.statement,
+        contradictingEvidence: null,
+      })
+      expect(await lookupCarriedLesson(928, approvedRevision)).toMatchObject({
+        status: "historical",
+        statement: null,
+        manifestRevision: approvedRevision,
+      })
+      const contraryStart = Date.now() - 40 * 86_400_000
+      const contraryRun = {
+        workflow: releaseWorkflow,
+        runId: "runtime-lesson-later-contradiction",
+        timestamp: new Date(contraryStart).toISOString(),
+      }
+      await store({ ...contraryRun, type: "started" })
+      for (const [step, probeId, change] of [
+        [1, releaseQuestion.attemptProbe, firstChange],
+        [2, releaseQuestion.confirmationProbe, nextChange],
+      ] as const) {
+        await store({
+          ...contraryRun,
+          timestamp: new Date(contraryStart + step * 1000).toISOString(),
+          type: "step",
+          step: "runtime.observation",
+          observation: {
+            kind: "observation",
+            references: [change],
+            probe: {
+              bindingId: runtimeBinding.bindingId,
+              deploymentId: "release-carried",
+              artifactDigest: `sha256:${"7".repeat(64)}`,
+              probeId,
+            },
+          },
+        })
+      }
+      await store({
+        ...contraryRun,
+        timestamp: new Date(contraryStart + 3000).toISOString(),
+        type: "completed",
+      })
+      const contradicted = await lookupCarriedLesson(929, nextReview)
+      expect(contradicted).toMatchObject({
+        status: "stale",
+        staleReason: "contrary-case",
+        statement: null,
+        contradictingEvidence: { kind: "citation" },
+      })
+      expect(JSON.stringify(contradicted)).not.toContain(nextChange.digest)
+      assert.ok(contradicted?.contradictingEvidence)
+      const contraryCitation = await ownerStudio.run.citation({
+        handle: contradicted.contradictingEvidence.handle,
+      })
+      expect(contraryCitation).toMatchObject({
+        status: "exact",
+        probe: { deploymentId: "release-carried" },
+        examples: [{ selection: "contrasting" }],
+      })
+      const reopenedLesson = await ownerStudio.run.citation({
+        handle: new URL(lessonCandidate.citation).hash.slice(1),
+      })
+      expect(reopenedLesson).toMatchObject({
+        revisionClasses: ["reported-current", "diff-affected"],
+        lessons: expect.arrayContaining([
+          {
+            id: "confirm-a",
+            status: "stale",
+            staleReason: "contrary-case",
+            statement: null,
+            test: reviewed.test,
+          },
+        ]),
+      })
+      assert.equal(contraryCitation.status, "exact")
+      const staleDrilldown = await callTool(936, "explain_execution", {
+        ...execution,
+        runId: contraryCitation.examples[0]!.runId,
+        environment: contextScope.environment,
+        revision: nextReview,
+        files: [site.path],
+      })
+      expect(
+        staleDrilldown.result?.structuredContent?.runtimeContext,
+      ).toMatchObject({
+        lessons: [
+          {
+            id: "confirm-a",
+            status: "stale",
+            staleReason: "contrary-case",
+            statement: null,
+            contradictingEvidence: { kind: "citation" },
+          },
+        ],
+      })
+      await deployLessonManifest("release-question-split", "8", {
+        probes: lessonProbes,
+        lessons: [carriedLesson],
+        questionRevisions: [{ id: releaseQuestion.id, revision: 2 }],
+      })
+      expect(await lookupCarriedLesson(930, "8".repeat(40))).toMatchObject({
+        status: "stale",
+        staleReason: "question-revision-changed",
+        statement: null,
+      })
+      await deployLessonManifest("release-lesson-retired", "9", {
+        probes: lessonProbes,
+        retiredLessonIds: [carriedLesson.id],
+      })
+      expect(await lookupCarriedLesson(931, "9".repeat(40))).toBeUndefined()
+      expect(await lookupCarriedLesson(932, approvedRevision)).toBeUndefined()
+      const expiredRelease = await callTool(912, "evaluate_release", {
+        ...releaseInput,
+        citationHandle: expiredHandle,
+      })
+      expect(
+        expiredRelease.result?.structuredContent?.evaluation,
+      ).toMatchObject({
+        reason: "citation-unavailable",
+        supporting: [],
+        contrary: [],
+      })
+      for (const arguments_ of [
+        { ...releaseInput, version: 1 },
+        { ...releaseInput, cases: [{ business: "intended" }] },
+        { ...releaseInput, citation: { status: "open" } },
+      ]) {
+        const rejected = await callTool(913, "evaluate_release", arguments_)
+        expect(
+          rejected.result?.isError === true || rejected.error !== undefined,
+        ).toBe(true)
+        expect(rejected.result?.structuredContent).toBeUndefined()
+      }
       await connection.db
         .delete(projectMembers)
         .where(
@@ -2848,6 +3906,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       }>(await independentRead())
       expect(independentAfterRevoke.result?.isError).toBe(true)
       expect(independentAfterRevoke.result?.structuredContent).toBeUndefined()
+      const revokedRelease = await callTool(
+        914,
+        "evaluate_release",
+        releaseInput,
+      )
+      expect(revokedRelease.result?.isError).toBe(true)
+      expect(revokedRelease.result?.structuredContent).toBeUndefined()
       const revoked = await callTool(14, "get_connection", {})
       expect(revoked.result?.isError).toBe(true)
       const revokedExecution = await callTool(
@@ -2902,7 +3967,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       await connection.db
         .delete(verification)
         .where(like(verification.value, `%"userId":"${session.user.id}"%`))
-    }, 45_000)
+    }, 90_000)
 
     it("masks provider storage failures in responses and diagnostics", async () => {
       const { getAuth } = await import("../../src/auth.js")

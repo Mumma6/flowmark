@@ -66,8 +66,7 @@ is 32 px on desktop and 16 px on mobile. Typical section gaps are 24–28 px and
 panel padding 20–24 px. Use the existing `--radius: 0.7rem` and derived radii.
 Avoid nested metric cards, gratuitous shadows and ornamental borders.
 
-Studio uses a two-level top bar and content capped at 1680 px. Explore has a
-230–260 px contextual process pane on desktop, replaced by a selector on mobile.
+Studio uses a two-level top bar and content capped at 1680 px.
 Global navigation fits narrow screens; account utilities live in a shared Sheet.
 Investigation and Settings tabs use the shared line variant with 32 px desktop
 controls and 40 px mobile targets. Use the shared Button defaults (36 px), or
@@ -133,35 +132,16 @@ shared primitive; do not upgrade styling frameworks for a dashboard redesign.
 
 ## Information hierarchy and data scope
 
-The existing Explore, Overview, Insights and Issues screens have different populations. Preserve the selection, denominator and return link when reusing these reads in a citation or comparison.
+Preserve the selection, denominator and return link when reusing reads in a
+citation or comparison. Label the exact UTC start window and distinguish
+recorded completion from reported business outcomes. Use server-provided
+percentiles and keep missing denominators or baselines visible.
 
-Every metric needs its period, cohort and denominator:
-
-- Overview execution metrics use runs **started** in the stated seven-day UTC
-  intelligence window. Completion is completed / finished, not business success.
-  The count without a final outcome remains visible. Duration percentiles use
-  measured finished runs from that same window.
-- Insights and Issues use the same half-open UTC start cohort, for 7 or 30 days,
-  compared with the immediately previous window of the same length. Daily bars
-  zero-fill days with no starts. Workflow medians are not averaged into the
-  headline percentiles.
-- Failure groups are derived at read time: one workflow plus one terminal
-  failure code, one count per failed run. They are not tracked issues.
-- Workflow summary rows use all recorded runs and explicitly say so.
-- Workflow diagnostics that mention the latest 100 runs are a snapshot slice,
-  not the Issues population.
-- Run explorer filters apply to its full server-paginated history, not other
-  sections. Do not add a global period/environment selector until it can govern
-  every panel it appears to control.
-
-Use server-provided window percentiles; never average daily medians or p95 values.
-Completion-rate deltas use percentage points. A missing baseline is not a zero
-baseline. Comparisons describe evidence, not a regression verdict or a cause.
-
-Business outcome panels and enabled business-reference search present
-application-reported evidence. A shared period control must not be added until
-it governs every panel it appears to control. Do not invent aggregates or
-change contracts to fill a layout.
+Coverage distinguishes stored observations, fixture checks and unknown
+answerability. Release evaluation displays the cited build and contrary cases.
+A deployment receipt records a report, and peer comparisons describe the
+selected population. Keep historical, diff-affected and mapping-uncertain
+cases distinguishable.
 
 ## Interaction and verification
 
@@ -183,7 +163,7 @@ commands in the [dashboard README](../apps/dashboard/README.md).
 
 ## Product landing direction
 
-Lead with the promise in the [product definition](product.md). Show repository context and runtime history feeding the next code change in a simple diagram. Separate implemented agent reads from planned change lookup. Preserve the existing waitlist, accessibility, loading and delivery error states.
+Lead with the promise in the [product definition](product.md). Show repository context and runtime history feeding the next code change in a simple diagram. Show the current change read and its evidence limits. Preserve the existing waitlist, accessibility, loading and delivery error states.
 
 ## Studio workspace, authentication and setup
 
@@ -193,42 +173,20 @@ headings may use 30–40 px editorial type. Dense execution rows use 13–14 px 
 identity and 10–12 px for secondary metadata; keep long explanations readable.
 Separate reported lifecycle, business results and absent confirmations.
 
-The current Studio has horizontal product navigation and a contextual process pane rather
-than the old global sidebar. A real project selector and the existing command
-palette remain visible; settings, theme, setup help and sign-out are grouped in
-the account Sheet. Keep the source of filtered evidence visible and provide
-clear no-match recovery. Empty accounts lead to project creation.
+Studio's primary navigation is **Connections**, **Evidence** and **Coverage**.
+The project switcher and command palette stay available. Account settings,
+appearance, setup help and sign-out belong to the account Sheet.
 
-Studio search is project-scoped and keyboard accessible. Show processes, runs
-and enabled exact business references as distinct result groups; do not imply
-arbitrary property or entity search. A process or reference opens its cohort in
-Explore, retaining status, time and result predicates. Exact references stay
-qualified by process and field, and repeated matches offer one cohort entry.
-Single-run results retain a return link to Explore. Keep this workspace search
-distinct from the inline text filter over the current run list. Selecting a
-search result and clearing Explore create history entries; incremental typing
-replaces the current entry. A project change discards the open search and its
-pending text, and cached search results are keyed by project.
-
-From Explore, a run opens in a right-hand inspector over the mounted cohort.
-Use the shared Sheet for focus management and narrow screens. Native history
-updates keep the ordinary `/runs/:id` URL without replacing the Explore page;
-direct loads and Open full page use the existing full run page. Evidence modes,
-peer selection and linked-run navigation replace the inspector's history entry,
-so Close/Escape/back return to the original cohort, cursor page and row focus.
-Keep all evidence modes available on mobile. Reuse `RunDetailContent` and
-`RunInvestigation`; project changes discard the panel and scoped URL state.
-Detail, relationship, comparison and expectation queries stay project-keyed.
-
-Process health follows the selected workflow and displays its own exact UTC
-bounds and expectation name above execution history. Supported exact time
-bounds carry through to the assessment. Other history filters block the
-assessment and are named beside the period controls. Execution, reported
-outcomes and evidence quality stay visually distinct. Label quiet, unmeasured,
-unavailable and failed reads in text. Declaration links open the Confirmations
-tab with an exact identity and return focus to the initiating row across
-inspector dismissal and browser Back. Use the projected workspace for business
-access.
+- **Connections** shows repository and environment setup and the agent grant.
+  Distinguish prepared bootstrap files, an opened pull request and a verified
+  diagnostic read.
+- **Evidence** shows recorded executions and cited samples. Keep the project,
+  revision class, selection and return destination across drill-downs. Search
+  groups retain their project scope. Discourage widening the selected evidence
+  silently when a read is unavailable.
+- **Coverage** shows cold start and stored question exceptions. Keep the question
+  and revision visible. Only link a recorded repair pull request. Revoked and
+  forbidden access provide a path back to Connections without exposing evidence.
 
 Authentication pairs a focused form with the product story. Setup uses a
 five-step rail, compact mobile progress, a distinct content panel and real

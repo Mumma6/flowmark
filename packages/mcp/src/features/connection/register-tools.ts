@@ -1,4 +1,8 @@
 import {
+  ProposeLessonSchema,
+  proposeLessonForMcp,
+} from "../workflows/propose-lesson.js"
+import {
   CompareBehaviorSchema,
   compareBehaviorForMcp,
 } from "../workflows/compare-behavior.js"
@@ -107,7 +111,7 @@ const registerConnectionTool = (
     {
       title: "Get connection",
       description:
-        "Return the current OAuth grant, effective project scope, and which investigation tools are enabled on this deployment.",
+        "Return the current OAuth grant, granted project and repository installation choices, and the enabled evidence contracts. A single granted project supplies its id. Later evidence reads require an explicit project id.",
       inputSchema: fromJsonSchema(connectionInputJsonSchema),
       annotations: { readOnlyHint: true, destructiveHint: false },
     },
@@ -276,7 +280,7 @@ const registerExecutionReadTools = (
     {
       title: "Explain execution",
       description:
-        "Version 1 diagnostic read. Inspect one execution and one bounded section: observations, events, related, expectations, or operations.",
+        "Version 1 diagnostic read. Inspect one execution and one bounded section: observations, events, related, expectations, or operations. Observations include receipt classes and reviewed lessons. Forward the revision, change inputs, and question from context_for_change to preserve that interpretation.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(ExplainExecutionSchema).schema as Parameters<
           typeof fromJsonSchema
@@ -309,7 +313,7 @@ export const registerFlowmarkTools = (
     {
       title: "Context for change",
       description:
-        "Version 1 diagnostic read. Retrieve bounded production examples from a ticket, plan, diff, file or symbol in an authorized repository and project. Optionally supply a versioned runtime question to return supporting and contrary cases for a supported distinction with gap diagnosis and citations. Results label revision differences and uncertainty. Share the citation URL in a pull request to let authorized reviewers reopen the exact sample.",
+        "Version 1 diagnostic read. Retrieve bounded production examples from a ticket, plan, diff, file or symbol in an authorized repository and project. Explicit source matches can also return reviewed artifact lessons separately from observations. Optionally supply a versioned runtime question to return supporting and contrary cases for a supported distinction with gap diagnosis and citations. Results label revision differences and uncertainty. Share the citation URL in a pull request to let authorized reviewers reopen the exact sample.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(ContextForChangeSchema).schema as Parameters<
           typeof fromJsonSchema
@@ -333,7 +337,7 @@ export const registerFlowmarkTools = (
     {
       title: "Evaluate release",
       description:
-        "Version 1 diagnostic read. Check one reviewed distinction against the deployed artifacts. Each case stays on the artifact that emitted it. Technical success and the deployment are not the verdict. A contrary case is separate from any rate. Expired citations and a revoked grant return no examples. The result never approves or rolls back a release.",
+        "Version 2 diagnostic read. Reopen a sealed citation under the current grant and read stored cases for selected deployment receipts. Returns artifact-scoped supporting and contrary cases. A rate requires an independent compatible population, which this read cannot establish.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(EvaluateReleaseSchema).schema as Parameters<
           typeof fromJsonSchema
@@ -357,7 +361,7 @@ export const registerFlowmarkTools = (
     {
       title: "Maintain questions",
       description:
-        "Version 1. Re-evaluate one question after source, deployment and traffic triggers. A moved probe keeps its meaning. A semantic split creates the next revision. Repeated triggers become one repair. Waiting, a missing grant and an expired case open no instrumentation. The decision never merges.",
+        "Version 2. Read an authorized installation and stored manifests for a question. Optional fixture run and traffic selections derive readiness and answerability from stored observations. A semantic split identifies the next question revision. A repair is a proposal with a stable identity.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(MaintainQuestionSchema).schema as Parameters<
           typeof fromJsonSchema
@@ -381,7 +385,7 @@ export const registerFlowmarkTools = (
     {
       title: "Assess coverage",
       description:
-        "Version 1 diagnostic read. Return discovery, fixture readiness and observed answerability separately for one question, release and window. Joins an independent population to scoped evidence. Duplicate deliveries count once. A missing counter, immature traffic, loss, expiry or an unsupported join does not invent a rate. Production traffic is not a merge gate.",
+        "Version 2 diagnostic read. Joins an independently described population to stored scoped observations only. Caller delivery, discovery and readiness claims are rejected. Missing persisted discovery or fixture checks remain unknown. Duplicate logical cases count once. Missing counters, immature traffic, truncation, loss, expiry or unsupported joins limit rates. Production traffic is not a merge gate.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(AssessCoverageSchema).schema as Parameters<
           typeof fromJsonSchema
@@ -401,11 +405,35 @@ export const registerFlowmarkTools = (
       ),
   )
   server.registerTool(
+    "propose_lesson",
+    {
+      title: "Propose runtime lesson",
+      description:
+        "Version 1 diagnostic read. Verify a stored question case or fixture and return an evidence-backed repository lesson file for human review.",
+      inputSchema: fromJsonSchema(
+        toJsonSchemaDocument(ProposeLessonSchema).schema as Parameters<
+          typeof fromJsonSchema
+        >[0],
+      ),
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async (input, extra) =>
+      toolResult(
+        await runMcpTool(
+          identity,
+          input,
+          true,
+          proposeLessonForMcp(identity, input),
+          extra.mcpReq.signal,
+        ),
+      ),
+  )
+  server.registerTool(
     "propose_observation_repair",
     {
       title: "Propose observation repair",
       description:
-        "Version 1. Choose the smallest in-policy repair for one diagnosed question gap. Denied reads and immature traffic add no capture. The proposal updates the same branch and never merges itself. Production evidence stays pending.",
+        "Version 1. Choose the smallest in-policy repair from the question's stored evidence. A caller-supplied gap is rejected. Denied reads, immature traffic and policy exclusions add no capture. The proposal stays on the caller's branch and never merges itself. Production evidence stays pending.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(ProposeObservationRepairSchema)
           .schema as Parameters<typeof fromJsonSchema>[0],

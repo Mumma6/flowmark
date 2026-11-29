@@ -1,10 +1,5 @@
-import { HarnessShell } from "./harness-shell"
-import { OperationsApp } from "./operations-app"
+import { redirect } from "next/navigation"
 
 export default function HomePage() {
-  return (
-    <HarnessShell>
-      <OperationsApp />
-    </HarnessShell>
-  )
+  redirect("/diagnostics")
 }
