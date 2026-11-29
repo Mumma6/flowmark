@@ -184,6 +184,7 @@ export const proposeRuntimeLesson = Effect.fn("proposeRuntimeLesson")(
       symbol: site.location.symbol,
       questionId: question.id,
       questionRevision: question.revision,
+      question,
       test: input.test,
       sourceRevision: mapping.manifest.revision,
       evidence,

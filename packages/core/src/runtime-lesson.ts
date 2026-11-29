@@ -1,4 +1,9 @@
 import { Schema } from "effect"
+import { RuntimeSourceRevisionSchema } from "./runtime-observation.js"
+import {
+  RuntimeQuestionEvidenceSchema,
+  questionProbeIds,
+} from "./runtime-question.js"
 
 const identifier = Schema.String.check(
   Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/),
@@ -39,10 +44,9 @@ export const RuntimeLessonSchema = Schema.Struct({
   ),
   questionId: identifier,
   questionRevision: revision,
+  question: Schema.optional(RuntimeQuestionEvidenceSchema),
   test: path.check(Schema.isPattern(/\.test\.ts$/)),
-  sourceRevision: Schema.String.check(
-    Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
-  ),
+  sourceRevision: RuntimeSourceRevisionSchema,
   evidence: Schema.Union([
     Schema.Struct({
       kind: Schema.Literal("citation"),
@@ -55,5 +59,16 @@ export const RuntimeLessonSchema = Schema.Struct({
       fixtureId: identifier,
     }),
   ]),
-})
+}).check(
+  Schema.makeFilter(
+    ({ question, ...lesson }) =>
+      question === undefined ||
+      (question.id === lesson.questionId &&
+        question.revision === lesson.questionRevision &&
+        question.scope.repository === lesson.repository &&
+        question.behaviorId === lesson.behaviorId &&
+        question.behaviorRevision === lesson.behaviorRevision &&
+        questionProbeIds(question).includes(lesson.probeId)),
+  ),
+)
 export type RuntimeLesson = typeof RuntimeLessonSchema.Type

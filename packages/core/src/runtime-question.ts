@@ -1,8 +1,8 @@
 import { Array, HashSet, Record, Schema } from "effect"
-import { ArtifactManifestSchema } from "./artifact-manifest.js"
 import {
   RuntimeProbeReferenceSchema,
   RuntimeReferenceNamespaceSchema,
+  RuntimeSourceRevisionSchema,
 } from "./runtime-observation.js"
 
 const identifier = RuntimeProbeReferenceSchema.fields.probeId
@@ -19,21 +19,25 @@ const exclusion = Schema.Literals([
   "policy-excluded",
 ])
 
-const questionFields = {
-  version: Schema.Literal(1),
+const evidenceFields = {
   id: identifier,
   revision,
-  text: decision.check(Schema.makeFilter((value) => value.trim().length > 0)),
   scope: Schema.Struct({
-    repository: ArtifactManifestSchema.fields.repository,
+    repository: identifier,
     service: identifier,
     workflow: identifier,
   }),
   behaviorId: identifier,
   behaviorRevision: identifier,
+  changeNamespace: RuntimeReferenceNamespaceSchema,
+}
+
+const questionFields = {
+  ...evidenceFields,
+  version: Schema.Literal(1),
+  text: decision.check(Schema.makeFilter((value) => value.trim().length > 0)),
   choices: Schema.Tuple([decision, decision]),
   eligibleUnit: Schema.Literal("logical-request"),
-  changeNamespace: RuntimeReferenceNamespaceSchema,
   maturity: Schema.Literal("completed-fixture-transaction"),
   fixture: identifier,
   excludedReason: Schema.optional(exclusion),
@@ -47,27 +51,60 @@ const distinctChoices = ({
   choices[0].trim() !== choices[1].trim() &&
   Array.every(choices, (choice) => choice.trim().length > 0)
 
-const ReceiptQuestionSchema = Schema.Struct({
-  ...questionFields,
+const receiptRoles = {
   predicate: Schema.Literal("receipt-for-same-change"),
   requestProbe: identifier,
   committedReceiptProbe: identifier,
+}
+const confirmationRoles = {
+  predicate: Schema.Literal("confirmation-for-same-change"),
+  attemptProbe: identifier,
+  confirmationProbe: identifier,
+}
+
+const distinctReceiptRoles = ({
+  requestProbe,
+  committedReceiptProbe,
+}: {
+  readonly requestProbe: string
+  readonly committedReceiptProbe: string
+}) => requestProbe !== committedReceiptProbe
+
+const distinctConfirmationRoles = ({
+  attemptProbe,
+  confirmationProbe,
+}: {
+  readonly attemptProbe: string
+  readonly confirmationProbe: string
+}) => attemptProbe !== confirmationProbe
+
+/** The fields needed to classify a stored case, with no decision text. */
+export const RuntimeQuestionEvidenceSchema = Schema.Union([
+  Schema.Struct({ ...evidenceFields, ...receiptRoles }).check(
+    Schema.makeFilter(distinctReceiptRoles),
+  ),
+  Schema.Struct({ ...evidenceFields, ...confirmationRoles }).check(
+    Schema.makeFilter(distinctConfirmationRoles),
+  ),
+])
+export type RuntimeQuestionEvidence = typeof RuntimeQuestionEvidenceSchema.Type
+
+const ReceiptQuestionSchema = Schema.Struct({
+  ...questionFields,
+  ...receiptRoles,
 }).check(
   Schema.makeFilter(
-    ({ requestProbe, committedReceiptProbe, choices }) =>
-      requestProbe !== committedReceiptProbe && distinctChoices({ choices }),
+    (question) => distinctReceiptRoles(question) && distinctChoices(question),
   ),
 )
 
 const ConfirmationQuestionSchema = Schema.Struct({
   ...questionFields,
-  predicate: Schema.Literal("confirmation-for-same-change"),
-  attemptProbe: identifier,
-  confirmationProbe: identifier,
+  ...confirmationRoles,
 }).check(
   Schema.makeFilter(
-    ({ attemptProbe, confirmationProbe, choices }) =>
-      attemptProbe !== confirmationProbe && distinctChoices({ choices }),
+    (question) =>
+      distinctConfirmationRoles(question) && distinctChoices(question),
   ),
 )
 
@@ -80,7 +117,7 @@ export const RuntimeQuestionSchema = Schema.Union([
 export type RuntimeQuestion = typeof RuntimeQuestionSchema.Type
 
 export function questionProbeIds(
-  question: RuntimeQuestion,
+  question: RuntimeQuestionEvidence,
 ): readonly [string, string] {
   if (question.predicate === "receipt-for-same-change") {
     return [question.requestProbe, question.committedReceiptProbe]
@@ -126,8 +163,8 @@ const checkFields = {
   environment: identifier,
   bindingId: RuntimeProbeReferenceSchema.fields.bindingId,
   deploymentId: RuntimeProbeReferenceSchema.fields.deploymentId,
-  artifactDigest: ArtifactManifestSchema.fields.artifactDigest,
-  sourceRevision: ArtifactManifestSchema.fields.revision,
+  artifactDigest: RuntimeProbeReferenceSchema.fields.artifactDigest,
+  sourceRevision: RuntimeSourceRevisionSchema,
 }
 
 /** CI supplies the reviewed field policy and identities independently of the declaration. */

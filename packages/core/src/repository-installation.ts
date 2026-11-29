@@ -406,18 +406,24 @@ if (!artifactPath || !probesPath || !revision) {
 }
 const artifactDigest = \`sha256:\${createHash("sha256").update(readFileSync(artifactPath)).digest("hex")}\`
 const probes = JSON.parse(readFileSync(probesPath, "utf8"))
-const lessonsPath = ".flowmark/lessons"
-const lessonFiles = existsSync(lessonsPath)
-  ? readdirSync(lessonsPath, { withFileTypes: true }).filter(
-      (entry) => entry.isFile() && entry.name.endsWith(".json"),
-    )
-  : []
-if (lessonFiles.length > 32) {
-  throw new Error("The manifest supports at most 32 reviewed runtime lessons.")
+function readDeclarations(directory, limit) {
+  const files = existsSync(directory)
+    ? readdirSync(directory, { withFileTypes: true }).filter(
+        (entry) => entry.isFile() && entry.name.endsWith(".json"),
+      )
+    : []
+  if (files.length > limit) {
+    throw new Error("Too many Flowmark declarations in " + directory)
+  }
+  return files.map(({ name }) =>
+    JSON.parse(readFileSync(join(directory, name), "utf8")),
+  )
 }
-const lessons = lessonFiles.map(({ name }) =>
-  JSON.parse(readFileSync(join(lessonsPath, name), "utf8")),
+const lessons = readDeclarations(".flowmark/lessons", 32)
+const questionRevisions = readDeclarations(".flowmark/questions", 128).map(
+  ({ id, revision }) => ({ id, revision }),
 )
+const retiredPath = ".flowmark/retired-lessons.json"
 const manifest = createArtifactManifest({
   version: 1,
   repository: ${JSON.stringify(input.repository)},
@@ -425,6 +431,10 @@ const manifest = createArtifactManifest({
   artifactDigest,
   probes,
   ...(lessons.length > 0 ? { lessons } : {}),
+  ...(questionRevisions.length > 0 ? { questionRevisions } : {}),
+  ...(existsSync(retiredPath) ? {
+    retiredLessonIds: JSON.parse(readFileSync(retiredPath, "utf8")),
+  } : {}),
 })
 console.log(JSON.stringify({ bindingId: ${JSON.stringify(input.bindingId)}, manifest }, null, 2))
 `

@@ -45,6 +45,13 @@ describe("artifact manifest", () => {
     expect(() =>
       createArtifactManifest({ ...base, lessons: [lesson, lesson] }),
     ).toThrow()
+    expect(() =>
+      createArtifactManifest({
+        ...base,
+        lessons: [lesson],
+        retiredLessonIds: [lesson.id],
+      }),
+    ).toThrow()
     for (const invalid of [
       { evidence: undefined },
       { questionId: undefined },
@@ -62,6 +69,37 @@ describe("artifact manifest", () => {
         }),
       ).toThrow()
     }
+  })
+
+  it("canonicalizes explicit retirements and question revisions and rejects duplicate declarations", () => {
+    const base = { ...input, probes: [probe] }
+    const retirements = ["old-confirmation", "old-booking"]
+    const revisions = [
+      { id: "booking.receipt", revision: 2 },
+      { id: "booking.confirmation", revision: 3 },
+    ]
+    expect(
+      createArtifactManifest({
+        ...base,
+        retiredLessonIds: retirements,
+        questionRevisions: revisions,
+      }),
+    ).toMatchObject({
+      retiredLessonIds: [...retirements].reverse(),
+      questionRevisions: [...revisions].reverse(),
+    })
+    expect(() =>
+      createArtifactManifest({
+        ...base,
+        retiredLessonIds: [retirements[0], retirements[0]],
+      }),
+    ).toThrow()
+    expect(() =>
+      createArtifactManifest({
+        ...base,
+        questionRevisions: [revisions[0], { ...revisions[0], revision: 3 }],
+      }),
+    ).toThrow()
   })
 
   it("keeps identity across a source move and records a declared semantic split", () => {

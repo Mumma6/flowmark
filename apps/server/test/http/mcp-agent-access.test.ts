@@ -45,6 +45,7 @@ import {
   resolveRuntimeCitation,
   runApi,
   sealRuntimeCitation,
+  type DeployedArtifactMapping,
 } from "@flowmark/api"
 import { appRouter } from "../../src/adapters/trpc/router"
 import {
@@ -63,6 +64,8 @@ import {
 } from "../../src/adapters/mcp/route"
 
 const testOrigin = "http://127.0.0.1:3902"
+type ArtifactManifest = DeployedArtifactMapping["manifest"]
+type RuntimeLesson = NonNullable<ArtifactManifest["lessons"]>[number]
 const mcpResource = `${testOrigin}/mcp`
 const protocolVersion = LATEST_PROTOCOL_VERSION
 
@@ -3233,7 +3236,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       }
       const approvedRevision = "6".repeat(40)
       const approvedArtifact = `sha256:${"6".repeat(64)}`
-      const reviewed = JSON.parse(proposal.file.contents)
+      const reviewed = JSON.parse(proposal.file.contents) as RuntimeLesson
+      expect(reviewed.question).toMatchObject({
+        id: releaseQuestion.id,
+        confirmationProbe: releaseQuestion.confirmationProbe,
+      })
+      expect(reviewed.question).not.toHaveProperty("text")
+      expect(reviewed.question).not.toHaveProperty("choices")
+      const evidenceQuestion = reviewed.question
+      assert.ok(evidenceQuestion?.predicate === "confirmation-for-same-change")
       const unclearSite = {
         path: "src/bookings/alternate.ts",
         symbol: "applyAlternateReschedule",
@@ -3244,61 +3255,86 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         files: [site.path],
       })
       expect(beforeReview.result?.structuredContent?.lessons).toEqual([])
-      const reviewedDeployment = await recordDeployment(
-        new Request(`${testOrigin}/v1/deployments`, {
-          method: "POST",
-          headers: {
-            authorization: `Bearer ${runtimeBinding.token}`,
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({
-            bindingId: runtimeBinding.bindingId,
-            deploymentId: "release-reviewed",
-            manifest: {
-              version: 1,
-              repository,
-              artifactDigest: approvedArtifact,
-              revision: approvedRevision,
-              probes: [
-                {
-                  probeId: releaseQuestion.confirmationProbe,
-                  behaviorId: releaseQuestion.behaviorId,
-                  behaviorRevision: "1",
-                  location: site,
-                },
-                {
-                  probeId: "release.alternate",
-                  behaviorId: releaseQuestion.behaviorId,
-                  behaviorRevision: "1",
-                  location: {
-                    kind: "ambiguous",
-                    candidates: [
-                      unclearSite,
-                      { ...unclearSite, path: "src/backup/alternate.ts" },
-                    ],
-                  },
-                },
-              ],
-              lessons: [
-                { ...reviewed, id: "confirm-0", behaviorRevision: "2" },
-                { ...reviewed, id: "confirm-a" },
-                { ...reviewed, id: "confirm-b" },
-                { ...reviewed, id: "confirm-c" },
-                { ...reviewed, id: "confirm-d" },
-                { ...reviewed, id: "confirm-e" },
-                { ...reviewed, id: "confirm-f" },
-                {
-                  ...reviewed,
-                  ...unclearSite,
-                  id: "confirm-ambiguous",
-                  probeId: "release.alternate",
-                },
+      const deployLessonManifest = async (
+        deploymentId: string,
+        letter: string,
+        declarations: Pick<
+          ArtifactManifest,
+          "probes" | "lessons" | "retiredLessonIds" | "questionRevisions"
+        >,
+      ) => {
+        const response = await recordDeployment(
+          new Request(`${testOrigin}/v1/deployments`, {
+            method: "POST",
+            headers: {
+              authorization: `Bearer ${runtimeBinding.token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({
+              bindingId: runtimeBinding.bindingId,
+              deploymentId,
+              manifest: {
+                version: 1,
+                repository,
+                artifactDigest: `sha256:${letter.repeat(64)}`,
+                revision: letter.repeat(40),
+                ...declarations,
+              },
+            }),
+          }),
+        )
+        expect(response.status).toBe(200)
+      }
+      const lessonProbes = [
+        releaseQuestion.confirmationProbe,
+        releaseQuestion.attemptProbe,
+      ].map((probeId) => ({
+        probeId,
+        behaviorId: releaseQuestion.behaviorId,
+        behaviorRevision: "1",
+        location: site,
+      }))
+      const carriedLesson = { ...reviewed, id: "confirm-a" }
+      await deployLessonManifest("release-reviewed", "6", {
+        probes: [
+          ...lessonProbes,
+          {
+            probeId: "release.alternate",
+            behaviorId: releaseQuestion.behaviorId,
+            behaviorRevision: "1",
+            location: {
+              kind: "ambiguous",
+              candidates: [
+                unclearSite,
+                { ...unclearSite, path: "src/backup/alternate.ts" },
               ],
             },
-          }),
-        }),
-      )
-      expect(reviewedDeployment.status).toBe(200)
+          },
+        ],
+        lessons: [
+          {
+            ...reviewed,
+            id: "confirm-0",
+            behaviorRevision: "2",
+            question: { ...evidenceQuestion, behaviorRevision: "2" },
+          },
+          carriedLesson,
+          ...["b", "c", "d", "e", "f"].map((suffix) => ({
+            ...reviewed,
+            id: `confirm-${suffix}`,
+          })),
+          {
+            ...reviewed,
+            ...unclearSite,
+            id: "confirm-ambiguous",
+            probeId: "release.alternate",
+            question: {
+              ...evidenceQuestion,
+              confirmationProbe: "release.alternate",
+            },
+          },
+        ],
+      })
       const lessonExecution = {
         workflow: releaseWorkflow,
         runId: "runtime-reviewed-lesson",
@@ -3329,7 +3365,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(exactLesson.result?.structuredContent).toMatchObject({
         lessonsTruncated: true,
         lessons: [
-          { id: "confirm-0", status: "unmatched-revision", statement: null },
+          {
+            id: "confirm-0",
+            status: "stale",
+            staleReason: "behavior-revision-changed",
+            statement: null,
+          },
           ...["a", "b", "c", "d"].map((suffix) => ({
             id: `confirm-${suffix}`,
             status: "reviewed-constraint",
@@ -3406,6 +3447,103 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           proposedOnly.error !== undefined,
       ).toBe(true)
       expect(proposedOnly.result?.structuredContent).toBeUndefined()
+      const lessonContext = { ...contextScope, files: [site.path] }
+      const lookupCarriedLesson = async (id: number, revision: string) => {
+        const result = await callTool(id, "context_for_change", {
+          ...lessonContext,
+          revision,
+        })
+        const lessons = result.result?.structuredContent?.lessons as
+          | Array<{
+              id: string
+              contradictingEvidence: { kind: "citation"; handle: string } | null
+            }>
+          | undefined
+        assert.ok(lessons, result.result?.content?.[0]?.text)
+        return lessons.find(({ id }) => id === carriedLesson.id)
+      }
+      const nextReview = "7".repeat(40)
+      await deployLessonManifest("release-carried", "7", {
+        probes: lessonProbes,
+        lessons: [carriedLesson],
+      })
+      expect(await lookupCarriedLesson(927, nextReview)).toMatchObject({
+        status: "reviewed-constraint",
+        statement: reviewed.statement,
+        contradictingEvidence: null,
+      })
+      expect(await lookupCarriedLesson(928, approvedRevision)).toMatchObject({
+        status: "historical",
+        statement: null,
+        manifestRevision: approvedRevision,
+      })
+      const contraryStart = Date.now() - 60_000
+      const contraryRun = {
+        workflow: releaseWorkflow,
+        runId: "runtime-lesson-later-contradiction",
+        timestamp: new Date(contraryStart).toISOString(),
+      }
+      await store({ ...contraryRun, type: "started" })
+      for (const [step, probeId, change] of [
+        [1, releaseQuestion.attemptProbe, firstChange],
+        [2, releaseQuestion.confirmationProbe, nextChange],
+      ] as const) {
+        await store({
+          ...contraryRun,
+          timestamp: new Date(contraryStart + step * 1000).toISOString(),
+          type: "step",
+          step: "runtime.observation",
+          observation: {
+            kind: "observation",
+            references: [change],
+            probe: {
+              bindingId: runtimeBinding.bindingId,
+              deploymentId: "release-carried",
+              artifactDigest: `sha256:${"7".repeat(64)}`,
+              probeId,
+            },
+          },
+        })
+      }
+      await store({
+        ...contraryRun,
+        timestamp: new Date(contraryStart + 3000).toISOString(),
+        type: "completed",
+      })
+      const contradicted = await lookupCarriedLesson(929, nextReview)
+      expect(contradicted).toMatchObject({
+        status: "stale",
+        staleReason: "contrary-case",
+        statement: null,
+        contradictingEvidence: { kind: "citation" },
+      })
+      expect(JSON.stringify(contradicted)).not.toContain(nextChange.digest)
+      assert.ok(contradicted?.contradictingEvidence)
+      expect(
+        await ownerStudio.run.citation({
+          handle: contradicted.contradictingEvidence.handle,
+        }),
+      ).toMatchObject({
+        status: "exact",
+        probe: { deploymentId: "release-carried" },
+        examples: [{ selection: "contrasting" }],
+      })
+      await deployLessonManifest("release-question-split", "8", {
+        probes: lessonProbes,
+        lessons: [carriedLesson],
+        questionRevisions: [{ id: releaseQuestion.id, revision: 2 }],
+      })
+      expect(await lookupCarriedLesson(930, "8".repeat(40))).toMatchObject({
+        status: "stale",
+        staleReason: "question-revision-changed",
+        statement: null,
+      })
+      await deployLessonManifest("release-lesson-retired", "9", {
+        probes: lessonProbes,
+        retiredLessonIds: [carriedLesson.id],
+      })
+      expect(await lookupCarriedLesson(931, "9".repeat(40))).toBeUndefined()
+      expect(await lookupCarriedLesson(932, approvedRevision)).toBeUndefined()
       const expiredRelease = await callTool(912, "evaluate_release", {
         ...releaseInput,
         citationHandle: expiredHandle,

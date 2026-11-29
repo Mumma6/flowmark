@@ -251,8 +251,10 @@ the lesson. The PR reviewer owns the decision to adopt it and checks the test.
 A build manifest may include up to 32 repository lessons. The Node bootstrap
 manifest script loads the proposed file after the team commits it in the
 repository. Every included lesson requires a question identity and a sealed
-citation or a verified fixture reference. Flowmark's proposal read makes no
-repository or persistence writes.
+citation or a verified fixture reference. New proposals carry the fields
+needed to classify stored cases: question identity, scope, behavior, probe
+roles, predicate and reference namespace. The proposal omits question text
+and choices. Flowmark's proposal read makes no repository or persistence writes.
 
 ### Retrieve reviewed lessons for a change
 
@@ -263,6 +265,25 @@ support and regression test path. A vocabulary match in a ticket does not
 retrieve a lesson. Case revision classes keep their own meaning. Unmatched
 revisions and uncertain source mappings carry no active statement. A case
 citation can carry the lesson ids without embedding the statements.
+
+An accepted receipt can make a lesson stale by declaring a different behavior
+or a higher revision of its question. Flowmark also checks newer receipts for a
+stored contrary case using the reviewed question. The check covers a bounded
+sample of retained history from the last 31 days, independently of the requested examples window. A
+stale response includes the reason and an authorized citation when a contrary
+case was found. Quiet traffic gives no new reason to change the reviewed state.
+An explicitly selected older receipt is historical. Cases and lesson citations
+keep their existing authorization and retention boundaries.
+
+To record a question revision, commit its declaration under
+`.flowmark/questions/`. To retire a lesson, remove its file and include its ID
+in the `.flowmark/retired-lessons.json` array. The bootstrap manifest script
+carries question IDs and revisions and the retirement IDs into the receipt.
+Keep retirement IDs in subsequent builds while earlier receipts can surface
+the retired lesson. Omitting a lesson from a manifest alone leaves the
+historical entry available. A legacy lesson without the fields for case
+classification needs a new review before it can guide a later receipt that
+carries it forward.
 
 ### Cite runtime evidence in a pull request
 

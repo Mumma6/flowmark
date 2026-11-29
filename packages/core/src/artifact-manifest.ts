@@ -1,5 +1,6 @@
 import { Array, Schema } from "effect"
 import { RuntimeLessonSchema } from "./runtime-lesson.js"
+import { RuntimeSourceRevisionSchema } from "./runtime-observation.js"
 
 const Identifier = Schema.String.check(
   Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/),
@@ -35,13 +36,22 @@ const Probe = Schema.Struct({
 export const ArtifactManifestSchema = Schema.Struct({
   version: Schema.Literal(1),
   repository: Identifier,
-  revision: Schema.String.check(
-    Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
-  ),
+  revision: RuntimeSourceRevisionSchema,
   artifactDigest: Digest,
   probes: Schema.Array(Probe).check(Schema.isMaxLength(1024)),
   lessons: Schema.optional(
     Schema.Array(RuntimeLessonSchema).check(Schema.isMaxLength(32)),
+  ),
+  retiredLessonIds: Schema.optional(
+    Schema.Array(RuntimeLessonSchema.fields.id).check(Schema.isMaxLength(128)),
+  ),
+  questionRevisions: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        id: RuntimeLessonSchema.fields.questionId,
+        revision: RuntimeLessonSchema.fields.questionRevision,
+      }),
+    ).check(Schema.isMaxLength(128)),
   ),
 }).check(
   Schema.makeFilter(
@@ -53,6 +63,16 @@ export const ArtifactManifestSchema = Schema.Struct({
     ({ repository, lessons = [] }) =>
       new Set(Array.map(lessons, ({ id }) => id)).size === lessons.length &&
       lessons.every((lesson) => lesson.repository === repository),
+  ),
+  Schema.makeFilter(
+    ({ retiredLessonIds = [], lessons = [] }) =>
+      new Set(retiredLessonIds).size === retiredLessonIds.length &&
+      !lessons.some(({ id }) => retiredLessonIds.includes(id)),
+  ),
+  Schema.makeFilter(
+    ({ questionRevisions = [] }) =>
+      new Set(Array.map(questionRevisions, ({ id }) => id)).size ===
+      questionRevisions.length,
   ),
 )
 
@@ -71,6 +91,14 @@ export function createArtifactManifest(input: unknown): ArtifactManifest {
     ...manifest,
     ...(manifest.lessons && {
       lessons: [...manifest.lessons].sort((left, right) =>
+        compare(left.id, right.id),
+      ),
+    }),
+    ...(manifest.retiredLessonIds && {
+      retiredLessonIds: [...manifest.retiredLessonIds].sort(compare),
+    }),
+    ...(manifest.questionRevisions && {
+      questionRevisions: [...manifest.questionRevisions].sort((left, right) =>
         compare(left.id, right.id),
       ),
     }),
