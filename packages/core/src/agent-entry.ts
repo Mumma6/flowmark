@@ -187,10 +187,10 @@ export function decideAgentEntry(input: AgentEntryInput): AgentEntryDecision {
 const capabilityLines = (capabilities: AgentEntryCapabilities) =>
   [
     capabilities.question
-      ? "- Question checks are available. Use the repository fixture and an authorized read before treating a distinction as ready."
+      ? "- Question checks are available. A repository fixture checks readiness for its test build. Use authorized stored observations to establish observed answerability."
       : "- Question checks are not advertised for this installation.",
     capabilities.repair
-      ? "- Repair proposals are available. Keep the smallest observation change in the feature PR."
+      ? "- Repair proposals are available. Call `propose_observation_repair` with the reviewed question and its scope. Flowmark derives the gap from stored evidence. Apply an eligible proposal as a repository edit in the feature PR."
       : "- Repair proposals are not available yet. Do not invent an instrumentation repair.",
     "- Boundary discovery is available through `discover_boundaries`. It reconciles source registrations with the deployment inventory and does not read a telemetry feed.",
   ].join("\n")
@@ -204,20 +204,25 @@ export function renderAgentEntryInstruction(scope: AgentEntryScope): string {
     "",
     "Cursor loads `.cursor/rules/flowmark-runtime-memory.mdc` automatically. That rule is the exercised trigger. Other hosts keep this repository instruction and must treat invocation as unavailable.",
     "",
-    "Planning starts from the ticket. Review starts from the diff. When retained runtime evidence could change the decision, call `context_for_change` with this repository and project. Expand a cited case with `explain_execution` and the returned run id. Carry only the citation URL and the sanitized decision summary into the pull request.",
+    "Start from the ticket, diff, file or symbol. Confirm which project the grant covers with `get_connection` when the scope is unknown. If it lists multiple projects, select the intended authorized project explicitly. When runtime evidence could change the decision, call `context_for_change` with the connected project, repository and a bounded UTC window. Expand a case with `explain_execution` using the returned run ID and the same revision context, change inputs and question.",
+    "",
+    "Preserve the reported-current, historical, diff-affected and mapping-uncertain revision classes. Reported-current names the latest accepted receipt for the scope. It does not establish a serving interval. Mapping-uncertain cases cannot establish current behavior. Treat a reviewed lesson as a constraint only when the read says it applies. Proposed or stale lessons supply no production fact.",
     "",
     "Pair the decision and the intended guarantee with the ordinary regression test, the citation, one contrary case and any missing evidence. Leave protected payloads and identifiers out of the pull request. Reopen a citation under the reviewer's own grant. An expired or denied citation states that limitation and carries no case. Label every synthetic execution as synthetic. Test expectations come from the application intent. An observed bug can justify a test that asserts the opposite behavior.",
     "",
-    "After release, call `evaluate_release` with that same review question. Bind each case to the artifact that emitted it. Technical success is not the business outcome, and the deployment is not a cause. A contrary case asks for investigation. A missing observation can use the existing repair. A revoked grant returns no examples.",
+    "After release, call version 2 of `evaluate_release` with the reviewed question, intended guarantee, regression test path, sealed citation handle, deployment receipts and selected run-start windows. Flowmark reopens the citation under the current grant and reads cases from the emitting artifacts. Leave business labels and citation status out of the request. A contrary case can challenge the guarantee. The read supplies examples without a population rate or a causal verdict.",
     "",
-    "Record one state:",
+    "Record the state of the evidence read.",
+    "",
     "- `checked` — the tool call ran under the current grant.",
     "- `deliberately-skipped` — a docs-only change, or evidence cannot change the patch.",
     "- `denied` — the grant is revoked or missing.",
     "- `unavailable` — the host cannot run the trigger, or the read failed.",
     "",
-    "Skipped, denied and unavailable states include no production fact.",
+    "A docs-only change, a skipped or failed read, a denied grant or an unavailable host supplies no production fact.",
+    "",
     capabilityLines(scope.capabilities),
+    "",
     "Never read, print or commit `FLOWMARK_API_KEY`, `FLOWMARK_REFERENCE_KEY` or `FLOWMARK_DEPLOYMENT_TOKEN`.",
   ].join("\n")
 }
@@ -238,17 +243,16 @@ export function mergeAgentEntryInstruction(
   existing: string,
   instruction: string,
 ): string {
-  const wrapped = `${AGENT_ENTRY_START}\n${instruction.trim()}\n${AGENT_ENTRY_END}\n`
+  const wrapped = `${AGENT_ENTRY_START}\n${instruction.trim()}\n${AGENT_ENTRY_END}`
   const start = existing.indexOf(AGENT_ENTRY_START)
   const end = existing.indexOf(AGENT_ENTRY_END)
   if (start >= 0 && end > start) {
-    const after = existing
-      .slice(end + AGENT_ENTRY_END.length)
-      .replace(/^\n/, "")
-    return `${existing.slice(0, start)}${wrapped}${after}`
+    return `${existing.slice(0, start)}${wrapped}${existing.slice(end + AGENT_ENTRY_END.length)}`
   }
   const preserved = existing.trimEnd()
-  return preserved.length === 0 ? wrapped : `${preserved}\n\n${wrapped}`
+  return preserved.length === 0
+    ? `${wrapped}\n`
+    : `${preserved}\n\n${wrapped}\n`
 }
 
 export function renderDecisionSummary(decision: AgentEntryDecision): string {
