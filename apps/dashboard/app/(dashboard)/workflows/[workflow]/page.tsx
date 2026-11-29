@@ -1,18 +1,16 @@
-import { ProjectRuns } from "../../../../features/runs/explorer/runs-page"
+import { redirect } from "next/navigation"
+import {
+  retiredStudioDestination,
+  type RetiredStudioParams,
+} from "../../../../features/shell/retired-studio-route"
 
-export default async function WorkflowPage({
+export default async function RetiredWorkflowPage({
   params,
   searchParams,
 }: {
   params: Promise<{ workflow: string }>
-  searchParams: Promise<{ search?: string | string[] }>
+  searchParams: Promise<RetiredStudioParams>
 }) {
   const { workflow } = await params
-  const { search } = await searchParams
-  return (
-    <ProjectRuns
-      workflow={workflow}
-      initialSearch={typeof search === "string" ? search.slice(0, 200) : ""}
-    />
-  )
+  redirect(retiredStudioDestination(await searchParams, workflow))
 }

@@ -1,9 +1,12 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { sql } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
-import { Schema } from "effect"
+import { Exit, Schema } from "effect"
 import {
+  Key,
   RuntimeQuestionCheckSchema,
+  proposeRuntimeLesson,
+  runApi,
   type RuntimeQuestionCheck,
 } from "@flowmark/api"
 import {
@@ -226,6 +229,49 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         otherRequest: await exercise("otherRequest"),
         rollback: await exercise("rollback"),
       }
+      const lessonInput = {
+        id: "reconcile-original-receipt",
+        revision: 1,
+        question: declaration,
+        probeId: declaration.committedReceiptProbe,
+        test: "test/receipt.test.ts",
+        bindingId,
+        deploymentId,
+        environment: "fixture",
+        evidence: { kind: "fixture", selection: { ...input, runs } },
+      }
+      const proposal = await runApi(
+        proposeRuntimeLesson(
+          Key({ header: `Bearer ${readKey}` }),
+          projectId,
+          "synthetic-fixture-secret",
+          lessonInput,
+        ),
+      )
+      if (Exit.isFailure(proposal)) {
+        throw new Error("Fixture lesson proposal failed", {
+          cause: proposal.cause,
+        })
+      }
+      expect(proposal.value).toMatchObject({
+        status: "proposed",
+        file: { path: ".flowmark/lessons/reconcile-original-receipt.json" },
+      })
+      expect(JSON.parse(proposal.value.file.contents)).toMatchObject({
+        evidence: { kind: "verified-fixture", fixtureId: input.fixture },
+      })
+      const invalidProposal = await runApi(
+        proposeRuntimeLesson(
+          Key({ header: `Bearer ${readKey}` }),
+          projectId,
+          "synthetic-fixture-secret",
+          {
+            ...lessonInput,
+            evidence: { kind: "fixture", selection: input },
+          },
+        ),
+      )
+      expect(Exit.isFailure(invalidProposal)).toBe(true)
       const check = (overrides: Partial<typeof input> = {}) =>
         api.run.questionReadiness({ ...input, runs, ...overrides })
       expect(await check()).toEqual({

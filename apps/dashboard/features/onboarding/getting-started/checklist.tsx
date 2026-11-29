@@ -27,7 +27,7 @@ export function GettingStartedChecklist({
       <CardHeader>
         <CardTitle>
           {hasRuns
-            ? "Explore your process evidence"
+            ? "Inspect recorded evidence"
             : current
               ? "Waiting for application data"
               : "Create your first project"}
@@ -50,7 +50,8 @@ export function GettingStartedChecklist({
               {hasRuns ? (
                 <>
                   <li>
-                    Select a process in Explore to see its execution history.
+                    Open Evidence and select an execution to inspect its
+                    history.
                   </li>
                   <li>
                     Open an execution. Outcome shows reported results; Timeline
@@ -86,7 +87,7 @@ export function GettingStartedChecklist({
                     hasRuns ? "/" : "/onboarding?mode=guide&step=instrument"
                   }
                 >
-                  {hasRuns ? "Explore executions" : "SDK setup instructions"}
+                  {hasRuns ? "Open Evidence" : "SDK setup instructions"}
                 </Link>
               </Button>
               {!compact ? (

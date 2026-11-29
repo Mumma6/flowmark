@@ -1,10 +1,17 @@
-import { DelegatedAccessRepository } from "../ports/delegated-access-repository.js"
-import { Context, Effect, Layer, Schema } from "effect"
+import {
+  DelegatedAccessRepository,
+  DelegatedConnectionProjectSchema,
+} from "../ports/delegated-access-repository.js"
+import { Array, Context, Effect, Layer, Match, Schema } from "effect"
 import { Unauthorized, type PersistenceError } from "../../../errors.js"
 
 export const McpAgentConnectionProjectSchema = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
+  ...DelegatedConnectionProjectSchema.fields,
+  installationStatus: Schema.Literals([
+    "connected",
+    "not-connected",
+    "diagnostic-access-required",
+  ]),
 })
 
 export const McpAgentConnectionSnapshotSchema = Schema.Struct({
@@ -14,6 +21,7 @@ export const McpAgentConnectionSnapshotSchema = Schema.Struct({
   resourceUrl: Schema.String,
   readScope: Schema.Literal("flowmark:read"),
   projects: Schema.Array(McpAgentConnectionProjectSchema),
+  projectId: Schema.NullOr(Schema.String),
   toolsEnabled: Schema.Array(Schema.String),
   toolsPending: Schema.Array(Schema.String),
 })
@@ -33,6 +41,7 @@ const MCP_TOOLS_ENABLED = [
   "context_for_change",
   "compare_behavior",
   "discover_boundaries",
+  "propose_lesson",
   "propose_observation_repair",
   "assess_coverage",
   "maintain_questions",
@@ -80,7 +89,22 @@ export const GetMcpAgentConnectionLive = Layer.effect(
           clientName: row.clientName,
           resourceUrl: input.resourceUrl,
           readScope: "flowmark:read",
-          projects: [...row.projects],
+          projectId:
+            row.projects.length === 1 ? (row.projects[0]?.id ?? null) : null,
+          projects: Array.map(row.projects, (project) => ({
+            ...project,
+            installationStatus: Match.value(project.installationAccess).pipe(
+              Match.when(
+                "restricted",
+                () => "diagnostic-access-required" as const,
+              ),
+              Match.orElse(() =>
+                project.installations.length === 0
+                  ? ("not-connected" as const)
+                  : ("connected" as const),
+              ),
+            ),
+          })),
           toolsEnabled: [...MCP_TOOLS_ENABLED],
           toolsPending: [...MCP_TOOLS_PENDING],
         } satisfies McpAgentConnectionSnapshot

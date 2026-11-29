@@ -1,4 +1,8 @@
 import {
+  ProposeLessonSchema,
+  proposeLessonForMcp,
+} from "../workflows/propose-lesson.js"
+import {
   CompareBehaviorSchema,
   compareBehaviorForMcp,
 } from "../workflows/compare-behavior.js"
@@ -107,7 +111,7 @@ const registerConnectionTool = (
     {
       title: "Get connection",
       description:
-        "Return the current OAuth grant, effective project scope, and which investigation tools are enabled on this deployment.",
+        "Return the current OAuth grant, granted project and repository installation choices, and the enabled evidence contracts. A single granted project supplies its id. Later evidence reads require an explicit project id.",
       inputSchema: fromJsonSchema(connectionInputJsonSchema),
       annotations: { readOnlyHint: true, destructiveHint: false },
     },
@@ -357,7 +361,7 @@ export const registerFlowmarkTools = (
     {
       title: "Maintain questions",
       description:
-        "Version 1. Re-evaluate one question after source, deployment and traffic triggers. A moved probe keeps its meaning. A semantic split creates the next revision. Repeated triggers become one repair. Waiting, a missing grant and an expired case open no instrumentation. The decision never merges.",
+        "Version 2. Read an authorized installation and stored manifests for a question. Optional fixture run and traffic selections derive readiness and answerability from stored observations. A semantic split identifies the next question revision. A repair is a proposal with a stable identity.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(MaintainQuestionSchema).schema as Parameters<
           typeof fromJsonSchema
@@ -396,6 +400,30 @@ export const registerFlowmarkTools = (
           input,
           true,
           assessCoverageForMcp(identity, input),
+          extra.mcpReq.signal,
+        ),
+      ),
+  )
+  server.registerTool(
+    "propose_lesson",
+    {
+      title: "Propose runtime lesson",
+      description:
+        "Version 1 diagnostic read. Verify a stored question case or fixture and return an evidence-backed repository lesson file for human review.",
+      inputSchema: fromJsonSchema(
+        toJsonSchemaDocument(ProposeLessonSchema).schema as Parameters<
+          typeof fromJsonSchema
+        >[0],
+      ),
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async (input, extra) =>
+      toolResult(
+        await runMcpTool(
+          identity,
+          input,
+          true,
+          proposeLessonForMcp(identity, input),
           extra.mcpReq.signal,
         ),
       ),

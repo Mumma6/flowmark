@@ -1,7 +1,6 @@
 "use client"
 
 import { Button, Input } from "@flowmark/ui"
-import Link from "next/link"
 import { FilterSelect } from "../../../shared/dashboard-components"
 import type { useRunExplorer } from "../use-run-explorer"
 
@@ -42,13 +41,7 @@ export function BusinessFilters({
       )}
       {selectedWorkflow && searchFields.data?.length === 0 && (
         <p className="text-sm">
-          No business fields are enabled for this workflow.{" "}
-          <Link
-            className="font-medium text-primary underline"
-            href={`/workflows/${encodeURIComponent(selectedWorkflow)}?view=configuration`}
-          >
-            Configure searchable fields
-          </Link>
+          No business fields are enabled for this workflow.
         </p>
       )}
       <FilterSelect

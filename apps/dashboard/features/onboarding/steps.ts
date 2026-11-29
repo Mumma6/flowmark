@@ -6,7 +6,7 @@ export const steps: ReadonlyArray<{
 }> = [
   { id: "project", title: "Create a project" },
   { id: "key", title: "Save your ingestion key" },
-  { id: "instrument", title: "Get setup instructions" },
+  { id: "instrument", title: "Connect your coding agent" },
 ]
 
 export const stepIndex = (value: string): number => {

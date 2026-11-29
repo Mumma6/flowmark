@@ -1,4 +1,5 @@
 import { Array, Schema } from "effect"
+import { RuntimeLessonSchema } from "./runtime-lesson.js"
 
 const Identifier = Schema.String.check(
   Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$/),
@@ -39,11 +40,19 @@ export const ArtifactManifestSchema = Schema.Struct({
   ),
   artifactDigest: Digest,
   probes: Schema.Array(Probe).check(Schema.isMaxLength(1024)),
+  lessons: Schema.optional(
+    Schema.Array(RuntimeLessonSchema).check(Schema.isMaxLength(32)),
+  ),
 }).check(
   Schema.makeFilter(
     ({ probes }) =>
       new Set(Array.map(probes, ({ probeId }) => probeId)).size ===
       probes.length,
+  ),
+  Schema.makeFilter(
+    ({ repository, lessons = [] }) =>
+      new Set(Array.map(lessons, ({ id }) => id)).size === lessons.length &&
+      lessons.every((lesson) => lesson.repository === repository),
   ),
 )
 
@@ -60,6 +69,11 @@ export function createArtifactManifest(input: unknown): ArtifactManifest {
 
   return {
     ...manifest,
+    ...(manifest.lessons && {
+      lessons: [...manifest.lessons].sort((left, right) =>
+        compare(left.id, right.id),
+      ),
+    }),
     probes: [...manifest.probes]
       .map((probe) => {
         if (probe.location.kind !== "ambiguous") {

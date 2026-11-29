@@ -394,7 +394,8 @@ export function createServiceObservationEmitter(serviceProbeId: string) {
   })
 }
 `
-  const manifestScript = `import { readFileSync } from "node:fs"
+  const manifestScript = `import { existsSync, readdirSync, readFileSync } from "node:fs"
+import { join } from "node:path"
 import { createHash } from "node:crypto"
 import { createArtifactManifest } from "@flowmarkdev/core"
 
@@ -405,12 +406,25 @@ if (!artifactPath || !probesPath || !revision) {
 }
 const artifactDigest = \`sha256:\${createHash("sha256").update(readFileSync(artifactPath)).digest("hex")}\`
 const probes = JSON.parse(readFileSync(probesPath, "utf8"))
+const lessonsPath = ".flowmark/lessons"
+const lessonFiles = existsSync(lessonsPath)
+  ? readdirSync(lessonsPath, { withFileTypes: true }).filter(
+      (entry) => entry.isFile() && entry.name.endsWith(".json"),
+    )
+  : []
+if (lessonFiles.length > 32) {
+  throw new Error("The manifest supports at most 32 reviewed runtime lessons.")
+}
+const lessons = lessonFiles.map(({ name }) =>
+  JSON.parse(readFileSync(join(lessonsPath, name), "utf8")),
+)
 const manifest = createArtifactManifest({
   version: 1,
   repository: ${JSON.stringify(input.repository)},
   revision,
   artifactDigest,
   probes,
+  ...(lessons.length > 0 ? { lessons } : {}),
 })
 console.log(JSON.stringify({ bindingId: ${JSON.stringify(input.bindingId)}, manifest }, null, 2))
 `

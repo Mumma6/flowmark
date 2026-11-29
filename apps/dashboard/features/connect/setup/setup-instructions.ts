@@ -21,8 +21,8 @@ import { createFlowmark } from "@flowmarkdev/node/next"
 export const flowmark = createFlowmark()
 
 // In your existing Node.js Route Handler or Server Action:
-// Import flowmark from lib/flowmark and wrap your existing importInvoices call.
-const result = await flowmark.workflow("invoice.import", () => importInvoices())`
+// Import flowmark from lib/flowmark and wrap your existing reconcilePayment call.
+const result = await flowmark.workflow("payment.reconcile", () => reconcilePayment())`
 
 export function setupRecoveryCopy(
   apiOrigin: string,

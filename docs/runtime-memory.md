@@ -38,6 +38,27 @@ Count each eligible logical case once. Compute the numerator by joining resolved
 4. **Repair.** Record the question, affected site, observed symptom and smallest useful change. Deduplicate proposals by repo, behavior, question and failing revision. Attach the fix and its test to the open feature PR when applicable, otherwise open one scoped repair PR. Suppress repeats while open and re-evaluate after merge and deploy. Only fixture readback establishes restored readiness. Only eligible live cases establish restored observed answerability. `maintain_questions` applies that decision to one question: a moved probe keeps its meaning, a semantic split records the next revision, and a wait, missing grant or expired case opens no instrumentation.
 5. **Presentation.** MCP returns the three results independently with reason codes, revision, count units and citations. Studio renders the same response with labels, last observation and repair link. Rechecking after expiry, late arrival or revocation can change what the viewer can establish.
 
+### Stored question maintenance
+
+`maintain_questions` version 2 resolves the named installation and deployment
+receipts under the current diagnostic grant. Pass the repository's question
+declaration and the previous declaration and receipt when comparing a change
+in predicate. A source trigger must match the selected manifest revision, and
+a deployment trigger must match the selected receipt. With a traffic trigger,
+supply the independent population and its window.
+
+Moving a probe while preserving its identity and behavior revision preserves
+the question. A semantic split returns the next question revision and keeps
+prior observations on their original meaning. An optional fixture selection
+is checked against authorized stored runs from the same build, under the
+installed field policy. Without a fixture selection, readiness is unknown.
+
+The authorized coverage read supplies answerability. A mature window with a
+stored missing-link diagnosis can yield a stable repair proposal. The tool
+does not open a branch or attach changes to a pull request whose current
+state it cannot verify. Missing authority, expired support and immature
+traffic block repair. Version 1 inputs containing verdicts are unsupported.
+
 ### Build artifact manifest
 
 See also the [repository-owned question check](#check-a-repository-owned-runtime-question) for verifying these mappings with fixture events.
@@ -122,6 +143,24 @@ A receipt proves that a credential scoped to the binding reported the
 deployment. Keep credentials off browsers and ordinary application
 instrumentation. Provider-specific setup is separate.
 
+### Resolve the agent's connection scope
+
+Call `get_connection` to find the projects covered by the current OAuth
+grant and their repository installations. A single granted project supplies
+`projectId`. Multiple projects return their choices with a null `projectId`.
+Subsequent evidence reads require the explicit project id.
+
+A diagnostic grant can see repository, service, environment, cold-start
+status and whether a bootstrap pull request was opened. The result reports
+`not-connected` when a diagnostic project has no installation and
+`diagnostic-access-required` when its grant has only business access. Each
+project lists up to 12 installations and indicates if more exist. Issued
+credentials and provider installation identifiers are excluded.
+
+`toolContracts` lists change evidence separately from run inspection and
+reflects the supported versions of coverage, release evaluation and question
+maintenance for this deployment.
+
 ### Recording a bound observation
 
 On the server, create an emitter from the Node or Next SDK entry point. Pass the
@@ -199,6 +238,21 @@ artifacts, and no observed cases. Evidence across artifacts can come from
 different times within the window. When scope exceeds a read limit, narrow
 the environment or window. Missing observations and truncated samples
 remain explicit.
+
+### Propose a repository lesson
+
+`propose_lesson` verifies an authorized stored case through a fresh question
+citation or checks persisted fixture runs for the same question and artifact.
+It returns one proposed JSON file under `.flowmark/lessons/`, tied to the
+manifest source site and a repository regression test path. Its statement
+comes from the supported predicate, keeping caller and runtime text out of
+the lesson. The PR reviewer owns the decision to adopt it and checks the test.
+
+A build manifest may include up to 32 repository lessons. The Node bootstrap
+manifest script loads the proposed file after the team commits it in the
+repository. Every included lesson requires a question identity and a sealed
+citation or a verified fixture reference. Flowmark's proposal read makes no
+repository or persistence writes.
 
 ### Cite runtime evidence in a pull request
 

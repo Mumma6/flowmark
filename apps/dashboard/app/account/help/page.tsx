@@ -37,10 +37,13 @@ export default async function AccountHelpPage() {
               Browser ingestion keys require allowed origins and never grant
               read access.
             </li>
-            <li>Install the SDK and instrument a workflow and its runs.</li>
             <li>
-              Send a synthetic run from your application, then check the
-              reported evidence in Studio.
+              Open Connections to link the repository and grant your coding
+              agent read access.
+            </li>
+            <li>
+              Give the agent a planned code change. Open a cited case in
+              Evidence and use Coverage to understand gaps.
             </li>
           </ol>
           <p className="text-muted-foreground">
