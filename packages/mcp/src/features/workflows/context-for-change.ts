@@ -1,8 +1,5 @@
 import { readAuthSecret } from "@flowmark/auth"
-import {
-  AGENT_ACCESS_QUERY_BOUNDS,
-  requireAgentAccessProjectId,
-} from "@flowmark/auth/agent-access"
+import { requireAgentAccessProjectId } from "@flowmark/auth/agent-access"
 import {
   GetProjectWorkflowData,
   classifyObservedCase,
@@ -244,17 +241,10 @@ export const contextForChangeForMcp: (
       startedAfter: input.startedAfter,
       startedBefore: input.startedBefore,
     }
-    const now = Date.now()
     const lessons = yield* assessReviewedLessons({
       reader,
       projectId: input.projectId,
       citationSecret,
-      window: {
-        startedAfter: new Date(
-          now - AGENT_ACCESS_QUERY_BOUNDS.maxHistoryWindowDays * 86_400_000,
-        ).toISOString(),
-        startedBefore: new Date(now).toISOString(),
-      },
       change: input,
       candidates: ranked.candidates,
       mappings,
@@ -562,7 +552,7 @@ export const contextForChangeForMcp: (
         description: [
           "Mappings identify candidates. Examples are a bounded sample of observed events and do not establish current traffic or the intended behavior.",
           revisionClassNote(truncated),
-          "Lesson contradiction checks use the bounded receipt and execution scans over recent retained history, independently of the requested examples window.",
+          "Lesson contradiction checks sample retained evidence within receipt and execution scan limits, independently of the requested examples window.",
         ].join(" "),
       },
     }

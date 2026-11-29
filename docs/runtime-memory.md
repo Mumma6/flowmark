@@ -268,9 +268,9 @@ citation can carry the lesson ids without embedding the statements.
 
 An accepted receipt can make a lesson stale by declaring a different behavior
 or a higher revision of its question. Flowmark also checks newer receipts for a
-stored contrary case using the reviewed question. The check covers a bounded
-sample of retained history from the last 31 days, independently of the requested examples window. A
-stale response includes the reason and an authorized citation when a contrary
+stored contrary case using the reviewed question. The check samples retained
+evidence within receipt and execution scan limits, independently of the
+requested examples window. A stale response includes the reason and an authorized citation when a contrary
 case was found. Quiet traffic gives no new reason to change the reviewed state.
 An explicitly selected older receipt is historical. Cases and lesson citations
 keep their existing authorization and retention boundaries.

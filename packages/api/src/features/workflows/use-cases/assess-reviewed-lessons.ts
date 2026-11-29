@@ -13,10 +13,6 @@ export const assessReviewedLessons = Effect.fn("assessReviewedLessons")(
     readonly reader: ProjectReader
     readonly projectId: string
     readonly citationSecret: string
-    readonly window: {
-      readonly startedAfter: string
-      readonly startedBefore: string
-    }
     readonly change: Parameters<typeof reviewedLessons>[0]
     readonly candidates: Parameters<typeof reviewedLessons>[1]
     readonly mappings: Parameters<typeof reviewedLessons>[2]
@@ -26,6 +22,11 @@ export const assessReviewedLessons = Effect.fn("assessReviewedLessons")(
       input.candidates,
       input.mappings,
     )
+    // Changing the examples window cannot make a retained contrary case disappear.
+    const evidenceWindow = {
+      startedAfter: "1970-01-01T00:00:00.000Z",
+      startedBefore: new Date().toISOString(),
+    }
     const scans = yield* Cache.make({
       capacity: 60,
       lookup: ({
@@ -37,7 +38,7 @@ export const assessReviewedLessons = Effect.fn("assessReviewedLessons")(
       }) =>
         selectQuestionEvidence(
           input.reader,
-          input.window,
+          evidenceWindow,
           deployment,
           question,
           "contrary-only",
@@ -76,7 +77,7 @@ export const assessReviewedLessons = Effect.fn("assessReviewedLessons")(
                   input.projectId,
                   question,
                   selection,
-                  input.window,
+                  evidenceWindow,
                   observed,
                 ),
               }),

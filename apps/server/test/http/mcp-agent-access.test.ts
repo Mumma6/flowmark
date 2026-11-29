@@ -3477,7 +3477,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         statement: null,
         manifestRevision: approvedRevision,
       })
-      const contraryStart = Date.now() - 60_000
+      const contraryStart = Date.now() - 40 * 86_400_000
       const contraryRun = {
         workflow: releaseWorkflow,
         runId: "runtime-lesson-later-contradiction",
