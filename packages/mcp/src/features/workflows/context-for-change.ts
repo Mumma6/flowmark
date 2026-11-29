@@ -6,6 +6,7 @@ import {
   classifyQuestionEvidence,
   rankChangeMappings,
   revisionClassNote,
+  reviewedLessons,
   sealRuntimeCitation,
   RuntimeQuestionSchema,
   selectQuestionEvidence,
@@ -17,7 +18,7 @@ import {
   type RuntimeQuestion,
   type SelectedQuestionCase,
 } from "@flowmark/api"
-import { Array, Effect, Option, Schema } from "effect"
+import { Array, Effect, Option, Result, Schema } from "effect"
 import type { FlowmarkMcpAuthInfo } from "../../auth/claims.js"
 import { McpToolInputError, McpToolReadError } from "../../errors.js"
 import {
@@ -274,6 +275,7 @@ export const contextForChangeForMcp: (
       scope,
     )
     const ranked = rankChangeMappings(input, mappings)
+    const lessons = reviewedLessons(input, ranked.candidates)
     const citationSecret = yield* readAuthSecret().pipe(
       Effect.mapError(
         () =>
@@ -341,6 +343,13 @@ export const contextForChangeForMcp: (
           sampled.cases.some(
             ({ evidencePageTruncated }) => evidencePageTruncated,
           )
+        const lessonIds = Array.filterMap(lessons.items, (lesson) =>
+          lesson.bindingId === deployment.bindingId &&
+          lesson.deploymentId === deployment.deploymentId &&
+          lesson.probeId === probe.probeId
+            ? Result.succeed(lesson.id)
+            : Result.fail(undefined),
+        )
         const citation =
           examples.length === 0
             ? null
@@ -361,6 +370,7 @@ export const contextForChangeForMcp: (
                     asOf: Date.now(),
                     matchedRuns: sampled.total,
                     sampleIncomplete,
+                    ...(lessonIds.length > 0 ? { lessonIds } : {}),
                     examples: examples.map(
                       ({
                         runId,
@@ -405,6 +415,7 @@ export const contextForChangeForMcp: (
           },
           matchedRuns: sampled.total,
           sampleIncomplete,
+          lessonIds,
           examples,
         }
       }),
@@ -556,6 +567,8 @@ export const contextForChangeForMcp: (
             ? "observed"
             : "no-observed-cases",
       candidates,
+      lessons: lessons.items,
+      lessonsTruncated: lessons.truncated,
       questionEvidence: resolvedQuestionEvidence,
       uncertainty: {
         deploymentScanTruncated: truncated,
