@@ -3,7 +3,12 @@ title: SDK integration guide
 description: Give a repository agent a supported capture path and verify what the application reported.
 ---
 
-Use this guide in the application repository. The agent inspects the change, chooses a consequential observation and prepares the patch within the team's policy. The human supplies the authorized server credential through the environment. The current installation path is agent-guided. Managed installation and continuous repair are planned. [Connect a reader](/docs/mcp) to verify the resulting evidence.
+Use this guide in the application repository. The agent traces the change to
+an observation the application can report within the team's policy. Supply the
+server credential through the environment and review the patch. Studio
+Connections can prepare bootstrap files and open a pull request when the
+repository writer is configured. [Connect a reader](/docs/mcp) to verify what
+reached Flowmark.
 
 ## Record an invoice import in Next.js
 
@@ -44,7 +49,7 @@ its process-owned delivery steps.
 Use a safe existing application action or test that runs the instrumented path.
 In Studio, select the project that owns the write key. Under **Setup instructions**,
 select **Check for a run**, then **Open recorded run** when a run appears.
-You can also open it from the run list in **Explore**.
+You can also open it from **Evidence**.
 
 If the job cannot run safely now, open Studio and return after normal traffic.
 If an expected run still does not appear, verify the project write key, API origin
@@ -55,6 +60,12 @@ The basic callback reports timing and execution status. To see how many invoices
 were imported or skipped, add the [reported result](/docs/reference/completion)
 your application already knows. In Studio, **Reported results** shows those values
 and **Timeline** shows any milestones or operations you add.
+
+## Bind a run to a deployment
+
+Pass the server client's [`deployment` option](/docs/reference/create-flowmark#deployment-binding)
+when you have the project binding, accepted deployment receipt and matching
+artifact probe. Ordinary workflow starts can then report the emitting deployment.
 
 ## Use a coding agent
 

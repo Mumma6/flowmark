@@ -67,7 +67,9 @@ Run details show declaration and settlement receipt times, the fixed deadline, s
 
 Deadlines use the first accepted declaration's database receipt time, rather than the application's timestamp. Reads evaluate one server `asOf`; polling can refresh visible states, but no timer or background alert is installed. A settlement observed before its declaration keeps that original time and is labeled as out of order.
 
-Run Explorer filters by expectation state. Attention links use the same workflow/date population and show runs with overdue expectations separately from expectation counts. Completed or failed runs remain eligible. Results are retained observed evidence, not all business promises ever made; retention can remove evidence before a deadline. Missing or incomplete evidence never proves successful confirmation.
+Studio Evidence can filter recorded runs by expectation state. Completed and
+failed runs remain eligible. Retention can remove evidence before a deadline.
+Missing or incomplete evidence leaves successful confirmation unknown.
 
 ## Browser and advanced transports
 
