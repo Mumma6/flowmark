@@ -33,13 +33,9 @@ service you started. Two active checkouts require separate ports. See the
 
 Sign in at `http://localhost:3001` with the local account in the development
 guide. The local auth template trusts that exact origin, so
-`http://127.0.0.1:3001` does not sign in. Continue onboarding for the project
-`db:setup` already provisioned; Studio does not reveal that project's existing
-write key again. Applications use `fm_demo_write_local_only` for the seeded
-local project. Deliver the booking example to the loopback API and open the
-resulting `booking.create` run from Explore, as described in the
-[booking setup demo](./examples/SETUP-DEMO.md). Create another key under
-**Settings → API keys** only when an example needs a different project.
+`http://127.0.0.1:3001` does not sign in. Create a local project and a server write key in Studio. Deliver the booking
+example to the loopback API and open the resulting `booking.create` run as
+described in the [booking setup demo](./examples/SETUP-DEMO.md).
 No hosted account, maintainer ID or private planning file is required.
 
 Use a separate checkout when this one already has a Compose project. `infra up`
