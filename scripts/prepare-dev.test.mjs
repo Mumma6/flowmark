@@ -36,9 +36,10 @@ test("prepares local development configuration without overwriting files or logg
     const output = run()
     assert.equal(readFileSync(existing, "utf8"), "DATABASE_URL=existing")
     assert.equal(
-      readFileSync(join(root, "apps", "dev-harness", ".env.local"), "utf8"),
-      "KEY=dev-harness-private",
+      readFileSync(join(root, "apps", "dashboard", ".env.local"), "utf8"),
+      "KEY=dashboard-private",
     )
+    assert(!existsSync(join(root, "apps", "dev-harness", ".env.local")))
     assert(!output.includes("private"))
     assert(!run().includes("Created"))
     writeFileSync(join(root, "apps", "dashboard", ".env"), "EXISTING=keep")

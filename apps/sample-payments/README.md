@@ -11,7 +11,7 @@ Set `PAYMENT_CONFIRMATION=unlinked` to run the second revision. The default is `
 
 ## Run on loopback
 
-From the repository root:
+The repository’s `pnpm dev` command starts the service. To run the sample independently from the repository root:
 
 ```bash
 pnpm --filter @flowmark/sample-payments start

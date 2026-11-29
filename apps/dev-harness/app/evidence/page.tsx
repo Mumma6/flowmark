@@ -22,7 +22,7 @@ export default function EvidencePage() {
       <div className="mx-auto grid max-w-5xl gap-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link href="/" className="text-sm underline">
-            Back to local harness
+            Browser SDK diagnostics
           </Link>
           <Button variant="outline" onClick={() => setLight(!light)}>
             {light ? "Use dark theme" : "Use light theme"}

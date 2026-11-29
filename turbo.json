@@ -20,6 +20,8 @@
       "dependsOn": ["dev:ready"],
       "passThroughEnv": [
         "PORT",
+        "PAYMENT_CONFIRMATION",
+        "SAMPLE_PAYMENTS_DB",
         "DATABASE_URL",
         "DATABASE_MIGRATION_URL",
         "FLOWMARK_*",

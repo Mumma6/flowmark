@@ -19,8 +19,9 @@ pnpm db:setup
 pnpm dev
 ```
 
-Open the dashboard at `http://localhost:3001` and the harness at
-`http://127.0.0.1:3004`. Use `pnpm infra status` / `pnpm infra logs` for
+Open Studio at `http://localhost:3001`. The stack also starts the synthetic
+payment sample at `http://127.0.0.1:3099`. Use `pnpm infra status` /
+`pnpm infra logs` for
 diagnostics and `pnpm infra down` to stop this checkout's database while
 retaining its volume. Subsequent schema updates use `pnpm db:migrate:local`.
 `pnpm test:integration` uses separate disposable PostgreSQL and never resets
@@ -43,9 +44,9 @@ or removed by setup.
   user belongs to.
 
 Sign-up creates the account only. Create the first project and server write
-key in onboarding or Settings. The repository's seeded `local@flowmark.test` account is a
-loopback fixture for the
-operations project, not a production owner. Password reset is not available
+key in onboarding or Settings. Local setup grants the fixture account
+`local@flowmark.test` access to the separate browser diagnostics project.
+Password reset is not available
 until you add email delivery. Do not expose a dashboard configured with demo
 mode or a shared demo credential to the public internet.
 
@@ -64,9 +65,9 @@ write key from Settings when a credential may be exposed. Test these controls
 in a non-production project. Do not use the repository's public local-demo
 credentials with customer data.
 
-## Local development harness
+## Browser SDK diagnostics
 
-The repository's invoice, inventory and order operations harness is a
-loopback fixture for contributors. It uses fixed development projects and
-development-only credentials. Setup, ports, and PostgreSQL workflow live in
-the internal contributor guide.
+From the repository root, use
+`pnpm --filter @flowmark/dev-harness dev:diagnostics` and open
+`http://127.0.0.1:3004/diagnostics`. The check exercises direct browser delivery
+to the loopback API with a key restricted to local origins.

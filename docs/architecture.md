@@ -422,9 +422,8 @@ only after the database transaction commits.
 
 ## Local auth and demo fixtures
 
-`pnpm db:setup` applies committed migrations and provisions the operations and
-diagnostics projects plus development-only read, server-write, and
-browser-write credentials. `pnpm db:migrate:local` applies local schema only;
+`pnpm db:setup` applies committed migrations and provisions a local login,
+the browser diagnostics project and its loopback browser key. `pnpm db:migrate:local` applies local schema only;
 `pnpm db:seed` provisions fixtures only. Both commands run from
 `@flowmark/auth` after building `@flowmark/db`. The auth package creates the
 local account. Project rows and credentials stay in `@flowmark/db`. Setup and seed require
@@ -438,8 +437,8 @@ server-side.
 Dashboard sign-in is Better Auth email and password. The dashboard's
 same-origin proxy forwards `/api/auth/*`, `/api/register`, and `/api/trpc/*`
 to the API so the session cookie stays first-party. Anonymous dashboard reads
-are rejected. Seed creates `local@flowmark.test` on the operations project. New
-registrations create an account only; the first project and write key are
+are rejected. Seed creates `local@flowmark.test` with access to the browser
+diagnostics project. New registrations create an account only; the first project and write key are
 created explicitly in Settings / onboarding. Password recovery uses the
 configured server email adapter and a one-time mailbox link; normal access does
 not require prior email verification. Do not enable demo mode for real customer data.
@@ -461,9 +460,8 @@ and `run.list` cover recorded history; the Runs page asks for 25 rows at a time,
 and `run.list` accepts a limit from 1 to 100. Daily volume on the snapshot
 covers the last 30 UTC days. Insights and Issues read `project.periodReport`
 for a half-open start window of at most 31 days, compared with the previous
-window. The local harness simulates invoice, inventory and order work per
-execution, while workflow history is persistent. Technical SDK diagnostics use a
-separate local project.
+window. Browser SDK diagnostics write to a separate local project. The sample
+payment service owns its business data independently.
 
 The [process health read](./process-health.md) extends the period read model with
 a bounded diagnostic assessment and its contributing declaration selection.

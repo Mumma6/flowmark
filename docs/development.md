@@ -39,13 +39,14 @@ pnpm --filter @flowmark/web dev        # http://localhost:3000
 pnpm --filter @flowmark/dashboard dev  # http://localhost:3001
 pnpm --filter @flowmark/docs dev       # http://localhost:3002
 pnpm --filter @flowmark/server dev     # http://localhost:3003
-pnpm --filter @flowmark/dev-harness dev # http://127.0.0.1:3004 (local only)
+pnpm --filter @flowmark/dev-harness dev:diagnostics # http://127.0.0.1:3004 (opt-in)
+pnpm --filter @flowmark/sample-payments start # http://127.0.0.1:3099 (local only)
 pnpm --filter @flowmark/internal-docs dev # http://127.0.0.1:3005 (local only)
 ```
 
-`apps/dev-harness` is an internal development fixture, not a public demo or a
-deployable app. Its Next.js commands bind to `127.0.0.1`; do not change that
-binding or expose the harness to a network.
+The [sample payments service](../apps/sample-payments/README.md) runs on
+loopback with an independent SQLite database. The [SDK diagnostics host](../apps/dev-harness/README.md)
+is opt-in. Both are local-only.
 
 `apps/internal-docs` renders this directory as contributor documentation. It
 has no authentication, binds to loopback, and must not be deployed or exposed
@@ -57,15 +58,13 @@ without broadening `allowedDevOrigins`. Open the dashboard on `localhost:3001`,
 matching the exact Better Auth origin in the server template; browser cookies
 and sign-in origins are hostname-specific.
 
-`pnpm dev` starts the API, dashboard, local harness, customer docs,
-contributor docs and native compiler watchers for core, SDK, db, API and auth.
-All five libraries finish their initial builds
-in dependency order before any watcher or app starts. The shared `dev:ready`
-task prevents initial builds and watchers from racing into the same `dist`
-directory. Subsequent edits rebuild automatically; exports point at built files.
+`pnpm dev` starts the API, dashboard, sample payments service, customer and
+contributor docs, and library watchers.
+The shared `dev:ready` task builds workspace dependencies in order before
+watchers and apps start. Subsequent edits rebuild automatically; exports point at built files.
 
 ```sh
-pnpm dev                         # API, dashboard, harness, docs and internal-docs
+pnpm dev                         # API, dashboard, sample payments and both docs apps
 pnpm dev --ui=stream             # ordinary logs for agents/non-interactive terminals
 pnpm dev:all                     # also the marketing site
 pnpm dev:stack                   # PostgreSQL, all apps, and Drizzle Studio
@@ -308,43 +307,18 @@ server-side `FLOWMARK_API_URL` defaults to `http://localhost:3003`. Dashboard
 reads use the signed-in session; workflow queries read PostgreSQL, not mock
 data.
 
-The local dev harness records server workflows through the private
-`POST /v1/events` endpoint and browser workflows through direct
-`POST /v1/browser-events` delivery. Its browser key is intentionally public,
-restricted to the local harness origins, and limited to 120 requests per minute per key.
-Browser events are untrusted telemetry. Never put a private write key in a
-browser bundle or `NEXT_PUBLIC_*` variable.
+### SDK delivery checks
 
-### SDK development catalog
+Run `pnpm --filter @flowmarkdev/node test:consumer` for packed Node and Next.js
+delivery, request-scoped `after()`, retries, and application failures. The SDK
+unit suite covers lifecycle, context amendments, operations, absolute progress,
+correlation and continuation. `pnpm test:integration` verifies persisted run
+continuation and browser ingestion against disposable PostgreSQL.
 
-Open http://127.0.0.1:3004/diagnostics. The runtime tabs
-run the same small cases in Browser, Next.js, or plain Node mode:
-
-| Group                   | Cases                                                                                  |
-| ----------------------- | -------------------------------------------------------------------------------------- |
-| Runs and data           | Basic lifecycle; context amendments, step properties and results                       |
-| Errors                  | Handled error; intentional terminal failure                                            |
-| Operations and progress | Manual/callback operations; callback rejection; deferred completion; absolute progress |
-| Related runs            | Explicit correlation and parent/child run links                                        |
-
-Each case lists its SDK methods, expected telemetry, external run IDs and
-workflow names. Browser and plain Node cases use a fresh client,
-`flush()`, then `shutdown()`; Next cases use request-scoped `after()` delivery.
-Intentional failures remain in a separate SDK diagnostics project's history,
-never the operations dashboard. Re-run `pnpm db:setup` to provision that
-project and its loopback-only browser/write credentials.
-
-The editable cases live in `apps/dev-harness/lib/sdk-scenarios.ts`; browser
-controls live in `app/sdk-playground.tsx`, and server runtime selection and
-input validation in `app/api/sdk-tests/route.ts` (relative to the harness app).
-The main harness is a fictional operations app with invoice import, inventory
-sync and order fulfillment. Choose a case or **Run all six scenarios** to
-generate real SDK telemetry for its simulated work. See the
-[harness guide](../apps/dev-harness/README.md) for outcomes and implementation.
-
-These are manual integration checks, not assertions that replace automated
-SDK tests. Run each case once when checking browser delivery: the local browser
-key shares a 120-request/minute quota across local clients.
+For an actual browser-to-API delivery check, start the opt-in
+[SDK diagnostics host](../apps/dev-harness/README.md). Its public browser key
+is restricted to loopback origins and writes to a separate diagnostics project.
+Use a private project key for server-side ingestion.
 
 The server allows the local dashboard origin by default. The reference
 deployment sets `FLOWMARK_DASHBOARD_ORIGIN` and `BETTER_AUTH_URL` to
@@ -443,9 +417,8 @@ process reads it, and the value used in each environment.
 Run `pnpm dev:setup` to configure local demo mode. The API uses the
 checkout-owned Compose `DATABASE_URL` and
 `FLOWMARK_DEMO_MODE=true`. The dashboard uses the same demo-mode flag and
-`FLOWMARK_API_URL=http://localhost:3003`. The dev harness's
-`FLOWMARK_API_KEY` is used by its server route only. Landing and customer
-docs need no local env file. Demo mode defaults off and is rejected when
+`FLOWMARK_API_URL=http://localhost:3003`. Landing and customer docs need no
+local env file. The sample service can run without Flowmark credentials. Demo mode defaults off and is rejected when
 `NODE_ENV` or `VERCEL_ENV` is production. Hosted API use sets
 `BETTER_AUTH_SECRET` on Vercel. Local demo mode falls back to a development
 secret and must not reuse it in production.
@@ -486,16 +459,7 @@ Versioned migrations are in `packages/db/migrations`. The API requires
 
 ## Local demo with PostgreSQL
 
-Use the checkout-scoped Compose instance above. Development and demo fixtures
-share that persistent local database; operations and SDK diagnostics use
-separate project IDs and credentials. Integration tests use another PostgreSQL
-instance and never reset either project.
-Dashboard sign-in is email and password.
-The seed creates `local@flowmark.test` / `local-dev-only` and attaches it to the local
-operations project. Applications still use a project write key, not that
-password. On first sign-in, continue onboarding with the existing project/key.
-Run the six harness scenarios to supply the first runs, then finish onboarding;
-no additional project or write key is needed for the local harness.
+Use the checkout-scoped Compose instance above.
 
 ```sh
 pnpm dev:setup
@@ -504,61 +468,23 @@ pnpm db:setup
 pnpm dev
 ```
 
-This applies committed migrations and provisions the operations and SDK
-diagnostics projects idempotently. It creates development-only read,
-server-write, and browser-write keys. Diagnostics use separate write/browser
-credentials and do not appear in the operations dashboard. Do not run seed or
-setup against production or a non-loopback database. Do not run it against a
-database that already has these tables from an unmanaged schema push;
-reconcile/migrate that schema first. Set the same `DATABASE_URL` in the API
-environment. Local commands require any `DATABASE_MIGRATION_URL` override to name the same
-Compose target, then use `DATABASE_URL`. The three local development app
-configurations are:
+Setup applies committed migrations and provisions the loopback login
+`local@flowmark.test` / `local-dev-only` and the separate browser diagnostics
+project. Existing projects, keys and telemetry stay in place on repeated setup.
+Sign in at [Studio](http://localhost:3001). Create a project for
+[sample payments](../apps/sample-payments/README.md) when you want to connect it.
+The sample at `http://127.0.0.1:3099` runs independently with synthetic data.
+Its setup guide explains how to supply a loopback project key and deployment
+binding when exercising Flowmark.
 
-- API: `DATABASE_URL`, `FLOWMARK_DEMO_MODE=true`.
-- Dashboard: `FLOWMARK_DEMO_MODE=true`, optional server-only `FLOWMARK_API_URL`.
-- Local dev harness: operations use the server key
-  `FLOWMARK_API_KEY=fm_demo_write_local_only`. Diagnostics explicitly use
-  `fm_diagnostics_write_local_only` on the server/proxy and the public
-  `fm_diagnostics_browser_local_only` from `flowmark.config.ts` in the browser.
-  Its server API URL can be overridden by `FLOWMARK_API_URL`; the browser
-  config sets its own public API origin.
+Setup and seed require demo mode and the verified Compose target. Keep the API
+and any `DATABASE_MIGRATION_URL` override on that same database. The API and
+Studio local env templates enable demo mode. Legacy demo keys work only in
+explicit demo mode. Keep private keys on the server.
 
-Then start API (3003), dashboard (3001) and the local dev harness (3004), using the commands
-above. Sign in to the dashboard as `local@flowmark.test` with password `local-dev-only`.
-Click **Run all six scenarios** in the harness and open the dashboard's
-Workflows page. You should see `invoices.import`, `inventory.sync` and
-`orders.fulfill`, with two runs each. The dashboard refreshes every three seconds.
-Click a run to inspect its business result, progress, errors and operations.
-Registering a new email creates a separate project; it does not see the seeded
-harness data.
-
-To discard the operations project's old local telemetry explicitly:
-
-```sh
-pnpm db:reset-local-telemetry -- --confirm-local-telemetry
-```
-
-The reset requires demo mode and a loopback database. It deletes only that
-project's workflow events, runs and definitions, in a transaction. Accounts,
-keys, diagnostics and other projects are retained. Nothing resets on startup.
-Record fresh data using the harness, not direct SQL inserts.
-
-Demo read and server-write credentials (`fm_demo_read_local_only` and
-`fm_demo_write_local_only`) are development-only and must remain server-side.
-The browser credential (`fm_demo_browser_local_only`) is intentionally public;
-the API restricts it to loopback origins on ports 3004 and 5173 (`localhost`
-and `127.0.0.1`).
-Only hashes of credentials are stored. The API rejects demo credentials unless
-explicitly in demo mode. Dashboard reads use the signed-in session, not the
-demo read key. Never store real customer data in this shared demo project.
-
-SDK delivery handles timeout/retries and idempotent event UUIDs. The Next.js
-server adapter drains delivery after the response; direct browser delivery uses
-the browser-events API and can be lost on shutdown or offline operation.
-Telemetry failure does not undo application work. Business data is simulated
-independently for each execution; the UI's recent-execution list resets on
-reload, but workflow history does not.
+The guarded `pnpm db:reset-local-telemetry -- --confirm-local-telemetry` command
+still targets the old local operations project if it exists. It requires
+separate approval and is outside the setup and test workflows.
 
 ### Database integration tests
 
@@ -712,19 +638,17 @@ development database needs to be stopped to run those tests.
 
 ### Local data checks
 
-- `FlowmarkConfigError` mentioning `apiKey`: the harness server did not receive
-  `FLOWMARK_API_KEY`. Run `pnpm dev:setup` and restart the dev command if the
-  process predates the local environment files. Never fix this with a public
-  browser key or a production default credential.
+- `FlowmarkConfigError` mentioning `apiKey`: check the application's private
+  project write key. The sample runs unconfigured until it has a complete
+  deployment binding.
 - Dashboard asks you to sign in: use `local@flowmark.test` / `local-dev-only` after
   `pnpm db:setup`, or register a new account. Anonymous reads are rejected.
 - API returns storage/configuration errors: check `DATABASE_URL`, PostgreSQL
   reachability, and run `pnpm db:setup` against that same database.
-- A browser key works only from its configured origin. The local harness allows
-  loopback ports 3004 and 5173; a different port requires an explicit allowlist
-  change, not a wildcard CORS bypass.
-- If port 3000 belongs to another project, use `PORT=3100 pnpm dev:all`. The web app
-  moves to 3100; dashboard/docs/API/dev harness keep ports 3001 through 3004.
+- A browser key works from its configured origins. The diagnostic host runs on
+  port 3004. Set an explicit allowlist for other origins.
+- If port 3000 is busy, run the landing page separately with
+  `PORT=3100 pnpm --filter @flowmark/web dev`.
 
 The dashboard's Appearance selector supports system, light, and dark themes,
 persists the selection, and applies it before hydration. Nonfunctional project,

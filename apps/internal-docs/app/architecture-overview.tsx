@@ -217,12 +217,16 @@ export function ArchitectureOverview() {
                 <dd>Ingestion + queries</dd>
               </div>
               <div>
-                <dt>dev-harness :3004</dt>
-                <dd>Loopback-only SDK development fixture</dd>
+                <dt>SDK diagnostics :3004</dt>
+                <dd>Opt-in browser delivery and supplied snapshots</dd>
               </div>
               <div>
                 <dt>internal-docs :3005</dt>
                 <dd>This local-only reference</dd>
+              </div>
+              <div>
+                <dt>sample payments :3099</dt>
+                <dd>Loopback payment service with its own SQLite store</dd>
               </div>
             </dl>
           </div>
