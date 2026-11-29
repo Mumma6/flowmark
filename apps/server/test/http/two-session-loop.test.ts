@@ -1,0 +1,774 @@
+import { randomBytes, randomUUID } from "node:crypto"
+import { eq } from "drizzle-orm"
+import { Array, Effect, Exit, Option } from "effect"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import {
+  ApiLive,
+  GetProjectWorkflowData,
+  RepositoryInstallations,
+  User,
+  checkRuntimeQuestion,
+  proposeObservationRepair,
+  proposeRuntimeLesson,
+  runApi,
+  runApiWithHost,
+  type RuntimeQuestion,
+  type RuntimeQuestionCheck,
+} from "@flowmark/api"
+import { readAuthSecret } from "@flowmark/auth"
+import { verifyQuestionCase } from "../../../../packages/api/src/features/workflows/rules/assess-question-fixture.js"
+import { lessonConstraints } from "../../../../packages/core/src/runtime-lesson.js"
+import { assessCoverageForMcp } from "../../../../packages/mcp/src/features/workflows/assess-coverage.js"
+import { contextForChangeForMcp } from "../../../../packages/mcp/src/features/workflows/context-for-change.js"
+import { evaluateReleaseForMcp } from "../../../../packages/mcp/src/features/workflows/evaluate-release.js"
+import type { FlowmarkMcpAuthInfo } from "../../../../packages/mcp/src/auth/claims.js"
+import {
+  agentAccessGrantProjects,
+  createDatabase,
+  oauthClient,
+  oauthRefreshToken,
+  projectApiKeys,
+  repositoryInstallations,
+  workflowRuns,
+} from "@flowmark/db"
+import { createLocalGitHubAdapter } from "../../../../packages/api/src/features/repository-installations/adapters/local-github-adapter.js"
+import {
+  Database,
+  createOwnedProject,
+  hashApiKey,
+  revokeAgentAccessConnection,
+} from "@flowmark/db/persistence"
+import {
+  createFlowmark,
+  createRuntimeObservationEmitter,
+} from "../../../../packages/sdk/src/index.js"
+import confirmationImport from "../../../../examples/questions/later-confirmation.json"
+import { POST as registerDeploymentRoute } from "../../app/v1/deployments/route"
+import { POST as ingest } from "../../app/v1/events/route"
+import { getAuth } from "../../src/auth"
+
+const confirmation = confirmationImport as unknown as Extract<
+  RuntimeQuestion,
+  { predicate: "confirmation-for-same-change" }
+>
+const evidenceLabel = "fixture" as const
+const origin = "http://127.0.0.1:3902"
+const resourceUrl = `${origin}/mcp`
+const symbol = "confirm"
+const sourcePath = "src/confirm.ts"
+const lessonId = "confirm-original-change"
+const lessonTest = "test/confirmation-link.test.ts"
+const attemptValue = "fixture-attempt"
+const otherValue = "fixture-other-change"
+
+type Handoff = {
+  readonly label: typeof evidenceLabel
+  readonly projectId: string
+  readonly userId: string
+  readonly clientId: string
+  readonly authorizationCodeId: string
+  readonly bindingId: string
+  readonly reviewedDeploymentId: string
+  readonly reviewedDigest: string
+  readonly reviewedRevision: string
+  readonly startedAfter: string
+  readonly startedBefore: string
+}
+
+type StoredRead = {
+  readonly lessonStatement: string | null
+  readonly sameChange: string | null
+  readonly differentChange: string | null
+  readonly supportingCitation: string | null
+  readonly contraryCitation: string | null
+  readonly body: string
+}
+
+const requireValue = <A>(exit: Exit.Exit<A, unknown>, label: string): A => {
+  expect(Exit.isSuccess(exit), label).toBe(true)
+  if (Exit.isFailure(exit)) {
+    throw new Error(label)
+  }
+  return exit.value
+}
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)(
+  "persisted fixture loop across two sessions",
+  () => {
+    let connection: ReturnType<typeof createDatabase>
+
+    beforeAll(() => {
+      vi.stubEnv("DATABASE_URL", process.env.TEST_DATABASE_URL!)
+      vi.stubEnv("BETTER_AUTH_URL", origin)
+      vi.stubEnv("BETTER_AUTH_SECRET", "fixture-two-session-loop-secret-32")
+      vi.stubEnv("FLOWMARK_DEMO_MODE", "false")
+      vi.stubEnv("FLOWMARK_API_URL", origin)
+      connection = createDatabase(process.env.TEST_DATABASE_URL!)
+      vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
+        ingest(new Request(url, init)),
+      )
+    })
+
+    afterAll(async () => {
+      await connection?.close()
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+    })
+
+    it("lets a second reader use the stored distinction and hides it after revocation", async () => {
+      const handoff = JSON.parse(
+        JSON.stringify(await firstSession(connection)),
+      ) as Handoff
+      expect(handoff.label).toBe(evidenceLabel)
+      const seen = await secondSession(handoff)
+      expect(seen.sameChange).toBe("same-change")
+      expect(seen.differentChange).toBe("different-change")
+      expect(seen.lessonStatement).toBe(lessonConstraints.laterConfirmation)
+      expect(seen.supportingCitation).toEqual(expect.any(String))
+      expect(seen.contraryCitation).toEqual(expect.any(String))
+      expect(seen.body).not.toContain(attemptValue)
+      expect(seen.body).not.toContain(otherValue)
+      await rejectCallerResolutions(handoff)
+      await revokeStoredGrant(handoff)
+      const hidden = await secondSession(handoff)
+      expect(hidden.lessonStatement).toBeNull()
+      expect(hidden.sameChange).toBeNull()
+      expect(hidden.differentChange).toBeNull()
+      expect(hidden.supportingCitation).toBeNull()
+      expect(hidden.body).not.toContain(lessonConstraints.laterConfirmation)
+      expect(hidden.body).not.toContain(seen.supportingCitation)
+      expect(hidden.body).not.toContain(seen.contraryCitation)
+    }, 60_000)
+  },
+)
+
+const firstSession = async (
+  connection: ReturnType<typeof createDatabase>,
+): Promise<Handoff> => {
+  const auth = await Effect.runPromise(getAuth())
+  const context = await auth.$context
+  const created = await context.internalAdapter.createUser(
+    {
+      email: `loop-${randomUUID()}@example.test`,
+      name: "Fixture loop owner",
+      emailVerified: true,
+    },
+    { method: "email-password" },
+  )
+  const owned = await Effect.runPromise(
+    createOwnedProject(created.id, {
+      workspace: "Fixture loop",
+      project: "Payment confirmation",
+    }).pipe(Effect.provideService(Database, connection.db)),
+  )
+  const writeKey = randomUUID()
+  const referenceKey = randomBytes(32).toString("hex")
+  await connection.db.insert(projectApiKeys).values({
+    projectId: owned.projectId,
+    permission: "write",
+    keyHash: hashApiKey(writeKey),
+  })
+  const externalInstallationId = `gh-${randomUUID().slice(0, 8)}`
+  const github = createLocalGitHubAdapter({
+    webhookSecret: "local-fixture-webhook-secret-123456",
+    authorizedRepositories: new Map([
+      [externalInstallationId, new Set([confirmation.scope.repository])],
+    ]),
+  })
+  const reader = User({ userId: created.id, projectId: owned.projectId })
+  const opened = requireValue(
+    await runApiWithHost(
+      Effect.gen(function* () {
+        const installations = yield* RepositoryInstallations
+        const connected = yield* installations.connect(created.id, {
+          projectId: owned.projectId,
+          host: "github",
+          runtime: "node",
+          repository: confirmation.scope.repository,
+          service: confirmation.scope.service,
+          environment: evidenceLabel,
+          externalInstallationId,
+          policy: {
+            allowedNamespaces: [
+              { kind: "change", namespace: confirmation.changeNamespace },
+            ],
+            retentionDays: 30,
+            maxEventBytes: 16_384,
+            maxOverheadMs: 10,
+            maxEventsPerMinute: 600,
+            allowRawPayloads: false,
+          },
+        })
+        const prepared = yield* installations.prepareBootstrapPr(created.id, {
+          projectId: owned.projectId,
+          installationId: connected.installation.id,
+          apiOrigin: "https://api.flowmark.test",
+          permissions: {
+            contents: "write",
+            pullRequests: "write",
+            metadata: "read",
+          },
+        })
+        return { connected, prepared }
+      }),
+      github.layer,
+    ),
+    "local installation",
+  )
+  expect(opened.prepared.status).toBe("opened")
+  if (opened.prepared.status !== "opened") {
+    throw new Error("Local adapter did not open a pull request")
+  }
+  expect(github.listPullRequests()).toHaveLength(1)
+  expect(opened.prepared.installation.bootstrapPr?.url).toBe(
+    opened.prepared.pullRequest.url,
+  )
+  const [storedPullRequest] = await connection.db
+    .select({
+      prUrl: repositoryInstallations.prUrl,
+      prNumber: repositoryInstallations.prNumber,
+    })
+    .from(repositoryInstallations)
+    .where(eq(repositoryInstallations.id, opened.prepared.installation.id))
+  expect(storedPullRequest).toEqual({
+    prUrl: opened.prepared.pullRequest.url,
+    prNumber: opened.prepared.pullRequest.number,
+  })
+  const bindingId = opened.connected.installation.bindingId
+  const startedAfter = new Date(Date.now() - 60_000).toISOString()
+  const gapDeploymentId = `gap-${randomUUID()}`
+  const gapDigest = `sha256:${"a".repeat(64)}`
+  const gapRevision = "a".repeat(40)
+  await registerDeployment(
+    opened.connected.deploymentToken,
+    bindingId,
+    gapDeploymentId,
+    gapDigest,
+    gapRevision,
+  )
+  const client = createFlowmark({
+    apiUrl: origin,
+    apiKey: writeKey,
+    environment: evidenceLabel,
+  })
+  await recordRun(client, referenceKey, bindingId, gapDeploymentId, gapDigest, {
+    confirmation: undefined,
+  })
+  await client.shutdown()
+  const repair = requireValue(
+    await runApi(
+      proposeObservationRepair(reader, {
+        question: confirmation,
+        repository: confirmation.scope.repository,
+        branch: "fixture/confirm-link",
+        access: "authorized",
+        traffic: "fixture-ready",
+        approvedNamespaces: [confirmation.changeNamespace],
+        reportingSites: [sourcePath],
+        maxOverheadMs: 10,
+        attempt: 1,
+        startedAfter,
+        startedBefore: new Date(Date.now() + 60_000).toISOString(),
+        environment: evidenceLabel,
+      }),
+    ),
+    "stored repair",
+  )
+  expect(repair).toMatchObject({
+    remedy: "add-permitted-reference",
+    branch: "fixture/confirm-link",
+    merged: false,
+  })
+  expect(repair.files.map((file) => file.path)).toContain(sourcePath)
+  const gapCases = await recordCases(
+    writeKey,
+    referenceKey,
+    bindingId,
+    gapDeploymentId,
+    gapDigest,
+  )
+  const gapCheck = await fixtureCheck(
+    connection,
+    reader,
+    bindingId,
+    gapDeploymentId,
+    gapDigest,
+    gapRevision,
+    gapCases,
+  )
+  expect(gapCheck.readiness).toMatchObject({
+    status: "verified",
+    reason: "persisted-fixture-distinction",
+  })
+  const secret = requireValue(
+    await Effect.runPromiseExit(readAuthSecret()),
+    "citation secret",
+  )
+  const proposal = requireValue(
+    await runApi(
+      proposeRuntimeLesson(reader, owned.projectId, secret, {
+        id: lessonId,
+        revision: 1,
+        question: confirmation,
+        probeId: confirmation.confirmationProbe,
+        test: lessonTest,
+        bindingId,
+        deploymentId: gapDeploymentId,
+        environment: evidenceLabel,
+        evidence: { kind: "fixture", selection: gapCheck.input },
+      }),
+    ),
+    "lesson proposal",
+  )
+  const reviewedLesson = JSON.parse(proposal.file.contents) as unknown
+  const reviewedDeploymentId = `reviewed-${randomUUID()}`
+  const reviewedDigest = `sha256:${"b".repeat(64)}`
+  const reviewedRevision = "b".repeat(40)
+  await registerDeployment(
+    opened.connected.deploymentToken,
+    bindingId,
+    reviewedDeploymentId,
+    reviewedDigest,
+    reviewedRevision,
+    [reviewedLesson],
+  )
+  const reviewedCases = await recordCases(
+    writeKey,
+    referenceKey,
+    bindingId,
+    reviewedDeploymentId,
+    reviewedDigest,
+  )
+  const reviewed = await fixtureCheck(
+    connection,
+    reader,
+    bindingId,
+    reviewedDeploymentId,
+    reviewedDigest,
+    reviewedRevision,
+    reviewedCases,
+  )
+  expect(reviewed.readiness).toMatchObject({
+    status: "verified",
+    reason: "persisted-fixture-distinction",
+  })
+  const unlinkedRun = reviewed.input.runs
+  if (unlinkedRun === undefined || !("unlinked" in unlinkedRun)) {
+    throw new Error("The fixture check did not keep the unlinked run")
+  }
+  const unlinkedObservations = await observationPage(
+    reader,
+    unlinkedRun.unlinked,
+  )
+  const storedBinding = unlinkedObservations[0]?.binding
+  const manifestDigest =
+    storedBinding?.status === "bound" ? storedBinding.manifestDigest : undefined
+  expect(manifestDigest).toEqual(expect.any(String))
+  expect(
+    verifyQuestionCase(
+      reviewed.input,
+      { manifestDigest: manifestDigest!, environment: evidenceLabel },
+      "linked",
+      unlinkedObservations,
+    ).status,
+  ).not.toBe("verified")
+  const clientId = `fixture-${randomUUID()}`
+  const authorizationCodeId = randomUUID()
+  await connection.db.insert(oauthClient).values({
+    id: randomUUID(),
+    clientId,
+    name: "Fixture loop reader",
+    redirectUris: [`${origin}/callback`],
+    grantTypes: ["authorization_code", "refresh_token"],
+    responseTypes: ["code"],
+    tokenEndpointAuthMethod: "none",
+    applicationType: "native",
+    requirePKCE: true,
+    skipConsent: true,
+    disabled: false,
+    scopes: ["flowmark:read"],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  })
+  await connection.db.insert(oauthRefreshToken).values({
+    id: randomUUID(),
+    token: randomUUID(),
+    clientId,
+    userId: created.id,
+    authorizationCodeId,
+    resources: [resourceUrl],
+    scopes: ["flowmark:read"],
+    createdAt: new Date(),
+  })
+  await connection.db.insert(agentAccessGrantProjects).values({
+    authorizationCodeId,
+    projectId: owned.projectId,
+  })
+  return {
+    label: evidenceLabel,
+    projectId: owned.projectId,
+    userId: created.id,
+    clientId,
+    authorizationCodeId,
+    bindingId,
+    reviewedDeploymentId,
+    reviewedDigest,
+    reviewedRevision,
+    startedAfter,
+    startedBefore: new Date(Date.now() + 60_000).toISOString(),
+  }
+}
+
+const probes = () =>
+  [confirmation.attemptProbe, confirmation.confirmationProbe].map(
+    (probeId) => ({
+      probeId,
+      behaviorId: confirmation.behaviorId,
+      behaviorRevision: confirmation.behaviorRevision,
+      location: { kind: "source" as const, path: sourcePath, symbol },
+    }),
+  )
+
+const registerDeployment = async (
+  token: string,
+  bindingId: string,
+  deploymentId: string,
+  artifactDigest: string,
+  revision: string,
+  lessons?: readonly unknown[],
+) => {
+  const response = await registerDeploymentRoute(
+    new Request(`${origin}/v1/deployments`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        bindingId,
+        deploymentId,
+        manifest: {
+          version: 1,
+          repository: confirmation.scope.repository,
+          artifactDigest,
+          revision,
+          probes: probes(),
+          ...(lessons === undefined ? {} : { lessons }),
+        },
+      }),
+    }),
+  )
+  expect(response.status).toBe(200)
+}
+
+const recordCases = async (
+  writeKey: string,
+  referenceKey: string,
+  bindingId: string,
+  deploymentId: string,
+  artifactDigest: string,
+) => {
+  const client = createFlowmark({
+    apiUrl: origin,
+    apiKey: writeKey,
+    environment: evidenceLabel,
+  })
+  const linked = await recordRun(
+    client,
+    referenceKey,
+    bindingId,
+    deploymentId,
+    artifactDigest,
+    { confirmation: attemptValue },
+  )
+  const otherChange = await recordRun(
+    client,
+    referenceKey,
+    bindingId,
+    deploymentId,
+    artifactDigest,
+    { confirmation: otherValue },
+  )
+  const unlinked = await recordRun(
+    client,
+    referenceKey,
+    bindingId,
+    deploymentId,
+    artifactDigest,
+    { confirmation: undefined },
+  )
+  await client.shutdown()
+  return { linked, otherChange, unlinked }
+}
+
+const recordRun = async (
+  client: ReturnType<typeof createFlowmark>,
+  referenceKey: string,
+  bindingId: string,
+  deploymentId: string,
+  artifactDigest: string,
+  input: { readonly confirmation: string | undefined },
+) => {
+  const flow = client.workflow(confirmation.scope.workflow)
+  const emit = (probeId: string) =>
+    createRuntimeObservationEmitter({
+      key: referenceKey,
+      namespaces: [{ kind: "change", namespace: confirmation.changeNamespace }],
+      probe: { bindingId, deploymentId, artifactDigest, probeId },
+    })
+  emit(confirmation.attemptProbe).observe(flow, {
+    change: { [confirmation.changeNamespace]: attemptValue },
+  })
+  emit(confirmation.confirmationProbe).observe(
+    flow,
+    input.confirmation === undefined
+      ? {}
+      : { change: { [confirmation.changeNamespace]: input.confirmation } },
+  )
+  flow.done()
+  return flow.runId
+}
+
+const gapCheckInput = (
+  bindingId: string,
+  deploymentId: string,
+  artifactDigest: string,
+  sourceRevision: string,
+  runs: { linked: string; otherChange: string; unlinked: string },
+): RuntimeQuestionCheck => ({
+  question: confirmation,
+  environment: evidenceLabel,
+  questionId: confirmation.id,
+  questionRevision: confirmation.revision,
+  fixture: confirmation.fixture,
+  allowedChangeNamespaces: [confirmation.changeNamespace],
+  bindingId,
+  deploymentId,
+  artifactDigest,
+  sourceRevision,
+  runs,
+})
+
+const fixtureCheck = async (
+  connection: ReturnType<typeof createDatabase>,
+  reader: ReturnType<typeof User>,
+  bindingId: string,
+  deploymentId: string,
+  artifactDigest: string,
+  sourceRevision: string,
+  externalRuns: { linked: string; otherChange: string; unlinked: string },
+) => {
+  const input = gapCheckInput(
+    bindingId,
+    deploymentId,
+    artifactDigest,
+    sourceRevision,
+    {
+      linked: await internalRunId(connection, externalRuns.linked),
+      otherChange: await internalRunId(connection, externalRuns.otherChange),
+      unlinked: await internalRunId(connection, externalRuns.unlinked),
+    },
+  )
+  return {
+    input,
+    readiness: requireValue(
+      await runApi(checkRuntimeQuestion(reader, input)),
+      "fixture readback",
+    ),
+  }
+}
+
+const observationPage = async (
+  reader: ReturnType<typeof User>,
+  runId: string,
+) => {
+  const page = requireValue(
+    await runApi(
+      Effect.gen(function* () {
+        const reads = yield* GetProjectWorkflowData
+        return yield* reads.runEventPage(reader, {
+          runId,
+          observationsOnly: true,
+          limit: 25,
+        })
+      }),
+    ),
+    "persisted observations",
+  )
+  return Array.getSomes(
+    Array.map(page.events, (event) =>
+      Option.fromNullishOr(event.runtimeObservation),
+    ),
+  )
+}
+
+const internalRunId = async (
+  connection: ReturnType<typeof createDatabase>,
+  externalId: string,
+) => {
+  const [row] = await connection.db
+    .select({ id: workflowRuns.id })
+    .from(workflowRuns)
+    .where(eq(workflowRuns.externalId, externalId))
+  expect(row?.id).toEqual(expect.any(String))
+  return row!.id
+}
+
+const identityFor = (handoff: Handoff): FlowmarkMcpAuthInfo => ({
+  subjectUserId: handoff.userId,
+  authorizationCodeId: handoff.authorizationCodeId,
+  clientId: handoff.clientId,
+  resourceUrl,
+  issuer: origin,
+})
+
+const secondSession = async (handoff: Handoff): Promise<StoredRead> => {
+  const exit = await Effect.runPromiseExit(
+    contextForChangeForMcp(identityFor(handoff), {
+      version: 1,
+      projectId: handoff.projectId,
+      repository: confirmation.scope.repository,
+      environment: evidenceLabel,
+      startedAfter: handoff.startedAfter,
+      startedBefore: handoff.startedBefore,
+      revision: handoff.reviewedRevision,
+      symbols: [symbol],
+      question: confirmation,
+    }).pipe(Effect.provide(ApiLive)),
+  )
+  const body = JSON.stringify(exit)
+  if (Exit.isFailure(exit)) {
+    return {
+      lessonStatement: null,
+      sameChange: null,
+      differentChange: null,
+      supportingCitation: null,
+      contraryCitation: null,
+      body,
+    }
+  }
+  const value = exit.value as {
+    readonly lessons?: readonly {
+      readonly id?: string
+      readonly status?: string
+      readonly statement?: string | null
+    }[]
+    readonly questionEvidence?: {
+      readonly sameChange?: {
+        readonly distinction?: string
+        readonly citation?: string
+      } | null
+      readonly differentChange?: {
+        readonly distinction?: string
+        readonly citation?: string
+      } | null
+    } | null
+  }
+  const lesson = value.lessons?.find((item) => item.id === lessonId)
+  return {
+    lessonStatement:
+      lesson?.status === "reviewed-constraint"
+        ? (lesson.statement ?? null)
+        : null,
+    sameChange: value.questionEvidence?.sameChange?.distinction ?? null,
+    differentChange:
+      value.questionEvidence?.differentChange?.distinction ?? null,
+    supportingCitation: value.questionEvidence?.sameChange?.citation ?? null,
+    contraryCitation: value.questionEvidence?.differentChange?.citation ?? null,
+    body,
+  }
+}
+
+const rejectCallerResolutions = async (handoff: Handoff) => {
+  const identity = identityFor(handoff)
+  const release = {
+    version: 2,
+    projectId: handoff.projectId,
+    question: confirmation,
+    bindingId: handoff.bindingId,
+    environment: evidenceLabel,
+    after: {
+      deploymentIds: [handoff.reviewedDeploymentId],
+      startedAfter: handoff.startedAfter,
+      startedBefore: handoff.startedBefore,
+    },
+    maturityDelayMs: 0,
+    test: lessonTest,
+    guarantee: "A later confirmation settles only the same change.",
+  }
+  const storedRelease = await Effect.runPromiseExit(
+    evaluateReleaseForMcp(identity, release).pipe(Effect.provide(ApiLive)),
+  )
+  expect(Exit.isSuccess(storedRelease)).toBe(true)
+  if (Exit.isSuccess(storedRelease)) {
+    expect(storedRelease.value.evaluation).not.toHaveProperty("resolution")
+  }
+  const callerRelease = await Effect.runPromiseExit(
+    evaluateReleaseForMcp(identity, {
+      ...release,
+      resolution: "same-change",
+    }).pipe(Effect.provide(ApiLive)),
+  )
+  expect(Exit.isFailure(callerRelease)).toBe(true)
+  expect(JSON.stringify(callerRelease)).not.toContain(
+    lessonConstraints.laterConfirmation,
+  )
+  const coverage = {
+    version: 2,
+    projectId: handoff.projectId,
+    questionId: confirmation.id,
+    questionRevision: confirmation.revision,
+    release: handoff.reviewedDigest,
+    behaviorRevision: confirmation.behaviorRevision,
+    environment: evidenceLabel,
+    provenance: evidenceLabel,
+    populationSource: { id: "fixture-outbox", kind: "outbox" },
+    window: { start: handoff.startedAfter, end: handoff.startedBefore },
+    maturityDelayMs: 0,
+    observedAt: handoff.startedBefore,
+    supportExpiresAt: null,
+    sampling: "complete",
+    join: "case-handle",
+    drilldownLimit: 1,
+    permittedHandles: ["fixture-canary"],
+    population: [
+      { handle: "fixture-canary", eligibleAt: handoff.startedAfter },
+    ],
+  }
+  const storedCoverage = await Effect.runPromiseExit(
+    assessCoverageForMcp(identity, coverage).pipe(Effect.provide(ApiLive)),
+  )
+  expect(Exit.isSuccess(storedCoverage)).toBe(true)
+  if (Exit.isSuccess(storedCoverage)) {
+    expect(storedCoverage.value.assessment.discovery.status).toBe("unknown")
+    expect(storedCoverage.value.assessment.readiness.status).toBe("unknown")
+  }
+  const callerCoverage = await Effect.runPromiseExit(
+    assessCoverageForMcp(identity, {
+      ...coverage,
+      discovery: "matched",
+      readiness: "verified",
+      resolution: "same-change",
+    }).pipe(Effect.provide(ApiLive)),
+  )
+  expect(Exit.isFailure(callerCoverage)).toBe(true)
+  expect(JSON.stringify(callerCoverage)).not.toContain(
+    lessonConstraints.laterConfirmation,
+  )
+}
+
+const revokeStoredGrant = async (handoff: Handoff) => {
+  const connection = createDatabase(process.env.TEST_DATABASE_URL!)
+  try {
+    const revoked = await Effect.runPromiseExit(
+      revokeAgentAccessConnection({
+        userId: handoff.userId,
+        clientId: handoff.clientId,
+        authorizationCodeId: handoff.authorizationCodeId,
+      }).pipe(Effect.provideService(Database, connection.db)),
+    )
+    expect(Exit.isSuccess(revoked)).toBe(true)
+  } finally {
+    await connection.close()
+  }
+}

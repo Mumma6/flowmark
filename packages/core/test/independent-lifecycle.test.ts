@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { summarizeWarehouseHandoffs } from "../../../examples/warehouse-transfer.js"
 import { exerciseWarehouseLifecycle } from "../src/independent-lifecycle.js"
 
+// Pure rules for one vocabulary. Persisted sessions are covered separately.
 describe("warehouse lifecycle fixture", () => {
   const record = exerciseWarehouseLifecycle()
 
