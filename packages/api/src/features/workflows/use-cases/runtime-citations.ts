@@ -4,7 +4,10 @@ import {
   createHmac,
   randomBytes,
 } from "node:crypto"
-import { RuntimeProbeReferenceSchema } from "@flowmarkdev/core"
+import {
+  RuntimeLessonSchema,
+  RuntimeProbeReferenceSchema,
+} from "@flowmarkdev/core"
 import { Effect, Schema } from "effect"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
 import { User, type ProjectReader } from "../models/project-reader.js"
@@ -17,6 +20,9 @@ const CitationSelection = Schema.Struct({
     Schema.Array(RuntimeProbeReferenceSchema.fields.probeId).check(
       Schema.isMaxLength(2),
     ),
+  ),
+  lessonIds: Schema.optional(
+    Schema.Array(RuntimeLessonSchema.fields.id).check(Schema.isMaxLength(5)),
   ),
   revision: Schema.String,
   environment: Schema.String,
@@ -169,6 +175,7 @@ export const readRuntimeCitation = Effect.fn("readRuntimeCitation")(function* (
     probe: selection.probe,
     startedAfter: selection.startedAfter,
     startedBefore: selection.startedBefore,
+    ...(selection.lessonIds ? { lessonIds: selection.lessonIds } : {}),
     matchedRuns: selection.matchedRuns,
     sampleIncomplete: selection.sampleIncomplete,
     examples,

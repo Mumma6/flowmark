@@ -345,3 +345,5 @@ export {
   ProposeLessonInputSchema,
   proposeRuntimeLesson,
 } from "./features/workflows/use-cases/propose-lesson.js"
+
+export { reviewedLessons } from "./features/workflows/models/reviewed-lessons.js"

@@ -3231,6 +3231,181 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         ).toBe(true)
         expect(refused.result?.structuredContent).toBeUndefined()
       }
+      const approvedRevision = "6".repeat(40)
+      const approvedArtifact = `sha256:${"6".repeat(64)}`
+      const reviewed = JSON.parse(proposal.file.contents)
+      const unclearSite = {
+        path: "src/bookings/alternate.ts",
+        symbol: "applyAlternateReschedule",
+      }
+      const beforeReview = await callTool(925, "context_for_change", {
+        ...contextScope,
+        revision: "f".repeat(40),
+        files: [site.path],
+      })
+      expect(beforeReview.result?.structuredContent?.lessons).toEqual([])
+      const reviewedDeployment = await recordDeployment(
+        new Request(`${testOrigin}/v1/deployments`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${runtimeBinding.token}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            bindingId: runtimeBinding.bindingId,
+            deploymentId: "release-reviewed",
+            manifest: {
+              version: 1,
+              repository,
+              artifactDigest: approvedArtifact,
+              revision: approvedRevision,
+              probes: [
+                {
+                  probeId: releaseQuestion.confirmationProbe,
+                  behaviorId: releaseQuestion.behaviorId,
+                  behaviorRevision: "1",
+                  location: site,
+                },
+                {
+                  probeId: "release.alternate",
+                  behaviorId: releaseQuestion.behaviorId,
+                  behaviorRevision: "1",
+                  location: {
+                    kind: "ambiguous",
+                    candidates: [
+                      unclearSite,
+                      { ...unclearSite, path: "src/backup/alternate.ts" },
+                    ],
+                  },
+                },
+              ],
+              lessons: [
+                { ...reviewed, id: "confirm-0", behaviorRevision: "2" },
+                { ...reviewed, id: "confirm-a" },
+                { ...reviewed, id: "confirm-b" },
+                { ...reviewed, id: "confirm-c" },
+                { ...reviewed, id: "confirm-d" },
+                { ...reviewed, id: "confirm-e" },
+                { ...reviewed, id: "confirm-f" },
+                {
+                  ...reviewed,
+                  ...unclearSite,
+                  id: "confirm-ambiguous",
+                  probeId: "release.alternate",
+                },
+              ],
+            },
+          }),
+        }),
+      )
+      expect(reviewedDeployment.status).toBe(200)
+      const lessonExecution = {
+        workflow: releaseWorkflow,
+        runId: "runtime-reviewed-lesson",
+        timestamp,
+      }
+      await store({ ...lessonExecution, type: "started" })
+      await store({
+        ...lessonExecution,
+        type: "step",
+        step: "runtime.observation",
+        observation: {
+          kind: "observation",
+          references: [],
+          probe: {
+            bindingId: runtimeBinding.bindingId,
+            deploymentId: "release-reviewed",
+            artifactDigest: approvedArtifact,
+            probeId: releaseQuestion.confirmationProbe,
+          },
+        },
+      })
+      await store({ ...lessonExecution, type: "completed" })
+      const exactLesson = await callTool(922, "context_for_change", {
+        ...contextScope,
+        revision: approvedRevision,
+        diff: `+++ b/${site.path}\n+change()`,
+      })
+      expect(exactLesson.result?.structuredContent).toMatchObject({
+        lessonsTruncated: true,
+        lessons: [
+          { id: "confirm-0", status: "unmatched-revision", statement: null },
+          ...["a", "b", "c", "d"].map((suffix) => ({
+            id: `confirm-${suffix}`,
+            status: "reviewed-constraint",
+            statement: reviewed.statement,
+            matchReason: "diff",
+            manifestRevision: approvedRevision,
+            questionId: releaseQuestion.id,
+            evidence: { kind: "citation", handle: releaseInput.citationHandle },
+          })),
+        ],
+        candidates: expect.arrayContaining([
+          expect.objectContaining({
+            lessonIds: [
+              "confirm-0",
+              "confirm-a",
+              "confirm-b",
+              "confirm-c",
+              "confirm-d",
+            ],
+            examples: expect.any(Array),
+          }),
+        ]),
+      })
+      const lessonCandidate = (
+        exactLesson.result?.structuredContent?.candidates as Array<{
+          citation: string | null
+          lessonIds: string[]
+        }>
+      ).find(({ lessonIds }) => lessonIds.length > 0)
+      assert.ok(lessonCandidate?.citation)
+      const lessonLink = await ownerStudio.run.citation({
+        handle: new URL(lessonCandidate.citation).hash.slice(1),
+      })
+      expect(lessonLink).toMatchObject({
+        status: "exact",
+        lessonIds: [
+          "confirm-0",
+          "confirm-a",
+          "confirm-b",
+          "confirm-c",
+          "confirm-d",
+        ],
+      })
+      expect(JSON.stringify(lessonLink)).not.toContain(reviewed.statement)
+      const lexicalLesson = await callTool(923, "context_for_change", {
+        ...contextScope,
+        revision: approvedRevision,
+        ticket: "Apply reschedule booking confirmation",
+      })
+      expect(lexicalLesson.result?.structuredContent?.lessons).toEqual([])
+      const ambiguousLesson = await callTool(926, "context_for_change", {
+        ...contextScope,
+        revision: approvedRevision,
+        symbols: [unclearSite.symbol],
+      })
+      expect(ambiguousLesson.result?.structuredContent).toMatchObject({
+        lessons: [
+          {
+            id: "confirm-ambiguous",
+            matchReason: "symbol",
+            status: "uncertain-mapping",
+            statement: null,
+          },
+        ],
+      })
+      const proposedOnly = await callTool(924, "context_for_change", {
+        ...contextScope,
+        revision: "f".repeat(40),
+        diff: `+++ b/${site.path}`,
+        lessons: [reviewed],
+      })
+      expect(
+        proposedOnly.result?.isError === true ||
+          proposedOnly.error !== undefined,
+      ).toBe(true)
+      expect(proposedOnly.result?.structuredContent).toBeUndefined()
       const expiredRelease = await callTool(912, "evaluate_release", {
         ...releaseInput,
         citationHandle: expiredHandle,

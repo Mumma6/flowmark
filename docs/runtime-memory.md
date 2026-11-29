@@ -254,6 +254,16 @@ repository. Every included lesson requires a question identity and a sealed
 citation or a verified fixture reference. Flowmark's proposal read makes no
 repository or persistence writes.
 
+### Retrieve reviewed lessons for a change
+
+An explicit file, symbol or diff match can surface up to five lessons carried
+by accepted artifact manifests. `context_for_change` returns these as
+reviewed constraints, with their source and manifest revisions, source of
+support and regression test path. A vocabulary match in a ticket does not
+retrieve a lesson. Case revision classes keep their own meaning. Unmatched
+revisions and uncertain source mappings carry no active statement. A case
+citation can carry the lesson ids without embedding the statements.
+
 ### Cite runtime evidence in a pull request
 
 When a `context_for_change` candidate includes examples, copy its `citation`
