@@ -72,8 +72,9 @@ Automatic retrieval from a code change is in development.
 | `apps/web`               | Landing page                                |
 | `apps/docs`              | Customer documentation                      |
 
-`apps/dev-harness` and
-`apps/internal-docs` are local-only and bind to loopback. The
+The [payment sample](./apps/sample-payments/README.md),
+[SDK diagnostics host](./apps/dev-harness/README.md) and `apps/internal-docs`
+are local-only and bind to loopback. The
 [architecture guide](./docs/architecture.md) describes how the pieces connect.
 
 ## Local development

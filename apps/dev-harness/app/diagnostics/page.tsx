@@ -3,7 +3,7 @@ import { SdkPlayground } from "../sdk-playground"
 
 export default function DiagnosticsPage() {
   return (
-    <HarnessShell diagnostics>
+    <HarnessShell>
       <SdkPlayground />
     </HarnessShell>
   )

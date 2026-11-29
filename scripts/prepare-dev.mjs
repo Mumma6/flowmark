@@ -3,7 +3,7 @@ import console from "node:console"
 import process from "node:process"
 import { join } from "node:path"
 
-for (const app of ["server", "dashboard", "dev-harness"]) {
+for (const app of ["server", "dashboard"]) {
   const directory = join(process.cwd(), "apps", app)
   const destination = join(directory, ".env.local")
   if (existsSync(join(directory, ".env"))) {

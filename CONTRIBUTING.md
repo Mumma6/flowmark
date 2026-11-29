@@ -94,10 +94,9 @@ maintainers approve merges and releases explicitly.
 
 ## Local-only apps
 
-`apps/dev-harness` and `apps/internal-docs` are loopback development tools.
-They bind to `127.0.0.1`, are not part of the public product surface, and must
-not be deployed. The harness generates fixture telemetry for local integration
-checks; it is not a hosted demo.
+`apps/sample-payments`, `apps/dev-harness` and `apps/internal-docs` bind to
+`127.0.0.1` and must stay local. The payment sample runs in the dev stack.
+The [SDK diagnostics host](./apps/dev-harness/README.md) is opt-in.
 
 ## Local and hosted infrastructure
 
