@@ -4,6 +4,8 @@ import {
   RepositoryInstallationRevokeSchema,
   RepositoryInstallationVerifyReadbackSchema,
   RepositoryInstallations,
+  RepositoryCoverageInput,
+  RecordRepositoryCoverageInput,
 } from "@flowmark/api"
 import { Effect, Schema } from "effect"
 import { t } from "./context"
@@ -15,6 +17,32 @@ const ProjectIdInput = Schema.toStandardSchemaV1(
 )
 
 export const repositoryInstallationRouter = t.router({
+  coverage: t.procedure
+    .input(
+      Schema.toStandardSchemaV1(RepositoryCoverageInput, {
+        parseOptions: { onExcessProperty: "error" },
+      }),
+    )
+    .query(({ ctx, input }) =>
+      sessionQuery(ctx.request, (userId) =>
+        Effect.flatMap(RepositoryInstallations, (installations) =>
+          installations.coverage(userId, input),
+        ),
+      ),
+    ),
+  recordCoverage: t.procedure
+    .input(
+      Schema.toStandardSchemaV1(RecordRepositoryCoverageInput, {
+        parseOptions: { onExcessProperty: "error" },
+      }),
+    )
+    .mutation(({ ctx, input }) =>
+      sessionQuery(ctx.request, (userId) =>
+        Effect.flatMap(RepositoryInstallations, (installations) =>
+          installations.recordCoverage(userId, input),
+        ),
+      ),
+    ),
   list: t.procedure
     .input(ProjectIdInput)
     .query(({ ctx, input }) =>

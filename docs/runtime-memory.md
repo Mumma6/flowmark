@@ -391,6 +391,16 @@ both discovery and fixture readiness as `unknown`. A supplied label cannot
 establish either state. The pure fixture evaluator remains available to local
 contract fixtures, separate from the authorized public read.
 
+Studio Coverage reads installation cold start and the latest stored assessment
+for each question. A project owner can record an assessment through
+`repositoryInstallation.recordCoverage` with the installation, accepted
+deployment ID and the same coverage inputs. Flowmark validates the receipt and
+recomputes the status from its scoped observations. The stored summary includes
+the status, limitation and revision context. Population and case handles stay
+out of the summary. The diagnostic MCP read keeps its existing permissions.
+The `question` query parameter filters these rows. The only pull request links
+come from stored installation records.
+
 ### Stored release evaluation
 
 `evaluate_release` requires `version: 2`, a reviewed question declaration, a

@@ -1,10 +1,84 @@
 "use client"
 
-import { Card, CardContent, CardHeader, CardTitle } from "@flowmark/ui"
+import { Badge, Card, CardContent, CardHeader, CardTitle } from "@flowmark/ui"
+import type { AppRouter } from "@flowmark/server/trpc"
+import type { inferRouterOutputs } from "@trpc/server"
 import { useQuery } from "@tanstack/react-query"
 import { useSyncExternalStore } from "react"
 import { useTRPCClient } from "../../platform/api-trpc"
 import { DataState } from "../../shared/dashboard-components"
+import { authClient } from "../../auth/auth-client"
+import { isAuthorizationFailure } from "../../auth/session-recovery"
+
+type ExactCitation = Extract<
+  inferRouterOutputs<AppRouter>["run"]["citation"],
+  { status: "exact" }
+>
+
+export function RuntimeCitationContext({
+  revisionClasses,
+  lessons,
+}: Pick<ExactCitation, "revisionClasses" | "lessons">) {
+  return (
+    <>
+      {revisionClasses?.length ? (
+        <div className="grid gap-2 text-sm">
+          <ul
+            className="flex flex-wrap gap-2"
+            aria-label="Sample revision classes"
+          >
+            {revisionClasses.map((value) => (
+              <li key={value}>
+                <Badge variant="outline">{value}</Badge>
+              </li>
+            ))}
+          </ul>
+          {revisionClasses.includes("reported-current") && (
+            <p className="text-muted-foreground">
+              This was the latest accepted deployment receipt for the binding
+              and environment at selection time. The serving interval remains
+              unknown.
+            </p>
+          )}
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          The sealed sample has no recorded revision class.
+        </p>
+      )}
+      {lessons?.length ? (
+        <section aria-label="Reviewed lessons" className="grid gap-3">
+          <h2 className="text-lg font-semibold">Reviewed lessons</h2>
+          <ul className="grid gap-3">
+            {lessons.map((lesson) => (
+              <li
+                key={lesson.id}
+                className="grid gap-2 rounded-md border p-3 text-sm"
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="break-all font-medium">{lesson.id}</span>
+                  <Badge variant="outline">{lesson.status}</Badge>
+                </div>
+                {lesson.status === "reviewed-constraint" && (
+                  <>
+                    <p>{lesson.statement}</p>
+                    <p className="text-muted-foreground">
+                      Regression test{" "}
+                      <code className="break-all">{lesson.test}</code>
+                    </p>
+                  </>
+                )}
+                {lesson.status === "stale" && lesson.staleReason && (
+                  <p className="text-muted-foreground">{lesson.staleReason}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  )
+}
 
 function subscribe(onChange: () => void) {
   window.addEventListener("hashchange", onChange)
@@ -18,20 +92,35 @@ export function RuntimeCitation() {
     () => "",
   )
   const client = useTRPCClient()
+  const identity = authClient.useSession()
+  const session = identity.data?.session.id
   const citation = useQuery({
-    queryKey: ["runtime-citation", handle],
+    queryKey: ["runtime-citation", session, handle],
     queryFn: ({ signal }) => client.run.citation.mutate({ handle }, { signal }),
-    enabled: handle.length > 0,
+    enabled: handle.length > 0 && Boolean(session),
     gcTime: 0,
     retry: false,
+    refetchInterval: 30_000,
   })
-  const result = citation.data
+  const forbidden =
+    isAuthorizationFailure(citation.error) ||
+    (handle.length > 0 && !identity.isPending && !session)
+  const result = forbidden || citation.error ? undefined : citation.data
 
   return (
     <section className="mx-auto grid w-full max-w-4xl gap-6 p-6">
       <h1 className="text-2xl font-semibold">Cited runtime evidence</h1>
       {!handle && <p>Open the complete citation link from the pull request.</p>}
-      <DataState pending={citation.isLoading} error={citation.error} />
+      {forbidden ? (
+        <p role="alert">
+          Forbidden. This account cannot open the cited evidence.
+        </p>
+      ) : (
+        <DataState
+          pending={identity.isPending || citation.isLoading}
+          error={citation.error}
+        />
+      )}
       {result?.status === "expired-or-invalid" && (
         <p>
           Expired. This citation is no longer valid. Ask the agent for a fresh
@@ -62,6 +151,10 @@ export function RuntimeCitation() {
               <p>The original sample was incomplete.</p>
             )}
           </div>
+          <RuntimeCitationContext
+            revisionClasses={result.revisionClasses}
+            lessons={result.lessons}
+          />
           {result.examples.map((example) => (
             <Card key={example.runId}>
               <CardHeader>
@@ -93,17 +186,7 @@ export function RuntimeCitation() {
                         </time>
                         {observation.kind === "loss" ? (
                           <p>{observation.count} observations reported lost</p>
-                        ) : (
-                          <ul className="grid gap-1 text-muted-foreground">
-                            {observation.references.map(
-                              ({ kind, namespace, digest }, index) => (
-                                <li className="break-all" key={index}>
-                                  {kind} · {namespace} · {digest}
-                                </li>
-                              ),
-                            )}
-                          </ul>
-                        )}
+                        ) : null}
                       </li>
                     ),
                   )}

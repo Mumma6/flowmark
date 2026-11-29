@@ -22,11 +22,13 @@ export function reviewedLessons(
   change: ChangeContext,
   candidates: readonly Candidate[],
   mappings: readonly DeployedArtifactMapping[],
+  lessonIds?: readonly string[],
 ) {
   const matches = Array.flatMap(candidates, (candidate) => {
     const { deployment, probe, strength, otherRevision } = candidate
     return Array.filterMap(deployment.manifest.lessons ?? [], (lesson) => {
       if (
+        (lessonIds !== undefined && !lessonIds.includes(lesson.id)) ||
         lesson.repository !== deployment.manifest.repository ||
         lesson.behaviorId !== probe.behaviorId ||
         lesson.probeId !== probe.probeId

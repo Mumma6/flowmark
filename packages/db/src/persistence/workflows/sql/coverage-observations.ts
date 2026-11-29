@@ -31,6 +31,8 @@ export const coverageObservationSql = (
     AND e.occurred_at >= ${query.startedAt}::timestamptz
     AND e.occurred_at < ${query.endedAt}::timestamptz
     AND e.runtime_observation #>> '{observation,probe,artifactDigest}' = ${query.artifactDigest}
+    ${query.bindingId === undefined ? sql`` : sql`AND e.runtime_observation #>> '{observation,probe,bindingId}' = ${query.bindingId}`}
+    ${query.deploymentId === undefined ? sql`` : sql`AND e.runtime_observation #>> '{observation,probe,deploymentId}' = ${query.deploymentId}`}
     AND e.runtime_observation #>> '{binding,environment}' = ${query.environment}
     AND e.runtime_observation #>> '{binding,behaviorRevision}' = ${query.behaviorRevision}
     AND e.runtime_observation #>> '{binding,status}' = 'bound'

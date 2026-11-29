@@ -2,9 +2,11 @@ import type {
   DeployedArtifactMapping,
   RuntimeQuestionEvidence,
 } from "@flowmarkdev/core"
+import { questionProbeIds } from "@flowmarkdev/core"
 import { Cache, Effect, Option, Result } from "effect"
 import type { ProjectReader } from "../models/project-reader.js"
 import { reviewedLessons } from "../models/reviewed-lessons.js"
+import { classifyQuestionEvidence } from "../models/revision-class.js"
 import { sealQuestionCaseCitation } from "./runtime-citations.js"
 import { selectQuestionEvidence } from "./select-question-evidence.js"
 
@@ -16,11 +18,13 @@ export const assessReviewedLessons = Effect.fn("assessReviewedLessons")(
     readonly change: Parameters<typeof reviewedLessons>[0]
     readonly candidates: Parameters<typeof reviewedLessons>[1]
     readonly mappings: Parameters<typeof reviewedLessons>[2]
+    readonly lessonIds?: readonly string[]
   }) {
     const { items, truncated } = reviewedLessons(
       input.change,
       input.candidates,
       input.mappings,
+      input.lessonIds,
     )
     // Changing the examples window cannot make a retained contrary case disappear.
     const evidenceWindow = {
@@ -79,6 +83,11 @@ export const assessReviewedLessons = Effect.fn("assessReviewedLessons")(
                   selection,
                   evidenceWindow,
                   observed,
+                  classifyQuestionEvidence({
+                    deployment: selection.deployment,
+                    mappings: input.mappings,
+                    probeIds: questionProbeIds(question),
+                  }),
                 ),
               }),
             })
