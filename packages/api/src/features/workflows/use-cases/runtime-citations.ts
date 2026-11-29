@@ -7,10 +7,16 @@ import {
 import {
   RuntimeLessonSchema,
   RuntimeProbeReferenceSchema,
+  questionProbeIds,
+  type RuntimeQuestionEvidence,
 } from "@flowmarkdev/core"
 import { Effect, Schema } from "effect"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
 import { User, type ProjectReader } from "../models/project-reader.js"
+import type {
+  QuestionEvidenceSelection,
+  SelectedQuestionCase,
+} from "./select-question-evidence.js"
 
 const Uuid = Schema.String.check(Schema.isUUID())
 const CitationSelection = Schema.Struct({
@@ -69,6 +75,48 @@ export function sealRuntimeCitation(
     "." +
     Buffer.concat([nonce, cipher.getAuthTag(), encrypted]).toString("base64url")
   )
+}
+
+export function sealQuestionCaseCitation(
+  secret: string,
+  projectId: string,
+  question: RuntimeQuestionEvidence,
+  selection: Pick<QuestionEvidenceSelection, "deployment" | "selection">,
+  window: Pick<CitationSelection, "startedAfter" | "startedBefore">,
+  observed: SelectedQuestionCase,
+) {
+  const { deployment } = selection
+  const [firstProbe, secondProbe] = questionProbeIds(question)
+  return sealRuntimeCitation(secret, {
+    projectId,
+    probe: {
+      bindingId: deployment.bindingId,
+      deploymentId: deployment.deploymentId,
+      artifactDigest: deployment.manifest.artifactDigest,
+      probeId: firstProbe,
+    },
+    relatedProbeIds: [secondProbe],
+    revision: deployment.manifest.revision,
+    environment: deployment.environment,
+    startedAfter: window.startedAfter,
+    startedBefore: window.startedBefore,
+    asOf: Date.now(),
+    matchedRuns: selection.selection.eligibleRuns,
+    sampleIncomplete: selection.selection.truncated,
+    examples: [
+      {
+        runId: observed.runId,
+        startedAt: observed.startedAt,
+        status: observed.status,
+        outcome: observed.outcome,
+        selection:
+          observed.distinction === "same-change"
+            ? "representative"
+            : "contrasting",
+        eventIds: observed.eventIds,
+      },
+    ],
+  })
 }
 
 function openRuntimeCitation(secret: string, handle: string) {

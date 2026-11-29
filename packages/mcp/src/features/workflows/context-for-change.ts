@@ -6,14 +6,14 @@ import {
   classifyQuestionEvidence,
   rankChangeMappings,
   revisionClassNote,
-  reviewedLessons,
+  assessReviewedLessons,
+  sealQuestionCaseCitation,
   sealRuntimeCitation,
   RuntimeQuestionSchema,
   selectQuestionEvidence,
   type AuthorizeAgentRead,
   type DeployedArtifactMapping,
   type ProjectReader,
-  type QuestionEvidenceSelection,
   questionProbeIds,
   type RuntimeQuestion,
   type SelectedQuestionCase,
@@ -95,52 +95,6 @@ const deploymentForQuestion = (
     () => Array.head(scoped),
   )
 }
-
-const questionCitation = (
-  issuer: string,
-  secret: string,
-  projectId: string,
-  question: RuntimeQuestion,
-  deployment: QuestionEvidenceSelection["deployment"],
-  window: { readonly startedAfter: string; readonly startedBefore: string },
-  observed: SelectedQuestionCase,
-  eligibleRuns: number,
-  truncated: boolean,
-) =>
-  new URL(
-    "/runs/citation#" +
-      sealRuntimeCitation(secret, {
-        projectId,
-        probe: {
-          bindingId: deployment.bindingId,
-          deploymentId: deployment.deploymentId,
-          artifactDigest: deployment.manifest.artifactDigest,
-          probeId: questionProbeIds(question)[0],
-        },
-        relatedProbeIds: [questionProbeIds(question)[1]],
-        revision: deployment.manifest.revision,
-        environment: deployment.environment,
-        startedAfter: window.startedAfter,
-        startedBefore: window.startedBefore,
-        asOf: Date.now(),
-        matchedRuns: eligibleRuns,
-        sampleIncomplete: truncated,
-        examples: [
-          {
-            runId: observed.runId,
-            startedAt: observed.startedAt,
-            status: observed.status,
-            outcome: observed.outcome,
-            selection:
-              observed.distinction === "same-change"
-                ? "representative"
-                : "contrasting",
-            eventIds: [...observed.eventIds],
-          },
-        ],
-      }),
-    issuer,
-  ).href
 
 const readCases = Effect.fn("ContextForChange.readCases")(function* (
   reader: ProjectReader,
@@ -275,12 +229,30 @@ export const contextForChangeForMcp: (
       scope,
     )
     const ranked = rankChangeMappings(input, mappings)
-    const lessons = reviewedLessons(input, ranked.candidates)
     const citationSecret = yield* readAuthSecret().pipe(
       Effect.mapError(
         () =>
           new McpToolReadError({
             reason: "Runtime citations are not configured.",
+          }),
+      ),
+    )
+    const window = {
+      startedAfter: input.startedAfter,
+      startedBefore: input.startedBefore,
+    }
+    const lessons = yield* assessReviewedLessons({
+      reader,
+      projectId: input.projectId,
+      citationSecret,
+      change: input,
+      candidates: ranked.candidates,
+      mappings,
+    }).pipe(
+      Effect.mapError(
+        () =>
+          new McpToolReadError({
+            reason: "Reviewed lessons could not be read.",
           }),
       ),
     )
@@ -512,20 +484,18 @@ export const contextForChangeForMcp: (
                     item.distinction === "same-change"
                       ? ("supporting" as const)
                       : ("contrary" as const),
-                  citation: questionCitation(
+                  citation: new URL(
+                    "/runs/citation#" +
+                      sealQuestionCaseCitation(
+                        citationSecret,
+                        input.projectId,
+                        question,
+                        selected,
+                        window,
+                        item,
+                      ),
                     identity.issuer,
-                    citationSecret,
-                    input.projectId,
-                    question,
-                    selected.deployment,
-                    {
-                      startedAfter: input.startedAfter,
-                      startedBefore: input.startedBefore,
-                    },
-                    item,
-                    selected.selection.eligibleRuns,
-                    selected.selection.truncated,
-                  ),
+                  ).href,
                 }
           resolvedQuestionEvidence = {
             questionId: question.id,
@@ -582,6 +552,7 @@ export const contextForChangeForMcp: (
         description: [
           "Mappings identify candidates. Examples are a bounded sample of observed events and do not establish current traffic or the intended behavior.",
           revisionClassNote(truncated),
+          "Lesson contradiction checks sample retained evidence within receipt and execution scan limits, independently of the requested examples window.",
         ].join(" "),
       },
     }

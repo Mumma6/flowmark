@@ -2,6 +2,10 @@ import { Schema } from "effect"
 
 export const RUNTIME_OBSERVATION_CAPABILITY = "runtime-observations-v1"
 
+export const RuntimeSourceRevisionSchema = Schema.String.check(
+  Schema.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
+)
+
 export const RuntimeReferenceKindSchema = Schema.Literals([
   "entity",
   "change",

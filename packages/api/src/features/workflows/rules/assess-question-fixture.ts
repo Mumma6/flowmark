@@ -1,6 +1,6 @@
 import type {
   DeployedArtifactMapping,
-  RuntimeQuestion,
+  RuntimeQuestionEvidence,
   RuntimeQuestionCheck,
   StoredRuntimeObservation,
   confirmationQuestionCases,
@@ -13,6 +13,15 @@ type FixtureCase =
   | (typeof runtimeQuestionCases)[number]
   | (typeof confirmationQuestionCases)[number]
 type Status = "verified" | "missing" | "stale" | "failed" | "excluded"
+type ObservationScope = Pick<
+  RuntimeQuestionCheck,
+  | "bindingId"
+  | "deploymentId"
+  | "artifactDigest"
+  | "sourceRevision"
+  | "allowedChangeNamespaces"
+  | "environment"
+>
 
 export const fixtureReadiness = (
   status: Status,
@@ -26,7 +35,7 @@ export const fixtureReadiness = (
 }
 
 export function verifyQuestionCase(
-  input: RuntimeQuestionCheck,
+  input: ObservationScope & { readonly question: RuntimeQuestionEvidence },
   mapping: Pick<DeployedArtifactMapping, "manifestDigest" | "environment">,
   fixtureCase: FixtureCase,
   observations: ReadonlyArray<StoredRuntimeObservation>,
@@ -183,7 +192,7 @@ const changeDigests = (
 
 function verifyConfirmationCase(
   question: Extract<
-    RuntimeQuestion,
+    RuntimeQuestionEvidence,
     { predicate: "confirmation-for-same-change" }
   >,
   fixtureCase: FixtureCase,
@@ -310,30 +319,11 @@ export const questionRecommendedAction = (reason: string) =>
 /** Classify live observations against a supported runtime question. */
 export function classifyQuestionDistinction(
   observations: ReadonlyArray<StoredRuntimeObservation>,
-  question: RuntimeQuestion,
-  input: Pick<
-    RuntimeQuestionCheck,
-    | "bindingId"
-    | "deploymentId"
-    | "artifactDigest"
-    | "sourceRevision"
-    | "allowedChangeNamespaces"
-    | "environment"
-  >,
+  question: RuntimeQuestionEvidence,
+  input: ObservationScope,
   mapping: Pick<DeployedArtifactMapping, "manifestDigest" | "environment">,
 ): QuestionDistinction {
-  const check = {
-    question,
-    questionId: question.id,
-    questionRevision: question.revision,
-    fixture: question.fixture,
-    allowedChangeNamespaces: input.allowedChangeNamespaces,
-    environment: input.environment,
-    bindingId: input.bindingId,
-    deploymentId: input.deploymentId,
-    artifactDigest: input.artifactDigest,
-    sourceRevision: input.sourceRevision,
-  } as RuntimeQuestionCheck
+  const check = { ...input, question }
   if (question.predicate === "confirmation-for-same-change") {
     const linked = verifyQuestionCase(check, mapping, "linked", observations)
     if (linked.status === "verified") {

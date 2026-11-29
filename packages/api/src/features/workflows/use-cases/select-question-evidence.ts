@@ -1,6 +1,6 @@
 import type {
   DeployedArtifactMapping,
-  RuntimeQuestion,
+  RuntimeQuestionEvidence,
   StoredRuntimeObservation,
 } from "@flowmarkdev/core"
 import { questionProbeIds } from "@flowmarkdev/core"
@@ -53,7 +53,7 @@ export type QuestionEvidenceSelection = Readonly<{
 
 const probeSitesDeclared = (
   deployment: DeployedArtifactMapping,
-  question: RuntimeQuestion,
+  question: RuntimeQuestionEvidence,
 ) =>
   Array.every(questionProbeIds(question), (probeId) =>
     Array.some(
@@ -104,13 +104,14 @@ export const selectQuestionEvidence: (
   reader: ProjectReader,
   window: { readonly startedAfter: string; readonly startedBefore: string },
   deployment: DeployedArtifactMapping,
-  question: RuntimeQuestion,
+  question: RuntimeQuestionEvidence,
+  mode?: "contrary-only",
 ) => Effect.Effect<
   QuestionEvidenceSelection,
   QuestionEvidenceError,
   GetProjectWorkflowData
 > = Effect.fn("selectQuestionEvidence")(
-  function* (reader, window, deployment, question) {
+  function* (reader, window, deployment, question, mode) {
     const reads = yield* GetProjectWorkflowData
     if (!probeSitesDeclared(deployment, question)) {
       return {
@@ -294,6 +295,7 @@ export const selectQuestionEvidence: (
         examinedRuns >= RECENT_CONTEXT_SAMPLE
       if (
         foundBoth ||
+        (mode === "contrary-only" && differentChange !== null) ||
         page.nextCursor === null ||
         examinedRuns >= QUESTION_SCAN_CAP
       ) {

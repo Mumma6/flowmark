@@ -1,3 +1,4 @@
+import type { DeployedArtifactMapping, RuntimeLesson } from "@flowmarkdev/core"
 import { Array, Match, Option, Result, pipe } from "effect"
 import {
   diffTouchesPaths,
@@ -8,9 +9,16 @@ import {
 type Candidate = ReturnType<typeof rankChangeMappings>["candidates"][number]
 const lessonLimit = 5
 
+const sameLessonRevision = (left: RuntimeLesson, right: RuntimeLesson) =>
+  left.id === right.id &&
+  left.revision === right.revision &&
+  left.sourceRevision === right.sourceRevision &&
+  left.questionRevision === right.questionRevision
+
 export function reviewedLessons(
   change: ChangeContext,
   candidates: readonly Candidate[],
+  mappings: readonly DeployedArtifactMapping[],
 ) {
   const matches = Array.flatMap(candidates, (candidate) => {
     const { deployment, probe, strength, otherRevision } = candidate
@@ -43,14 +51,77 @@ export function reviewedLessons(
       return Option.match(match, {
         onNone: () => Result.fail(undefined),
         onSome: (matchReason) => {
+          const peers = Array.filter(
+            mappings,
+            (receipt) =>
+              receipt.bindingId === deployment.bindingId &&
+              receipt.environment === deployment.environment,
+          )
+          const firstReview = Array.reduce(
+            peers,
+            deployment.receivedAt,
+            (first, receipt) =>
+              receipt.receivedAt < first &&
+              receipt.manifest.lessons?.some((entry) =>
+                sameLessonRevision(entry, lesson),
+              )
+                ? receipt.receivedAt
+                : first,
+          )
+          const laterReceipts = Array.filter(
+            peers,
+            (receipt) => receipt.receivedAt > firstReview,
+          )
+          if (
+            laterReceipts.some(({ manifest }) =>
+              manifest.retiredLessonIds?.includes(lesson.id),
+            )
+          ) {
+            return Result.fail(undefined)
+          }
+          const newest = peers[0] ?? deployment
+          const historical = newest.receivedAt > deployment.receivedAt
+          const requestedHistorical =
+            historical && change.revision === deployment.manifest.revision
+          const latestProbe = newest.manifest.probes.find(
+            ({ probeId }) => probeId === lesson.probeId,
+          )
+          const changedBehavior =
+            lesson.behaviorRevision !== probe.behaviorRevision ||
+            (!requestedHistorical &&
+              latestProbe !== undefined &&
+              (latestProbe.behaviorId !== lesson.behaviorId ||
+                latestProbe.behaviorRevision !== lesson.behaviorRevision))
+          const changedQuestion =
+            !requestedHistorical &&
+            [deployment, ...laterReceipts].some(
+              ({ manifest }) =>
+                manifest.questionRevisions?.some(
+                  ({ id, revision }) =>
+                    id === lesson.questionId &&
+                    revision > lesson.questionRevision,
+                ) ||
+                manifest.lessons?.some(
+                  (entry) =>
+                    entry.questionId === lesson.questionId &&
+                    entry.questionRevision > lesson.questionRevision,
+                ),
+            )
+          const staleReason = changedBehavior
+            ? ("behavior-revision-changed" as const)
+            : changedQuestion
+              ? ("question-revision-changed" as const)
+              : null
           const status = Match.value({
-            revisionMatches:
-              lesson.behaviorRevision === probe.behaviorRevision &&
-              !otherRevision,
+            stale: staleReason !== null,
+            historical,
+            otherRevision,
             strength,
           }).pipe(
+            Match.when({ stale: true }, () => "stale" as const),
+            Match.when({ historical: true }, () => "historical" as const),
             Match.when(
-              { revisionMatches: false },
+              { otherRevision: true },
               () => "unmatched-revision" as const,
             ),
             Match.whenOr(
@@ -61,20 +132,12 @@ export function reviewedLessons(
             Match.orElse(() => "uncertain-mapping" as const),
           )
           return Result.succeed({
-            id: lesson.id,
-            revision: lesson.revision,
+            lesson,
+            deployment,
             status,
-            statement:
-              status === "reviewed-constraint" ? lesson.statement : null,
-            test: lesson.test,
-            questionId: lesson.questionId,
-            questionRevision: lesson.questionRevision,
-            evidence: lesson.evidence,
-            sourceRevision: lesson.sourceRevision,
-            manifestRevision: deployment.manifest.revision,
-            bindingId: deployment.bindingId,
-            deploymentId: deployment.deploymentId,
-            probeId: probe.probeId,
+            staleReason,
+            laterReceipts:
+              staleReason || requestedHistorical ? [] : laterReceipts,
             matchReason,
           })
         },
@@ -83,7 +146,9 @@ export function reviewedLessons(
   })
   const selected = Array.dedupeWith(
     matches,
-    (left, right) => left.bindingId === right.bindingId && left.id === right.id,
+    (left, right) =>
+      left.deployment.bindingId === right.deployment.bindingId &&
+      left.lesson.id === right.lesson.id,
   )
   return {
     items: Array.take(selected, lessonLimit),

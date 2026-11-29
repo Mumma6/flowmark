@@ -258,6 +258,7 @@ export {
 export {
   RUNTIME_CITATION_MAX_LENGTH,
   resolveRuntimeCitation,
+  sealQuestionCaseCitation,
   sealRuntimeCitation,
 } from "./features/workflows/use-cases/runtime-citations.js"
 
@@ -346,4 +347,4 @@ export {
   proposeRuntimeLesson,
 } from "./features/workflows/use-cases/propose-lesson.js"
 
-export { reviewedLessons } from "./features/workflows/models/reviewed-lessons.js"
+export { assessReviewedLessons } from "./features/workflows/use-cases/assess-reviewed-lessons.js"
