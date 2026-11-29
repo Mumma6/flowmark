@@ -22,19 +22,23 @@ what to fix, and what to test. Production history can inform that decision.
 It can show which paths actually ran, which attempts belonged together, and
 which outcomes arrived after the original execution ended.
 
-We’re building Flowmark so an agent can start with a ticket, diff, file or
-symbol and retrieve the production cases that matter for its next change.
-The team sets intent and approves the change. The agent uses the evidence to
-implement and test it. Once the application runs again, its observations
-become evidence for future agents.
+- **Connect.** Grant the agent diagnostic access in Studio Connections and
+  bind the repository, service and environment when deployment evidence is needed.
+- **Understand.** Call MCP `context_for_change` with a ticket, diff, file or
+  symbol. Open the cited case in Studio Evidence.
+- **Improve Memory.** Inspect a stored gap in Coverage. Review the agent’s
+  proposed observation or lesson with the application change.
+- **Verify Changes.** Turn a contrary case into a regression test and use
+  `evaluate_release` to check stored observations for selected deployments.
 
-Authorized agents can already use MCP to find and inspect recorded executions.
-Automatic retrieval from a code change is in development.
+The team chooses collection policy and approves changes. The SDK observes work
+the application owns. Coverage depends on retained evidence and a usable
+population. An installation can prepare bootstrap files even when a repository
+writer is unavailable.
 
 ## Start here
 
 - [Connect a coding agent to Flowmark via MCP](https://docs.flowmark.dev/docs/mcp)
-
 - [Product definition and target agent tools](docs/product.md)
 - [Using runtime memory in the software factory](docs/agent-workflow.md)
 - [Runtime evidence and coverage](docs/runtime-memory.md)
@@ -44,7 +48,7 @@ Automatic retrieval from a code change is in development.
 ## Documentation
 
 - [flowmark.dev](https://flowmark.dev) — product
-- [app.flowmark.dev](https://app.flowmark.dev) — dashboard
+- [app.flowmark.dev](https://app.flowmark.dev) — Studio
 - [docs.flowmark.dev](https://docs.flowmark.dev) — guides and SDK reference
 - [api.flowmark.dev](https://api.flowmark.dev) — API
 - [`@flowmarkdev/node`](https://www.npmjs.com/package/@flowmarkdev/node) — npm

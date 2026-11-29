@@ -53,6 +53,19 @@ configuration/context can throw when starting the run. Standalone scripts own a
 separate Node client; pass a Flow into shared business logic.
 See [Next.js integration](/docs/nextjs).
 
+## Deployment binding
+
+Node and Next.js accept a `deployment` client option. Set its `bindingId`,
+`deploymentId`, `artifactDigest` and `probeId` to values from the runtime's
+build and deployment configuration. A complete valid configuration makes the
+ordinary workflow start report the deployment observation. Incomplete values
+or `enabled: false` leave ordinary workflow telemetry unbound.
+
+Flowmark checks the observation against the project's accepted receipt and
+artifact manifest. The binding identifies the reported emitter. Use the
+runtime rules in [coverage and release verification](/docs/concepts/insights)
+when deciding which deployments to compare.
+
 ## Browser
 
 ```ts

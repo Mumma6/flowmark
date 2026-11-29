@@ -1,20 +1,41 @@
 ---
 title: Application memory for coding agents
-description: Give your coding agent the production cases its next change needs to handle.
+description: Use recorded application behavior to make and verify your next code change.
 ---
 
-**Flowmark is application memory for AI-native software teams.** Your agent reads the code to understand what could happen. Flowmark records what the application reported when it ran, including partial results, retries and later confirmations.
+Start with the ticket, diff, file or symbol you plan to change. Ask your coding
+agent to call `context_for_change` for the repository, project and an explicit
+UTC window. Flowmark returns relevant stored application reports, their
+revision context and citations an authorized reviewer can reopen.
 
-## Start with the change
+In a synthetic booking example, two callbacks name the same booking. One
+confirms the original reschedule, and the other belongs to a different change.
+That distinction can turn a plausible deduplication patch into a regression
+test that preserves the second update.
 
-In a synthetic example, two booking callbacks arrive for the same booking. One repeats a change and the other moves the booking again. Seeing both cases can keep an agent from suppressing a legitimate update. Source, execution and provider acknowledgments each answer different questions.
+## Connect → Understand → Improve Memory → Verify Changes
 
-## Use the current agent interface
+1. **Connect.** Approve diagnostic MCP access in [Connections](/docs/mcp).
+   Repository setup binds a GitHub repository, service and environment under
+   explicit collection policy. A bootstrap pull request requires a configured
+   repository writer.
+2. **Understand.** Use `context_for_change` before editing. Read the cited
+   execution in [Evidence](/docs/concepts/dashboard) or with `explain_execution`.
+   Keep observed reports, source inference and reviewed lessons distinct.
+3. **Improve Memory.** Inspect a missing or stale observation in
+   [Coverage](/docs/concepts/insights). A stored gap can inform a repair
+   proposal. Review the instrumentation or lesson in an ordinary pull request.
+4. **Verify Changes.** Turn a contrary case into a regression test. When
+   deployment receipts and relevant cases exist, use `evaluate_release` to
+   check the intended guarantee against stored observations.
 
-Give the coding agent [read-only project access](/docs/mcp). It can use the existing workflow discovery and bounded run reads to find cases, compare peers and inspect the observations that support a decision. If the application needs an observation, the agent can use the [SDK integration guide](/docs/sdk) and verify the emitted result. The application continues to own its work and retries.
+## What the evidence establishes
 
-The planned change-facing interface will accept a ticket, diff, file or symbol directly. Managed repository installation, autonomous repair and release-specific coverage are in development planning. Today's tools and access steps are listed in the [MCP guide](/docs/mcp).
+An application reports its own outcomes. Missing observations leave an answer
+unknown, and a deployment receipt does not establish when an artifact served
+traffic. Local fixture checks and production observations answer different
+questions. The [verification guide](/docs/concepts/insights) describes what
+coverage and release reads can establish today.
 
-## Human controls
-
-Humans define intent, connect and authorize access, set collection policy, protect secrets and merge changes. Studio exposes [project access](/docs/project-access), [account and data controls](/docs/account-data) and an [execution inspector](/docs/concepts/dashboard). A completed run with skipped items is still partial work. Missing telemetry leaves the result unknown.
+People grant access, choose collection policy and approve merges. The
+[SDK](/docs/sdk) observes work the application already owns.
