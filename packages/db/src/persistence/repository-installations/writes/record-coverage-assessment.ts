@@ -11,7 +11,11 @@ import { ProjectReadSubject } from "../../project-access/read-subject.js"
 import { runQuery } from "../../run-query.js"
 
 export const recordCoverageAssessment = Effect.fn("recordCoverageAssessment")(
-  function* (input: typeof assessments.$inferInsert, bindingId: string) {
+  function* (
+    input: typeof assessments.$inferInsert,
+    bindingId: string,
+    generation: string,
+  ) {
     return yield* withActiveProject(
       input.projectId,
       Effect.gen(function* () {
@@ -27,6 +31,7 @@ export const recordCoverageAssessment = Effect.fn("recordCoverageAssessment")(
                   eq(installations.projectId, input.projectId),
                   eq(installations.id, input.installationId),
                   eq(installations.bindingId, bindingId),
+                  eq(installations.generation, generation),
                   ne(installations.status, "revoked"),
                 ),
               )
