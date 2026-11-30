@@ -109,6 +109,49 @@ Each installation declares explicit collection policy: allowed reference
 namespaces (`kind:namespace`), retention window (1–90 days), max event byte
 budget, overhead budget (1–100 ms), rate budget, and `allowRawPayloads: false`.
 
+Policy fields have different enforcement boundaries:
+
+| Field                     | Current behavior                                                                                                                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `allowedNamespaces`       | At acceptance, every reference on a server observation targeting an installed binding must match both kind and namespace. The SDK filters at origin too.                                                                          |
+| `maxEventBytes`           | Acceptance checks the UTF-8 JSON byte size of the decoded workflow event, including its ordinary fields, against the current installation limit. The existing global HTTP envelope limit also applies.                            |
+| `allowRawPayloads: false` | The emitter sends scoped HMAC digests, never raw reference values. Installed observations must match the closed observation shape. This is not a general redaction guarantee for application-owned ordinary telemetry properties. |
+| `maxOverheadMs`           | A declared measurement budget; no per-installation runtime limiter or latency guarantee. Measure emitter overhead in the application's fixture.                                                                                   |
+| `maxEventsPerMinute`      | A declared collection budget; no per-installation rate enforcement. Existing ingress and browser quotas retain their own scope.                                                                                                   |
+| `retentionDays`           | A declared intended window. Per-installation scheduled physical cleanup remains deferred; it is not an expiry or deletion guarantee. Existing read grants, citation expiry and explicit erasure retain their own boundaries.      |
+
+Pending-verification installations accept permitted observations so verification
+can run. Acceptance holds a shared installation lock through persistence;
+revocation refuses subsequent observations for that binding, and reconnect's
+current policy governs subsequent acceptance. Accepted historical evidence is
+not reclassified by a policy edit. A duplicate accepted envelope acknowledges
+its original outcome rather than admitting new data. Standalone deployment
+bindings without an installation policy and legacy unbound telemetry retain
+their existing behavior. Browser observations cannot attest bound evidence.
+Policy violations keep the existing invalid-input response class and persist no
+observation; rejected delivery must be inspected through SDK diagnostics.
+
+An enabled `createRuntimeObservationEmitter` with a short/missing key, invalid
+namespace configuration or an explicitly incomplete probe reports a bounded
+`FlowmarkObservationError` through the client's instrumentation callback,
+`deliveryHealth()` and explicit `flush()`/`shutdown()`. Invalid supplied reference values
+and invalid loss counts also produce diagnostics. An absent probe retains
+supported unbound emission; `enabled: false` is an intentional silent no-op.
+Generated service helpers keep missing required deployment configuration visible
+instead of silently disabling capture. Diagnostics contain no key or raw
+reference, and callback failure does not replace the application's result or
+original error.
+
+Valid reference-free observations remain recordable as counterexamples of a
+missing link; an empty reference list is not itself a capture failure.
+A reference-free deployment marker can bind an ordinary run, but cannot alone
+verify a semantic probe. Disposable readback requires a nonempty permitted
+reference and rejects reported capture loss. Supply `requiredReference` to
+`verifyDisposableReadback` to require the exact kind, namespace and digest from
+the reviewed fixture; a different reference cannot satisfy that check. Omitting
+it preserves existing callers that verify any permitted nonempty reference.
+The returned verified event IDs exclude reference-free markers.
+
 Reconnecting creates a new internal installation generation and atomically
 rotates the deployment attestation token. It clears current verification, PR
 references and coverage assessments, and revokes the previously linked delegated

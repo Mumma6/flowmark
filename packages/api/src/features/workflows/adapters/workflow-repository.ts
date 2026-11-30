@@ -5,7 +5,7 @@ import {
   isReadStatementTimeout,
   publicStorageFailure,
 } from "../../public-reads/errors.js"
-import { Effect, Layer, Option, Redacted } from "effect"
+import { Effect, Layer, Match, Option, Redacted } from "effect"
 import { WorkflowStore, hashApiKey } from "@flowmark/db/persistence"
 import {
   persist,
@@ -115,10 +115,22 @@ export const WorkflowRepositoryLive = Layer.effect(
                 IngestionRejected: (error) =>
                   Effect.fail(
                     new InvalidInput({
-                      cause:
-                        error.reason === "HistoricalStart"
-                          ? "New run starts must be later than the project erasure boundary."
-                          : "Project or ingestion credential is no longer available.",
+                      cause: Match.value(error.reason).pipe(
+                        Match.when(
+                          "HistoricalStart",
+                          () =>
+                            "New run starts must be later than the project erasure boundary.",
+                        ),
+                        Match.when(
+                          "ObservationPolicy",
+                          () =>
+                            "Runtime observation violates the current installation collection policy.",
+                        ),
+                        Match.orElse(
+                          () =>
+                            "Project or ingestion credential is no longer available.",
+                        ),
+                      ),
                     }),
                   ),
               }),

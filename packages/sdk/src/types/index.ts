@@ -47,6 +47,7 @@ export interface DeliveryHealth {
   readonly failed: number
   readonly lastFailure: {
     readonly type:
+      | "FlowmarkObservationError"
       | "FlowmarkExpectationError"
       | "WorkflowTransportError"
       | "WorkflowEventValidationError"

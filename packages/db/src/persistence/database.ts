@@ -18,7 +18,10 @@ export class MissingRunError extends Data.TaggedError("MissingRunError")<{
 
 export class IngestionRejected extends Data.TaggedError("IngestionRejected")<{
   readonly reason:
-    "ProjectUnavailable" | "CredentialRevoked" | "HistoricalStart"
+    | "ProjectUnavailable"
+    | "CredentialRevoked"
+    | "HistoricalStart"
+    | "ObservationPolicy"
 }> {}
 
 export const hashApiKey = (key: string) =>

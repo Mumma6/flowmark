@@ -1735,3 +1735,103 @@ it("does not record completion if owner authority is denied after the last API c
   expect(harness.github.listPullRequests()).toHaveLength(1)
   expect(harness.storedInstallation(id)?.prUrl).toBeNull()
 })
+
+describe("semantic installation verification", () => {
+  it.each(["empty", "wrong", "correct", "loss"] as const)(
+    "checks the required reference: %s",
+    async (variant) => {
+      const requiredReference = {
+        kind: "change" as const,
+        namespace: "reschedule",
+        digest: `hmac-sha256:${"f".repeat(64)}`,
+      }
+      const harness = makeHarness({
+        observations: [
+          {
+            binding: {
+              status: "bound",
+              revision: SOURCE_REVISION,
+              manifestDigest: MANIFEST_DIGEST,
+              behaviorId: "booking.reschedule",
+              behaviorRevision: "1",
+              environment: "production",
+            },
+            observation:
+              variant === "loss"
+                ? {
+                    kind: "loss",
+                    count: 1,
+                    probe: {
+                      bindingId: BINDING_ID,
+                      deploymentId: "deploy-1",
+                      artifactDigest: ARTIFACT_DIGEST,
+                      probeId: "bootstrap.probe",
+                    },
+                  }
+                : {
+                    kind: "observation",
+                    probe: {
+                      bindingId: BINDING_ID,
+                      deploymentId: "deploy-1",
+                      artifactDigest: ARTIFACT_DIGEST,
+                      probeId: "bootstrap.probe",
+                    },
+                    references:
+                      variant === "empty"
+                        ? []
+                        : [
+                            {
+                              ...requiredReference,
+                              digest:
+                                variant === "wrong"
+                                  ? `hmac-sha256:${"e".repeat(64)}`
+                                  : requiredReference.digest,
+                            },
+                          ],
+                  },
+          },
+        ],
+      })
+      const connected = await harness.run(
+        Effect.flatMap(RepositoryInstallations, (service) =>
+          service.connect(OWNER_ID, {
+            projectId: PROJECT_ID,
+            host: "github",
+            runtime: "node",
+            repository: "example/bookings",
+            service: "worker",
+            environment: "production",
+            externalInstallationId: "gh-inst-42",
+            policy,
+          }),
+        ),
+      )
+      expect(Result.isSuccess(connected)).toBe(true)
+      if (Result.isFailure(connected)) {
+        return
+      }
+      const verified = await harness.run(
+        Effect.flatMap(RepositoryInstallations, (service) =>
+          service.verifyDisposableReadback(
+            User({ userId: READER_ID, projectId: PROJECT_ID }),
+            {
+              projectId: PROJECT_ID,
+              installationId: connected.success.installation.id,
+              runId: RUN_ID,
+              deploymentId: "deploy-1",
+              artifactDigest: ARTIFACT_DIGEST,
+              probeId: "bootstrap.probe",
+              requiredReference,
+            },
+          ),
+        ),
+      )
+      expect(Result.isSuccess(verified)).toBe(variant === "correct")
+      if (Result.isFailure(verified)) {
+        expect(verified.failure).toMatchObject({
+          reason: "verification-failed",
+        })
+      }
+    },
+  )
+})

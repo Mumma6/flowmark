@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto"
 import { eq, sql } from "drizzle-orm"
 import { Deferred, Effect, Exit } from "effect"
 import {
@@ -220,6 +220,97 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         }),
       ).rejects.toThrow()
 
+      const requiredReference = {
+        kind: "change" as const,
+        namespace: "reschedule",
+        digest: `hmac-sha256:${createHmac("sha256", referenceKey)
+          .update(JSON.stringify(["change", "reschedule", "C-100"]))
+          .digest("hex")}`,
+      }
+      await expect(
+        readApi.repositoryInstallation.verifyDisposableReadback({
+          projectId,
+          installationId,
+          runId,
+          deploymentId,
+          artifactDigest,
+          probeId,
+          requiredReference: {
+            ...requiredReference,
+            digest: `hmac-sha256:${"0".repeat(64)}`,
+          },
+        }),
+      ).rejects.toThrow()
+      // A valid deployment marker binds the run but proves no semantic reference.
+      const markerClient = createFlowmark({
+        apiUrl: "http://localhost",
+        apiKey: writeKey,
+        environment,
+        deployment: { bindingId, deploymentId, artifactDigest, probeId },
+      })
+      const marker = markerClient.workflow("marker.only")
+      marker.done()
+      await markerClient.shutdown()
+      const markerRuns = await readApi.run.list({
+        workflow: "marker.only",
+        externalId: marker.runId,
+      })
+      const markerRunId = markerRuns.runs[0]!.id
+      await expect(
+        readApi.repositoryInstallation.verifyDisposableReadback({
+          projectId,
+          installationId,
+          runId: markerRunId,
+          deploymentId,
+          artifactDigest,
+          probeId,
+        }),
+      ).rejects.toThrow()
+      // Rejected observations must not leak into an authorized read of the run.
+      const invalidClient = createFlowmark({
+        apiUrl: "http://localhost",
+        apiKey: writeKey,
+        environment,
+      })
+      const invalidFlow = invalidClient.workflow("policy.rejection")
+      await invalidClient.flush()
+      const deniedEventId = randomUUID()
+      const response = await ingest(
+        new Request("http://localhost/v1/events", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${writeKey}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            eventId: deniedEventId,
+            event: {
+              type: "step",
+              workflow: "policy.rejection",
+              runId: invalidFlow.runId,
+              timestamp: new Date().toISOString(),
+              step: "runtime.observation",
+              observation: {
+                kind: "observation",
+                probe: { bindingId, deploymentId, artifactDigest, probeId },
+                references: [{ ...requiredReference, namespace: "private" }],
+              },
+            },
+          }),
+        }),
+      )
+      expect(response.status).toBe(400)
+      invalidFlow.done()
+      await invalidClient.shutdown()
+      const rejectedRun = await readApi.run.list({
+        workflow: "policy.rejection",
+        externalId: invalidFlow.runId,
+      })
+      const rejectedPage = await connection.db.query.workflowEvents.findFirst({
+        where: (events, { eq }) => eq(events.eventId, deniedEventId),
+      })
+      expect(rejectedPage).toBeUndefined()
+      expect(rejectedRun.runs).toHaveLength(1)
       // Authorized diagnostic read verifies the installation and updates cold-start state
       const verified =
         await readApi.repositoryInstallation.verifyDisposableReadback({
@@ -229,6 +320,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           deploymentId,
           artifactDigest,
           probeId,
+          requiredReference,
         })
       expect(verified.installation.status).toBe("active")
       expect(verified.installation.coldStartStatus).toBe(
