@@ -301,6 +301,11 @@ const readMaintenance = Effect.fn("readMaintenance")(function* (
   }
   const { answerability } = yield* assessCoverage(reader, {
     ...observation,
+    evidenceScope: {
+      question,
+      bindingId: current.bindingId,
+      deploymentId: current.deploymentId,
+    },
     questionId: question.id,
     questionRevision: question.revision,
     release: current.manifest.artifactDigest,
@@ -313,7 +318,13 @@ const readMaintenance = Effect.fn("readMaintenance")(function* (
     permittedHandles: [],
   })
   const mature = now >= Date.parse(end) + observation.maturityDelayMs
-  if (moved || !input.trigger || !mature || !answerability.rate) {
+  // A missing link can be repairable even when no case is resolved yet.
+  const populationUsable =
+    answerability.eligible > 0 &&
+    (answerability.status === "observed" ||
+      answerability.status === "partial" ||
+      answerability.status === "waiting-for-eligible-traffic")
+  if (moved || !input.trigger || !mature || !populationUsable) {
     return {
       ...base,
       readiness,
