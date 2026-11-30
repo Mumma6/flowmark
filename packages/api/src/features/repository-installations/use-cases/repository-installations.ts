@@ -464,6 +464,42 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
           })
         }),
 
+        handleNativeWebhookDelivery: Effect.fn(
+          "RepositoryInstallations.handleNativeWebhookDelivery",
+        )(function* (input: {
+          readonly signatureHeader: string | null
+          readonly eventHeader: string | null
+          readonly deliveryHeader: string | null
+          readonly rawBody: Uint8Array
+        }) {
+          yield* hostAdapter.verifyWebhookSignature(
+            input.signatureHeader,
+            input.rawBody,
+          )
+          const event = yield* hostAdapter.decodeWebhookDelivery(
+            input.eventHeader,
+            input.deliveryHeader,
+            input.rawBody,
+          )
+          const outcomes = yield* repo.recordDeliveries(event)
+          // Public webhook receipts expose counts, never protected installation records.
+          return {
+            disposition:
+              outcomes.length === 0
+                ? ("unmatched" as const)
+                : ("processed" as const),
+            affected: outcomes.length,
+            revoked: Array.filter(
+              outcomes,
+              (outcome) => outcome.status === "revoked-now",
+            ).length,
+            duplicates: Array.filter(
+              outcomes,
+              (outcome) => outcome.status === "duplicate",
+            ).length,
+          }
+        }),
+
         handleWebhookDelivery: Effect.fn(
           "RepositoryInstallations.handleWebhookDelivery",
         )(function* (input: {

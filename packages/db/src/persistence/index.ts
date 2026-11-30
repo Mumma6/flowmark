@@ -124,6 +124,7 @@ export { DeploymentStore } from "./runtime-deployment/deployment-store.js"
 export { RepositoryInstallationStore } from "./repository-installations/repository-installation-store.js"
 export type {
   RecordInstallationDeliveryInput,
+  RecordInstallationDeliveriesInput,
   RecordInstallationDeliveryOutcome,
   RecordInstallationPrInput,
   StoredRepositoryInstallation,

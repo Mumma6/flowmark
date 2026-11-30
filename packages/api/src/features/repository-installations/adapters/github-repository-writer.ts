@@ -1,3 +1,4 @@
+import { decodeGitHubInstallationDelivery } from "./github-installation-delivery.js"
 import { Effect, Layer } from "effect"
 import { RepositoryInstallationRejected } from "../errors.js"
 import { RepositoryHostAdapter } from "../ports/repository-host-adapter.js"
@@ -11,6 +12,7 @@ export function repositoryHostAdapterLayer(
   return Layer.succeed(
     RepositoryHostAdapter,
     RepositoryHostAdapter.of({
+      decodeWebhookDelivery: decodeGitHubInstallationDelivery,
       verifyWebhookSignature: (signatureHeader, rawBody) => {
         if (!webhookSecret) {
           return Effect.fail(

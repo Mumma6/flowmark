@@ -3,6 +3,7 @@ import type {
   RepositoryWriterPermissionGrant,
 } from "@flowmarkdev/core"
 import { Context, type Effect } from "effect"
+import type { InvalidInput } from "../../../errors.js"
 import type { RepositoryInstallationRejected } from "../errors.js"
 
 export type UpsertBootstrapPullRequestRequest = Readonly<{
@@ -23,12 +24,27 @@ export type UpsertBootstrapPullRequestResult = Readonly<{
   readonly headSha: string
 }>
 
+export type NativeInstallationDelivery = Readonly<{
+  host: "github"
+  externalInstallationId: string
+  repositories: ReadonlyArray<string> | null
+  deliveryId: string
+  action: string
+  sentAt: null
+  revoke: boolean
+}>
+
 export class RepositoryHostAdapter extends Context.Service<
   RepositoryHostAdapter,
   {
+    readonly decodeWebhookDelivery: (
+      eventHeader: string | null,
+      deliveryHeader: string | null,
+      rawBody: Uint8Array,
+    ) => Effect.Effect<NativeInstallationDelivery, InvalidInput>
     readonly verifyWebhookSignature: (
       signatureHeader: string | null,
-      rawBody: string,
+      rawBody: string | Uint8Array,
     ) => Effect.Effect<void, RepositoryInstallationRejected>
     readonly upsertBootstrapPullRequest: (
       request: UpsertBootstrapPullRequestRequest,

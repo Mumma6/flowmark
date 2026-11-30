@@ -6,6 +6,7 @@ import {
 } from "@flowmarkdev/core"
 import type {
   RecordInstallationDeliveryOutcome,
+  RecordInstallationDeliveriesInput,
   StoredRepositoryInstallation,
 } from "@flowmark/db/persistence"
 import { Array, Deferred, Effect, Layer, Option, Result } from "effect"
@@ -67,6 +68,7 @@ function makeHarness(options?: {
 }) {
   const rows = new Map<string, StoredRepositoryInstallation>()
   const deliveries = new Set<string>()
+  const nativeDeliveries: RecordInstallationDeliveriesInput[] = []
   const activeGrantFamilies = new Set<string>([
     "install-grant-family",
     "independent-grant-family",
@@ -148,6 +150,10 @@ function makeHarness(options?: {
       rows.set(id, stored)
       return Effect.succeed(stored)
     },
+    recordDeliveries: (input) => {
+      nativeDeliveries.push(input)
+      return Effect.succeed([])
+    },
     recordDelivery: (input) => {
       const candidates = Array.filter(
         Array.fromIterable(rows.values()),
@@ -186,6 +192,7 @@ function makeHarness(options?: {
       }
       if (
         installation.lastEventAt !== null &&
+        input.sentAt !== null &&
         input.sentAt.getTime() < installation.lastEventAt.getTime()
       ) {
         return Effect.succeed({
@@ -404,6 +411,8 @@ function makeHarness(options?: {
             ? Layer.succeed(
                 RepositoryHostAdapter,
                 RepositoryHostAdapter.of({
+                  decodeWebhookDelivery: () =>
+                    Effect.die("Not used by write-failure fixture"),
                   verifyWebhookSignature: () => Effect.void,
                   upsertBootstrapPullRequest: () =>
                     Effect.fail(
@@ -425,6 +434,7 @@ function makeHarness(options?: {
     layer,
     github,
     activeGrantFamilies,
+    nativeDeliveries,
     run: <A, E>(
       effect: Effect.Effect<A, E, RepositoryInstallations>,
     ): Promise<Result.Result<A, E>> =>
@@ -1202,3 +1212,210 @@ it.each(["revoke", "reconnect"] as const)(
     }
   },
 )
+
+describe("native GitHub installation deliveries", () => {
+  const repository = { id: 101, full_name: "example/bookings", private: true }
+  const installation = {
+    id: 42,
+    updated_at: "2026-11-01T00:00:00Z",
+    permissions: { contents: "write" },
+  }
+  const cases = [
+    {
+      name: "created",
+      eventHeader: "installation",
+      body: { action: "created", installation, repositories: [repository] },
+      repositories: [repository.full_name],
+      revoke: false,
+    },
+    {
+      name: "uninstall",
+      eventHeader: "installation",
+      body: { action: "deleted", installation },
+      repositories: null,
+      revoke: true,
+    },
+    {
+      name: "suspend",
+      eventHeader: "installation",
+      body: { action: "suspend", installation },
+      repositories: null,
+      revoke: true,
+    },
+    {
+      name: "repository removal",
+      eventHeader: "installation_repositories",
+      body: {
+        action: "removed",
+        installation,
+        repository_selection: "selected",
+        repositories_added: [],
+        repositories_removed: [repository],
+      },
+      repositories: [repository.full_name],
+      revoke: true,
+    },
+    {
+      name: "repository addition",
+      eventHeader: "installation_repositories",
+      body: {
+        action: "added",
+        installation,
+        repository_selection: "selected",
+        repositories_added: [repository],
+        repositories_removed: [],
+      },
+      repositories: [repository.full_name],
+      revoke: false,
+    },
+  ]
+  it.each(cases)(
+    "authenticates and adapts $name without repository writes or fabricated timestamps",
+    async ({ eventHeader, body, repositories, revoke }) => {
+      const harness = makeHarness()
+      const rawBody = JSON.stringify(body)
+      const result = await harness.run(
+        RepositoryInstallations.use((service) =>
+          service.handleNativeWebhookDelivery({
+            rawBody: new TextEncoder().encode(rawBody),
+            signatureHeader: harness.github.sign(rawBody),
+            eventHeader,
+            deliveryHeader: "provider-delivery-1",
+          }),
+        ),
+      )
+      expect(Result.isSuccess(result)).toBe(true)
+      expect(harness.nativeDeliveries).toEqual([
+        expect.objectContaining({
+          host: "github",
+          externalInstallationId: "42",
+          repositories,
+          revoke,
+          deliveryId: "provider-delivery-1",
+          sentAt: null,
+        }),
+      ])
+      expect(harness.github.listPullRequests()).toEqual([])
+    },
+  )
+  it.each([
+    {
+      name: "invalid signature before JSON decoding",
+      eventHeader: "installation",
+      rawBody: "not-json",
+      signature: "sha256=bad",
+      deliveryHeader: "delivery-1",
+    },
+    {
+      name: "missing event header",
+      eventHeader: null,
+      rawBody: JSON.stringify(cases[0].body),
+      deliveryHeader: "delivery-1",
+    },
+    {
+      name: "missing delivery header",
+      eventHeader: "installation",
+      rawBody: JSON.stringify(cases[0].body),
+      deliveryHeader: null,
+    },
+    {
+      name: "unsupported event",
+      eventHeader: "push",
+      rawBody: JSON.stringify(cases[0].body),
+      deliveryHeader: "delivery-1",
+    },
+    {
+      name: "unsupported unsuspend",
+      eventHeader: "installation",
+      rawBody: JSON.stringify({ action: "unsuspend", installation }),
+      deliveryHeader: "delivery-1",
+    },
+    {
+      name: "unsafe provider ID",
+      eventHeader: "installation",
+      rawBody: JSON.stringify({ action: "deleted", installation: { id: -1 } }),
+      deliveryHeader: "delivery-1",
+    },
+    {
+      name: "unresolvable empty removal",
+      eventHeader: "installation_repositories",
+      rawBody: JSON.stringify({
+        action: "removed",
+        installation,
+        repository_selection: "selected",
+        repositories_added: [],
+        repositories_removed: [],
+      }),
+      deliveryHeader: "delivery-1",
+    },
+    {
+      name: "legacy fixture over HTTP",
+      eventHeader: "installation",
+      rawBody: JSON.stringify({
+        host: "github",
+        action: "deleted",
+        externalInstallationId: "42",
+        repository: "example/bookings",
+        deliveryId: "spoof",
+        sentAt: "2026-11-23T00:00:00Z",
+      }),
+      deliveryHeader: "delivery-1",
+    },
+  ])(
+    "rejects $name before persistence",
+    async ({ eventHeader, rawBody, deliveryHeader, ...options }) => {
+      const harness = makeHarness()
+      const result = await harness.run(
+        RepositoryInstallations.use((service) =>
+          service.handleNativeWebhookDelivery({
+            rawBody: new TextEncoder().encode(rawBody),
+            eventHeader,
+            deliveryHeader,
+            signatureHeader:
+              "signature" in options
+                ? (options.signature ?? null)
+                : harness.github.sign(rawBody),
+          }),
+        ),
+      )
+      expect(Result.isFailure(result)).toBe(true)
+      if (Result.isFailure(result) && "signature" in options) {
+        expect(result.failure).toMatchObject({ reason: "invalid-signature" })
+      }
+      expect(harness.nativeDeliveries).toEqual([])
+      expect(harness.github.listPullRequests()).toEqual([])
+    },
+  )
+})
+
+it("authenticates original bytes before UTF-8 replacement or JSON adaptation", async () => {
+  const harness = makeHarness()
+  const signedText = JSON.stringify({
+    action: "deleted",
+    installation: { id: 42 },
+    note: "\ufffd",
+  })
+  const signedBytes = Buffer.from(signedText)
+  const position = signedBytes.indexOf(Buffer.from("\ufffd"))
+  const changedBytes = Buffer.concat([
+    signedBytes.subarray(0, position),
+    Buffer.from([0xff]),
+    signedBytes.subarray(position + 3),
+  ])
+  expect(new TextDecoder().decode(changedBytes)).toBe(signedText)
+  const result = await harness.run(
+    RepositoryInstallations.use((service) =>
+      service.handleNativeWebhookDelivery({
+        rawBody: changedBytes,
+        signatureHeader: harness.github.sign(signedText),
+        eventHeader: "installation",
+        deliveryHeader: "byte-tampering",
+      }),
+    ),
+  )
+  expect(Result.isFailure(result)).toBe(true)
+  if (Result.isFailure(result)) {
+    expect(result.failure).toMatchObject({ reason: "invalid-signature" })
+  }
+  expect(harness.nativeDeliveries).toEqual([])
+})

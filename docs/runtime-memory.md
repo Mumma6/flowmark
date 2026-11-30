@@ -143,20 +143,53 @@ A future verified connection flow requires a separate reviewed design.
 
 The local fixture adapter can simulate `opened` and persist its synthetic pull
 request. Studio shows a branch only when an adapter actually returned an opened
-result. Signed lifecycle deliveries retain their signature checks and revocation
-behavior. A delivery that would bootstrap a repository returns the explicit
-`host-unconfigured` refusal. Retrieve the files through owner-authorized
-`prepareBootstrapPr`. Independent deployment and diagnostic credentials keep
-their existing boundaries.
+result. The normalized local fixture handler can simulate the original bootstrap
+sequence; it is not the public HTTP webhook protocol. Retrieve bootstrap files
+through owner-authorized `prepareBootstrapPr`.
 
 Before eligible traffic arrives, cold-start status explicitly distinguishes
 `pending-deployment-receipt` (waiting for the first deployment attestation) from
 `pending-eligible-traffic` (bootstrap readback verified, waiting for live
-traffic). Webhook deliveries at `POST /v1/installations/github` verify the
-HMAC-SHA256 `x-hub-signature-256` signature, validate installation and
-repository ownership, deduplicate repeated delivery IDs, reject stale
-timestamps, and revoke only the installation's linked delegated grant family on
-uninstall while leaving independently issued credentials intact.
+traffic).
+
+`POST /v1/installations/github` authenticates the original body bytes (up to
+64 KiB) using HMAC-SHA256 `x-hub-signature-256`, before UTF-8 and JSON decoding.
+It requires `x-github-event` and `x-github-delivery`. The [GitHub payload contract](https://docs.github.com/en/webhooks/webhook-events-and-payloads#installation) supplies the native shapes. Supported events are
+`installation` (`created`, `deleted`, `suspend`) and
+`installation_repositories` (`added`, `removed`). Unsupported or malformed
+requests return 400 without mutation; invalid signatures return 401. Valid
+unmatched events return an acknowledgement with zero affected bindings.
+Responses contain receipt counts, never installation records or credentials.
+
+Created/added deliveries record receipts for existing matching bindings only.
+They never connect, reactivate, authorize or open a PR. Repository removal
+revokes all matching service/environment/project bindings for the explicitly
+removed repository names; GitHub name matching is case-insensitive. Uninstall
+and suspension revoke every stored binding for that provider installation.
+Only linked delegated grant families are revoked; independently issued
+credentials retain their authority. Each binding commits its receipt and
+revocation atomically. If a batch partially fails, retry completes the remaining
+bindings through per-binding delivery deduplication. Selection is rechecked
+against the captured generation so an in-flight event cannot overwrite an
+owner's replacement connection.
+
+Native lifecycle payloads have no common event-order timestamp. Their stored
+`sentAt` is null, and neither `installation.updated_at`, delivery IDs nor receipt
+time is treated as provider ordering. Revocation dominates later non-revoking
+deliveries until explicit owner reconnect. An unknown-order revocation not
+previously deduplicated may conservatively revoke a reconnected binding; it
+cannot silently restore access. Historical normalized fixture timestamps retain
+their original ordering checks.
+
+The verified owner/project/provider repository association remains deferred.
+Signed installation IDs and repository names only narrow existing revocation
+scope; native matching requires the canonical numeric GitHub installation ID
+already stored on the connection. Synthetic fixture identifiers are not provider
+identities. Numeric repository IDs in a webhook do not establish a trusted mapping.
+Repository renames require owner review/reconnect. An empty removed list (for
+example an unresolved all-to-selected transition) is rejected without inferring
+which repositories lost access. These cases require owner review and explicit
+revocation/reconnect rather than widening webhook authority.
 
 After a successful deployment, that system sends `POST /v1/deployments` with
 `Authorization: Bearer <token>` and a JSON body of up to 64 KiB:
