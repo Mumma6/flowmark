@@ -176,6 +176,7 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
         const combined = [
           plan.title,
           plan.body,
+          plan.agentEntry.instruction,
           ...Array.map(plan.files, (file) => file.content),
         ].join("\n")
         if (containsSecretMaterial(combined)) {
@@ -192,6 +193,7 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
             title: plan.title,
             body: plan.body,
             files: plan.files,
+            agentEntry: plan.agentEntry,
             permissions: input.permissions,
           })
           .pipe(Effect.result)

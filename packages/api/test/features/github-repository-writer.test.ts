@@ -16,6 +16,12 @@ const plan = {
   branch: "flowmark/connect-worker-production",
   title: "Connect Flowmark",
   body: "Bootstrap files.",
+  agentEntry: {
+    instructionPath: "AGENTS.md" as const,
+    instruction: "Flowmark evidence guidance.",
+    operation: "merge-marked-section" as const,
+    preview: null,
+  },
   files: [{ path: ".flowmark/install.json", content: "{}\n" }],
   permissions: {
     contents: "write" as const,

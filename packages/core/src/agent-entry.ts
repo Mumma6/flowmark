@@ -1,4 +1,4 @@
-import { Match, Result, Schema } from "effect"
+import { Data, Match, Result, Schema } from "effect"
 
 export const AGENT_ENTRY_START = "<!-- flowmark:agent-entry -->"
 export const AGENT_ENTRY_END = "<!-- /flowmark:agent-entry -->"
@@ -239,20 +239,66 @@ export function renderCursorAgentEntryRule(scope: AgentEntryScope): string {
   ].join("\n")
 }
 
+export class InvalidAgentEntryMarkers extends Data.TaggedError(
+  "InvalidAgentEntryMarkers",
+)<{
+  readonly message: string
+}> {}
+
+export function mergeAgentEntryInstructionResult(
+  existing: string,
+  instruction: string,
+): Result.Result<string, InvalidAgentEntryMarkers> {
+  const start = existing.indexOf(AGENT_ENTRY_START)
+  const end = existing.indexOf(AGENT_ENTRY_END)
+  const starts = existing.split(AGENT_ENTRY_START).length - 1
+  const ends = existing.split(AGENT_ENTRY_END).length - 1
+  if (
+    !(
+      (starts === 0 && ends === 0) ||
+      (starts === 1 && ends === 1 && end > start)
+    ) ||
+    instruction.includes(AGENT_ENTRY_START) ||
+    instruction.includes(AGENT_ENTRY_END)
+  ) {
+    return Result.fail(
+      new InvalidAgentEntryMarkers({
+        message:
+          "Flowmark instruction markers are ambiguous; preserve the file for review.",
+      }),
+    )
+  }
+  const wrapped = `${AGENT_ENTRY_START}\n${instruction.trim()}\n${AGENT_ENTRY_END}`
+  if (start >= 0) {
+    return Result.succeed(
+      `${existing.slice(0, start)}${wrapped}${existing.slice(end + AGENT_ENTRY_END.length)}`,
+    )
+  }
+  if (existing.length === 0) {
+    return Result.succeed(`${wrapped}\n`)
+  }
+  const separator = Match.value(existing).pipe(
+    Match.when(
+      (text) => text.endsWith("\n\n"),
+      () => "",
+    ),
+    Match.when(
+      (text) => text.endsWith("\n"),
+      () => "\n",
+    ),
+    Match.orElse(() => "\n\n"),
+  )
+  return Result.succeed(`${existing}${separator}${wrapped}\n`)
+}
+
+/** Ordinary string boundary retained for existing callers; invalid markers fail explicitly. */
 export function mergeAgentEntryInstruction(
   existing: string,
   instruction: string,
 ): string {
-  const wrapped = `${AGENT_ENTRY_START}\n${instruction.trim()}\n${AGENT_ENTRY_END}`
-  const start = existing.indexOf(AGENT_ENTRY_START)
-  const end = existing.indexOf(AGENT_ENTRY_END)
-  if (start >= 0 && end > start) {
-    return `${existing.slice(0, start)}${wrapped}${existing.slice(end + AGENT_ENTRY_END.length)}`
-  }
-  const preserved = existing.trimEnd()
-  return preserved.length === 0
-    ? `${wrapped}\n`
-    : `${preserved}\n\n${wrapped}\n`
+  return Result.getOrThrow(
+    mergeAgentEntryInstructionResult(existing, instruction),
+  )
 }
 
 export function renderDecisionSummary(decision: AgentEntryDecision): string {

@@ -1,5 +1,7 @@
 import { Array, HashSet, Match, Schema } from "effect"
 import {
+  AGENT_ENTRY_START,
+  AGENT_ENTRY_END,
   CURSOR_AGENT_ENTRY_PATH,
   REPOSITORY_INSTRUCTION_PATH,
   mergeAgentEntryInstruction,
@@ -291,6 +293,8 @@ export type BootstrapPullRequestPlan = Readonly<{
   readonly agentEntry: Readonly<{
     readonly instructionPath: typeof REPOSITORY_INSTRUCTION_PATH
     readonly instruction: string
+    readonly operation: "merge-marked-section"
+    readonly preview: string | null
   }>
 }>
 
@@ -471,6 +475,9 @@ export const flowmarkBootstrapTarget = ${JSON.stringify(
     ``,
     `Connects **${input.repository}** (\`${input.service}\` / \`${input.environment}\`) for Node.js runtime memory under owner-approved policy.`,
     ``,
+    `### Repository instructions`,
+    `Read the current AGENTS.md at the reviewed target revision. Merge only the section between \`${AGENT_ENTRY_START}\` and \`${AGENT_ENTRY_END}\`; preserve everything outside it. A missing file may be created, but a read/decode failure must stop the write. Use a conditional revision check, reread after conflicts, and do not commit unchanged content. AGENTS.md is deliberately absent from the replacement-file list.`,
+    ``,
     `### Policy bounds`,
     `- Allowed reference namespaces: ${Array.map(
       input.policy.allowedNamespaces,
@@ -497,6 +504,14 @@ export const flowmarkBootstrapTarget = ${JSON.stringify(
     agentEntry: {
       instructionPath: REPOSITORY_INSTRUCTION_PATH,
       instruction: agentInstruction,
+      operation: "merge-marked-section",
+      preview:
+        input.existingInstructions === undefined
+          ? null
+          : mergeAgentEntryInstruction(
+              input.existingInstructions,
+              agentInstruction,
+            ),
     },
     files: [
       {
@@ -506,13 +521,6 @@ export const flowmarkBootstrapTarget = ${JSON.stringify(
       {
         path: CURSOR_AGENT_ENTRY_PATH,
         content: renderCursorAgentEntryRule(agentScope),
-      },
-      {
-        path: REPOSITORY_INSTRUCTION_PATH,
-        content: mergeAgentEntryInstruction(
-          input.existingInstructions ?? "",
-          agentInstruction,
-        ),
       },
       {
         path: "src/flowmark/runtime-memory.ts",

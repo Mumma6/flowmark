@@ -561,7 +561,7 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
       expect(updated.success.pullRequest?.number).toBe(1)
     }
     expect(harness.github.listPullRequests()).toHaveLength(1)
-    expect(harness.github.listPullRequests()[0]?.updateCount).toBe(2)
+    expect(harness.github.listPullRequests()[0]?.updateCount).toBe(1)
 
     // 4. Invalid signature rejected
     const badSig = await harness.run(

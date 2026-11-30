@@ -127,9 +127,14 @@ installations a generation without changing their retained evidence.
 
 The deterministic bootstrap PR plan (`flowmark/connect-<service>-<env>`) adds
 `.flowmark/install.json`, a policy-checked Node helper, manifest script,
-disposable test, a Cursor planning/review rule and a marked section in
-`AGENTS.md`. Repeating the install replaces that section and leaves the rest
-of the file in place. Cursor is the host whose rule actually runs. Other hosts
+disposable test, a Cursor planning/review rule and a marked merge operation for `AGENTS.md`. `AGENTS.md` is deliberately
+absent from the replacement-file list. Read its current content at the reviewed
+target revision, then add or replace only the Flowmark markers; retain all other
+text, including whitespace. An absent file may be created. A read/decode failure
+or ambiguous markers must stop the write. Use a conditional revision check,
+reread after conflicts and skip unchanged content. A supplied instruction preview
+is not permission to replace the file. Repeating the install replaces only that
+section and leaves the rest of the file in place. Cursor is the host whose rule actually runs. Other hosts
 keep the instruction and record the read as unavailable.
 
 `repositoryInstallation.prepareBootstrapPr` returns `pr-not-opened` and the
