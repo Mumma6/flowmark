@@ -8,7 +8,12 @@ import {
   type RuntimeProbeReference,
   type RuntimeReferenceKind,
 } from "@flowmarkdev/core"
-import { Array, Option, Schema } from "effect"
+import { Array, HashSet, Option, Schema } from "effect"
+import { FlowmarkObservationError } from "../errors/index.js"
+import {
+  diagnoseObservation,
+  type ObservationDiagnosticFlow,
+} from "./observation-diagnostics.js"
 import type { Flow } from "../types/index.js"
 
 type Values = Partial<
@@ -50,6 +55,24 @@ export function createRuntimeObservationEmitter(policy: {
     ),
     12,
   )
+  const configurationValid =
+    typeof policy.key === "string" &&
+    policy.key.length >= 32 &&
+    namespaces.length > 0 &&
+    namespaces.length === policy.namespaces.length &&
+    HashSet.size(
+      HashSet.fromIterable(
+        Array.map(namespaces, ({ kind, namespace }) => `${kind}:${namespace}`),
+      ),
+    ) === namespaces.length &&
+    (policy.probe === undefined || Option.isSome(probe))
+  const diagnose = (
+    flow: Flow,
+    reason: "configuration" | "reference" | "loss",
+  ) => {
+    const report = (flow as ObservationDiagnosticFlow)[diagnoseObservation]
+    report?.(new FlowmarkObservationError({ reason }))
+  }
   const emit = (flow: Flow, observation: RuntimeObservation) => {
     flow.step("runtime.observation", {
       observation: {
@@ -64,6 +87,25 @@ export function createRuntimeObservationEmitter(policy: {
 
   return {
     observe(flow: Flow, values: Values = {}) {
+      if (!configurationValid) {
+        diagnose(flow, "configuration")
+        return
+      }
+
+      const invalidReference = Array.some(namespaces, ({ kind, namespace }) => {
+        const group = values[kind]
+        if (!group || !Object.hasOwn(group, namespace)) {
+          return false
+        }
+        const value = group[namespace]
+        return (
+          typeof value !== "string" || value.length === 0 || value.length > 512
+        )
+      })
+      if (invalidReference) {
+        diagnose(flow, "reference")
+        return
+      }
       const references = Array.flatMap(namespaces, ({ kind, namespace }) => {
         const group = values[kind]
         const value =
@@ -86,9 +128,15 @@ export function createRuntimeObservationEmitter(policy: {
       emit(flow, { kind: "observation", references })
     },
     reportLoss(flow: Flow, count: number) {
+      if (!configurationValid) {
+        diagnose(flow, "configuration")
+        return
+      }
       const event = { kind: "loss", count } as const
       if (Schema.is(RuntimeObservationSchema)(event)) {
         emit(flow, event)
+      } else {
+        diagnose(flow, "loss")
       }
     },
   }

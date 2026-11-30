@@ -11,6 +11,7 @@ import {
 import { ArtifactManifestSchema } from "./artifact-manifest.js"
 import {
   RuntimeProbeReferenceSchema,
+  RuntimeReferenceSchema,
   RuntimeReferenceKindSchema,
   RuntimeReferenceNamespaceSchema,
 } from "./runtime-observation.js"
@@ -177,6 +178,7 @@ export type RepositoryInstallationBootstrapInput =
   typeof RepositoryInstallationBootstrapInputSchema.Type
 
 export const RepositoryInstallationVerifyReadbackSchema = Schema.Struct({
+  requiredReference: Schema.optional(RuntimeReferenceSchema),
   projectId: Uuid,
   installationId: Uuid,
   runId: Uuid,
@@ -373,26 +375,13 @@ export const flowmark = createFlowmark(
 
 export function createServiceObservationEmitter(serviceProbeId: string) {
   const referenceKey = process.env.FLOWMARK_REFERENCE_KEY
-  if (!referenceKey || !deploymentId || !artifactDigest) {
-    return createRuntimeObservationEmitter({
-      enabled: false,
-      key: "0".repeat(32),
-      namespaces: [...allowedNamespaces],
-      probe: {
-        bindingId: ${JSON.stringify(input.bindingId)},
-        deploymentId: "unconfigured",
-        artifactDigest: "sha256:${"0".repeat(64)}",
-        probeId: serviceProbeId,
-      },
-    })
-  }
   return createRuntimeObservationEmitter({
-    key: referenceKey,
+    key: referenceKey ?? "",
     namespaces: [...allowedNamespaces],
     probe: {
       bindingId: ${JSON.stringify(input.bindingId)},
-      deploymentId,
-      artifactDigest,
+      deploymentId: deploymentId ?? "",
+      artifactDigest: artifactDigest ?? "",
       probeId: serviceProbeId,
     },
   })
@@ -447,6 +436,7 @@ console.log(JSON.stringify({ bindingId: ${JSON.stringify(input.bindingId)}, mani
 // 2. Post the built manifest to ${input.apiOrigin}/v1/deployments using FLOWMARK_DEPLOYMENT_TOKEN.
 // 3. Run one permitted observation using createServiceObservationEmitter("bootstrap.probe") and drain flowmark.shutdown().
 // 4. Verify persisted readback with a separate diagnostic read identity (MCP or read key), never with the PR writer.
+//    Pass requiredReference from the reviewed fixture; an empty marker is not semantic verification.
 export const flowmarkBootstrapTarget = ${JSON.stringify(
     {
       bindingId: input.bindingId,
@@ -483,7 +473,8 @@ export const flowmarkBootstrapTarget = ${JSON.stringify(
       input.policy.allowedNamespaces,
       (item) => `\`${item.kind}:${item.namespace}\``,
     ).join(", ")}`,
-    `- Retention: ${input.policy.retentionDays} days · Max event bytes: ${input.policy.maxEventBytes} · Max overhead: ${input.policy.maxOverheadMs} ms · Raw payloads: disabled`,
+    `- Enforced for installed observations: allowed namespaces and max decoded event bytes (${input.policy.maxEventBytes}); raw reference values are excluded by the emitter.`,
+    `- Declared budgets: retention ${input.policy.retentionDays} days (scheduled cleanup deferred), overhead ${input.policy.maxOverheadMs} ms (measure in fixtures), rate ${input.policy.maxEventsPerMinute}/minute (no per-installation limiter).`,
     ``,
     `### Authority separation`,
     `- **Repository PR writer**: branches and PRs only; cannot merge, read protected runtime payloads, or escalate collection policy.`,

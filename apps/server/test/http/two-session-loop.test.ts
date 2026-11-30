@@ -924,26 +924,32 @@ const verifySamplePayments = async (
     if (!run) {
       throw new Error("No persisted run for the sample revision")
     }
-    const verified = requireValue(
-      await runApi(
-        Effect.gen(function* () {
-          const installations = yield* RepositoryInstallations
-          return yield* installations.verifyDisposableReadback(reader, {
-            projectId,
-            installationId: installation.id,
-            runId: run.id,
-            deploymentId,
-            artifactDigest,
-            probeId,
-          })
-        }),
-      ),
-      `sample ${revision} readback`,
+    const observations = await observationPage(reader, run.id)
+    expect(observations).toHaveLength(1)
+    expect(observations[0]).toMatchObject({
+      binding: { status: "bound", behaviorId: "payment.confirm" },
+      observation: { kind: "observation", references: [] },
+    })
+    // The sample uses ordinary deployment markers, not a semantic reference emitter.
+    // Preserve its bound run without claiming that it verified the distinction.
+    const verification = await runApi(
+      Effect.gen(function* () {
+        const installations = yield* RepositoryInstallations
+        return yield* installations.verifyDisposableReadback(reader, {
+          projectId,
+          installationId: installation.id,
+          runId: run.id,
+          deploymentId,
+          artifactDigest,
+          probeId,
+        })
+      }),
     )
-    expect(verified.installation.coldStartStatus).toBe(
-      "pending-eligible-traffic",
-    )
-    expect(verified.verifiedEventIds).toHaveLength(1)
+    expect(
+      Exit.isFailure(verification),
+      `sample ${revision} semantic readback`,
+    ).toBe(true)
+    expect(JSON.stringify(verification)).toContain("verification-failed")
     return run.id
   }
 

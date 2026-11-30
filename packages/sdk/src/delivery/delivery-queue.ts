@@ -77,6 +77,10 @@ export class DeliveryQueue extends Context.Service<
           }))
           const failureType = Match.value(error).pipe(
             Match.tag(
+              "FlowmarkObservationError",
+              () => "FlowmarkObservationError" as const,
+            ),
+            Match.tag(
               "FlowmarkQueueError",
               () => "FlowmarkQueueError" as const,
             ),

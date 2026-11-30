@@ -774,6 +774,26 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
                 "Observation references exceeded the installation collection policy allowlist.",
             })
           }
+          const semanticMatches = Array.filter(
+            boundMatches,
+            ({ stored }) =>
+              stored.observation.kind === "observation" &&
+              Array.some(
+                stored.observation.references,
+                (reference) =>
+                  input.requiredReference === undefined ||
+                  (reference.kind === input.requiredReference.kind &&
+                    reference.namespace === input.requiredReference.namespace &&
+                    reference.digest === input.requiredReference.digest),
+              ),
+          )
+          if (semanticMatches.length === 0) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "verification-failed",
+              detail:
+                "Semantic verification requires an allowed reference matching the requested distinction. A deployment marker alone is insufficient.",
+            })
+          }
           const updated = yield* repo.recordVerification({
             projectId: installation.projectId,
             installationId: installation.id,
@@ -790,7 +810,10 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
           }
           return {
             installation: presentInstallation(updated),
-            verifiedEventIds: Array.map(boundMatches, ({ eventId }) => eventId),
+            verifiedEventIds: Array.map(
+              semanticMatches,
+              ({ eventId }) => eventId,
+            ),
           }
         }),
 
