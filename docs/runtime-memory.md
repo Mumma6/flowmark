@@ -439,3 +439,28 @@ establish an independent compatible population. A window can also be waiting
 for maturity or use incompatible behavior revisions. The result makes no
 causal claim. Version 1 caller cases, business labels and citation states are
 unsupported.
+
+### Question scope for stored coverage
+
+Version 2 coverage accepts `evidenceScope` with the reviewed `question`,
+`bindingId` and `deploymentId`. The declaration must match the requested question
+identity and revision, behavior revision, repository, service and workflow. The
+accepted receipt must identify the selected artifact and environment. Studio
+assessment writes additionally require the scope to match their installation.
+Question maintenance supplies that scope from its selected receipt.
+
+The read classifies complete stored observation pages using the existing receipt
+or confirmation predicate. Both same-change and different-change cases establish
+answerability for the original request handle. A contrary case does not establish
+that the intended guarantee held. Attempt-only and unlinked cases remain
+unresolved. A single ordinary observation cannot resolve a question.
+
+Legacy requests without `evidenceScope` still check authorization and return
+`unsupported` with `unsupported-join` and no rate. They need the reviewed
+question and exact receipt to establish answerability. This additive input
+preserves the version 2 envelope and rejects caller-supplied verdicts.
+
+The bounded read examines up to 25 executions and 25 observation events per
+execution. Additional executions or incomplete event pages withhold the rate.
+The cohort uses the execution start window and requires qualifying observations
+inside that same half-open observation window. Loss remains explicit.

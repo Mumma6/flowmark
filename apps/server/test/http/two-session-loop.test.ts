@@ -782,6 +782,19 @@ const rejectCallerResolutions = async (handoff: Handoff) => {
     expect(storedCoverage.value.assessment.discovery.status).toBe("unknown")
     expect(storedCoverage.value.assessment.readiness.status).toBe("unknown")
   }
+  const scopedCoverage = await Effect.runPromise(
+    assessCoverageForMcp(identity, {
+      ...coverage,
+      evidenceScope: {
+        question: confirmation,
+        bindingId: handoff.bindingId,
+        deploymentId: handoff.reviewedDeploymentId,
+      },
+    }).pipe(Effect.provide(ApiLive)),
+  )
+  expect(scopedCoverage.assessment.answerability.retained).toBeGreaterThan(0)
+  expect(scopedCoverage.assessment.answerability.resolved).toBe(0)
+  expect(scopedCoverage.assessment.discovery.status).toBe("unknown")
   const callerCoverage = await Effect.runPromiseExit(
     assessCoverageForMcp(identity, {
       ...coverage,

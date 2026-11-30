@@ -633,8 +633,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
             assessments: [
               {
                 questionId: selection.question,
-                status: "waiting-for-eligible-traffic",
-                limitation: "none",
+                status: "unsupported",
+                limitation: "unsupported-join",
               },
             ],
           },
