@@ -302,6 +302,13 @@
       "when": 1795961931802,
       "tag": "0042_repository_coverage_assessments",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796033778467,
+      "tag": "0043_installation-generation",
+      "breakpoints": true
     }
   ]
 }

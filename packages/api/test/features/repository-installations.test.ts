@@ -8,7 +8,7 @@ import type {
   RecordInstallationDeliveryOutcome,
   StoredRepositoryInstallation,
 } from "@flowmark/db/persistence"
-import { Array, Effect, Layer, Option, Result } from "effect"
+import { Array, Deferred, Effect, Layer, Option, Result } from "effect"
 import { describe, expect, it, vi } from "vitest"
 import { Unauthorized } from "../../src/errors.js"
 import { User } from "../../src/features/workflows/models/project-reader.js"
@@ -59,6 +59,7 @@ const narrowPermissions = {
 }
 
 function makeHarness(options?: {
+  readonly beforeVerification?: Effect.Effect<void>
   readonly observations?: ReadonlyArray<StoredRuntimeObservation>
   readonly mappingPresent?: boolean
   readonly readerAuthorized?: boolean
@@ -118,7 +119,8 @@ function makeHarness(options?: {
       const stored: StoredRepositoryInstallation = {
         id,
         projectId: input.projectId,
-        bindingId: input.bindingId,
+        bindingId: input.bindingId ?? BINDING_ID,
+        generation: randomUUID(),
         host: input.host,
         runtime: input.runtime,
         repository: input.repository,
@@ -222,7 +224,12 @@ function makeHarness(options?: {
     },
     recordPr: (input) => {
       const existing = rows.get(input.installationId)
-      if (!existing || existing.projectId !== input.projectId) {
+      if (
+        !existing ||
+        existing.projectId !== input.projectId ||
+        existing.status === "revoked" ||
+        existing.generation !== input.generation
+      ) {
         return Effect.succeed(null)
       }
       const updated: StoredRepositoryInstallation = {
@@ -236,22 +243,29 @@ function makeHarness(options?: {
       rows.set(updated.id, updated)
       return Effect.succeed(updated)
     },
-    recordVerification: (input) => {
-      const existing = rows.get(input.installationId)
-      if (!existing || existing.projectId !== input.projectId) {
-        return Effect.succeed(null)
-      }
-      const updated: StoredRepositoryInstallation = {
-        ...existing,
-        status: "active",
-        coldStartStatus: input.coldStartStatus,
-        verifiedRunId: input.runId,
-        verifiedAt: new Date(),
-        updatedAt: new Date(),
-      }
-      rows.set(updated.id, updated)
-      return Effect.succeed(updated)
-    },
+    recordVerification: (input) =>
+      Effect.gen(function* () {
+        yield* options?.beforeVerification ?? Effect.void
+        const existing = rows.get(input.installationId)
+        if (
+          !existing ||
+          existing.projectId !== input.projectId ||
+          existing.status === "revoked" ||
+          existing.generation !== input.generation
+        ) {
+          return null
+        }
+        const updated: StoredRepositoryInstallation = {
+          ...existing,
+          status: "active",
+          coldStartStatus: input.coldStartStatus,
+          verifiedRunId: input.runId,
+          verifiedAt: new Date(),
+          updatedAt: new Date(),
+        }
+        rows.set(updated.id, updated)
+        return updated
+      }),
     revoke: (_userId, projectId, installationId) => {
       const existing = rows.get(installationId)
       if (!existing || existing.projectId !== projectId) {
@@ -444,7 +458,7 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
     if (Result.isFailure(connected)) {
       return
     }
-    expect(connected.success.deploymentToken).toBe(DEPLOYMENT_TOKEN)
+    expect(connected.success.deploymentToken).toMatch(/^fmd_[a-f0-9]{64}$/)
     expect(connected.success.installation.coldStartStatus).toBe(
       "pending-deployment-receipt",
     )
@@ -1123,3 +1137,68 @@ it("a signed lifecycle event cannot enable the runtime bootstrap writer", async 
     vi.unstubAllGlobals()
   }
 })
+
+it.each(["revoke", "reconnect"] as const)(
+  "rejects verification when %s commits after the evidence read",
+  async (action) => {
+    const entered = Deferred.makeUnsafe<void>()
+    const resume = Deferred.makeUnsafe<void>()
+    const harness = makeHarness({
+      beforeVerification: Deferred.succeed(entered, undefined).pipe(
+        Effect.andThen(Deferred.await(resume)),
+      ),
+    })
+    const input = {
+      projectId: PROJECT_ID,
+      host: "github",
+      runtime: "node",
+      repository: "example/bookings",
+      service: "worker",
+      environment: "production",
+      externalInstallationId: "gh-inst-42",
+      policy,
+    }
+    const connected = await harness.run(
+      Effect.flatMap(RepositoryInstallations, (service) =>
+        service.connect(OWNER_ID, input),
+      ),
+    )
+    expect(Result.isSuccess(connected)).toBe(true)
+    if (Result.isFailure(connected)) {
+      throw new Error("Fixture connection failed")
+    }
+    const installationId = connected.success.installation.id
+    const verifying = harness.run(
+      Effect.flatMap(RepositoryInstallations, (service) =>
+        service.verifyDisposableReadback(
+          User({ userId: READER_ID, projectId: PROJECT_ID }),
+          {
+            projectId: PROJECT_ID,
+            installationId,
+            runId: RUN_ID,
+            deploymentId: "deploy-1",
+            artifactDigest: ARTIFACT_DIGEST,
+            probeId: "bootstrap.probe",
+          },
+        ),
+      ),
+    )
+    await Effect.runPromise(Deferred.await(entered))
+    const changed = await harness.run(
+      Effect.flatMap(RepositoryInstallations, (service) =>
+        action === "revoke"
+          ? service
+              .revoke(OWNER_ID, { projectId: PROJECT_ID, installationId })
+              .pipe(Effect.asVoid)
+          : service.connect(OWNER_ID, input).pipe(Effect.asVoid),
+      ),
+    )
+    expect(Result.isSuccess(changed)).toBe(true)
+    await Effect.runPromise(Deferred.succeed(resume, undefined))
+    const result = await verifying
+    expect(Result.isFailure(result)).toBe(true)
+    if (Result.isFailure(result)) {
+      expect(result.failure).toMatchObject({ reason: "verification-failed" })
+    }
+  },
+)

@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, ne } from "drizzle-orm"
 import { Effect } from "effect"
 import { repositoryInstallations } from "../../../schema/index.js"
 import { withActiveProject } from "../../data-lifecycle/with-active-project.js"
@@ -33,6 +33,8 @@ export const recordInstallationPr = Effect.fn("recordInstallationPr")(
                 and(
                   eq(repositoryInstallations.projectId, input.projectId),
                   eq(repositoryInstallations.id, input.installationId),
+                  eq(repositoryInstallations.generation, input.generation),
+                  ne(repositoryInstallations.status, "revoked"),
                 ),
               )
               .returning(),

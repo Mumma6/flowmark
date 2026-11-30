@@ -108,6 +108,23 @@ Connecting binds four authorities separately:
 Each installation declares explicit collection policy: allowed reference
 namespaces (`kind:namespace`), retention window (1–90 days), max event byte
 budget, overhead budget (1–100 ms), rate budget, and `allowRawPayloads: false`.
+
+Reconnecting creates a new internal installation generation and atomically
+rotates the deployment attestation token. It clears current verification, PR
+references and coverage assessments, and revokes the previously linked delegated
+OAuth grant family. Independently issued credentials retain their authority;
+the prior agent may need fresh OAuth authorization. Historical deployment
+receipts, observations and webhook replay protection remain intact.
+Verification, PR and coverage writes captured before reconnect or revocation
+cannot publish results into the current installation state.
+
+The deployment token is returned only after commit and is revealed once. If a
+connect response is lost, reconnect again to obtain a fresh token and install
+that token in the application; each successful retry invalidates the previous
+deployment token. A failed transaction preserves the previous binding and
+installation state. The additive generation migration assigns existing
+installations a generation without changing their retained evidence.
+
 The deterministic bootstrap PR plan (`flowmark/connect-<service>-<env>`) adds
 `.flowmark/install.json`, a policy-checked Node helper, manifest script,
 disposable test, a Cursor planning/review rule and a marked section in

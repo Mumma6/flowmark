@@ -1,0 +1,1 @@
+ALTER TABLE "repository_installations" ADD COLUMN "generation" uuid DEFAULT gen_random_uuid() NOT NULL;

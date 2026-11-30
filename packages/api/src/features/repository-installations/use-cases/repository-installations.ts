@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto"
 import {
   RepositoryInstallationBootstrapInputSchema,
   RepositoryInstallationCreateSchema,
@@ -25,7 +26,6 @@ import {
 } from "effect"
 import { InvalidInput } from "../../../errors.js"
 import { AuthorizeProject } from "../../project-access/use-cases/authorize-project.js"
-import { Deployments } from "../../runtime-deployment/use-cases/deployments.js"
 import {
   User,
   type ProjectReader,
@@ -129,7 +129,6 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
     make: Effect.gen(function* () {
       const repo = yield* RepositoryInstallationRepository
       const hostAdapter = yield* RepositoryHostAdapter
-      const deployments = yield* Deployments
       const authorization = yield* AuthorizeProject
       const workflowData = yield* GetProjectWorkflowData
 
@@ -212,14 +211,21 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
               const updated = yield* repo.recordPr({
                 projectId: installation.projectId,
                 installationId: installation.id,
+                generation: installation.generation,
                 branch: pullRequest.branch,
                 number: pullRequest.number,
                 url: pullRequest.url,
                 headSha: pullRequest.headSha,
               })
+              if (!updated) {
+                return yield* new RepositoryInstallationRejected({
+                  reason: "installation-revoked",
+                  detail: "Installation changed during bootstrap preparation.",
+                })
+              }
               return {
                 status: "opened" as const,
-                installation: presentInstallation(updated ?? installation),
+                installation: presentInstallation(updated),
                 pullRequest,
                 plan,
               }
@@ -239,15 +245,12 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
             Effect.mapError((cause) => new InvalidInput({ cause })),
           )
           yield* authorization.authorizeOwner(userId, input.projectId)
-          const binding = yield* deployments.rotateBinding(userId, {
-            projectId: input.projectId,
-            repository: input.repository,
-            service: input.service,
-            environment: input.environment,
-          })
+          const token = `fmd_${randomBytes(32).toString("hex")}`
           const stored = yield* repo.upsert(userId, {
             projectId: input.projectId,
-            bindingId: binding.bindingId,
+            deploymentSecretHash: createHash("sha256")
+              .update(token)
+              .digest("hex"),
             host: input.host,
             runtime: input.runtime,
             repository: input.repository,
@@ -259,7 +262,7 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
           })
           return {
             installation: presentInstallation(stored),
-            deploymentToken: binding.token,
+            deploymentToken: token,
           }
         }),
 
@@ -404,6 +407,7 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
                   : null,
               },
               installation.bindingId,
+              installation.generation,
             )
             if (saved === "installation-unavailable") {
               return yield* new InvalidInput({
@@ -723,10 +727,18 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
             projectId: installation.projectId,
             installationId: installation.id,
             runId: input.runId,
+            generation: installation.generation,
             coldStartStatus: "pending-eligible-traffic",
           })
+          if (!updated) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "verification-failed",
+              detail:
+                "Installation changed during verification. Start a fresh readback.",
+            })
+          }
           return {
-            installation: presentInstallation(updated ?? installation),
+            installation: presentInstallation(updated),
             verifiedEventIds: Array.map(boundMatches, ({ eventId }) => eventId),
           }
         }),

@@ -827,6 +827,7 @@ export const repositoryInstallations = pgTable(
   "repository_installations",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    generation: uuid("generation").defaultRandom().notNull(),
     projectId: uuid("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
