@@ -1,4 +1,4 @@
-import { Array, Effect, Result } from "effect"
+import { Array, Effect, Result, Struct } from "effect"
 import { User } from "../models/project-reader.js"
 import { assessReviewedLessons } from "./assess-reviewed-lessons.js"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
@@ -15,7 +15,10 @@ export const resolveRuntimeCitation = Effect.fn("resolveRuntimeCitation")(
     if (opened.status !== "exact") {
       return opened
     }
-    const { projectId, repository, examples, ...selection } = opened
+    const { projectId, repository, examples, ...selection } = Struct.omit(
+      opened,
+      ["question"],
+    )
     const lessons = yield* Effect.gen(function* () {
       if (!repository || !selection.lessonIds?.length) {
         return []

@@ -3273,12 +3273,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(
         incompatibleRelease.result?.structuredContent?.evaluation,
       ).toMatchObject({
-        reason: "incompatible-meaning",
+        reason: "citation-unavailable",
         rate: null,
         supporting: [],
         contrary: [],
       })
-      const expiredHandle = sealRuntimeCitation(secret, {
+      const legacyReleaseSelection = {
         projectId: project.projectId,
         probe: {
           bindingId: runtimeBinding.bindingId,
@@ -3291,7 +3291,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         environment: "production",
         startedAfter: windows.currentStartedAfter,
         startedBefore: windows.currentStartedBefore,
-        asOf: Date.now() - 86_400_001,
+        asOf: Date.now(),
         matchedRuns: 1,
         sampleIncomplete: false,
         examples: [
@@ -3304,6 +3304,87 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
             eventIds: releaseCase.eventIds,
           },
         ],
+      } as const
+      const legacyHandle = sealRuntimeCitation(secret, legacyReleaseSelection)
+      const expiredHandle = sealRuntimeCitation(secret, {
+        ...legacyReleaseSelection,
+        asOf: Date.now() - 86_400_001,
+      })
+      const oldView = await ownerStudio.run.citation({ handle: legacyHandle })
+      expect(oldView.status).toBe("exact")
+      expect(oldView).not.toHaveProperty("question")
+      expect(JSON.stringify(oldView)).not.toContain(nextChange.digest)
+      const legacyRelease = await callTool(940, "evaluate_release", {
+        ...releaseInput,
+        citationHandle: legacyHandle,
+      })
+      expect(legacyRelease.result?.structuredContent?.evaluation).toMatchObject(
+        {
+          status: "inconclusive",
+          reason: "citation-unavailable",
+          supporting: [],
+          contrary: [],
+          counterexample: null,
+        },
+      )
+      const ordinaryRelease = await callTool(941, "evaluate_release", {
+        ...releaseInput,
+        citationHandle: handle,
+      })
+      expect(
+        ordinaryRelease.result?.structuredContent?.evaluation,
+      ).toMatchObject({
+        reason: "citation-unavailable",
+        supporting: [],
+        contrary: [],
+      })
+      await Effect.runPromise(
+        Effect.forEach(
+          [
+            { ...releaseQuestion, id: "different-question-sharing-probes" },
+            { ...releaseQuestion, revision: releaseQuestion.revision + 1 },
+            { ...releaseQuestion, changeNamespace: "other-change" },
+            { ...releaseQuestion, confirmationProbe: "different-confirmation" },
+            {
+              ...releaseQuestion,
+              attemptProbe: releaseQuestion.confirmationProbe,
+              confirmationProbe: releaseQuestion.attemptProbe,
+            },
+            {
+              ...releaseQuestion,
+              scope: { ...releaseQuestion.scope, workflow: "other-workflow" },
+            },
+          ],
+          (question, index) =>
+            Effect.promise(async () => {
+              const rejected = await callTool(950 + index, "evaluate_release", {
+                ...releaseInput,
+                question,
+              })
+              expect(
+                rejected.result?.structuredContent?.evaluation,
+              ).toMatchObject({
+                status: "inconclusive",
+                reason: "citation-unavailable",
+                supporting: [],
+                contrary: [],
+                counterexample: null,
+              })
+              expect(JSON.stringify(rejected)).not.toContain(releaseCase.runId)
+              expect(JSON.stringify(rejected)).not.toContain(nextChange.digest)
+            }),
+        ),
+      )
+      const foreignBindingRelease = await callTool(961, "evaluate_release", {
+        ...releaseInput,
+        bindingId: randomUUID(),
+      })
+      expect(
+        foreignBindingRelease.result?.structuredContent?.evaluation,
+      ).toMatchObject({
+        reason: "citation-unavailable",
+        supporting: [],
+        contrary: [],
       })
       const lessonInput = {
         version: 1,
