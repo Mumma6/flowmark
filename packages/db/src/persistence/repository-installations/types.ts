@@ -53,6 +53,7 @@ export type UpsertRepositoryInstallationInput = Readonly<{
 }>
 
 export type RecordInstallationPrInput = Readonly<{
+  readonly userId: string
   readonly generation: string
   readonly projectId: string
   readonly installationId: string

@@ -60,6 +60,18 @@ export interface LocalGitHubFixtureOptions {
   readonly forbiddenSecretValues?: ReadonlyArray<string>
   readonly repositoryFiles?: ReadonlyMap<string, ReadonlyMap<string, string>>
   readonly failInstructionRead?: boolean
+  readonly afterBranchCreated?: Effect.Effect<
+    void,
+    RepositoryInstallationRejected
+  >
+  readonly afterFilesCommitted?: Effect.Effect<
+    void,
+    RepositoryInstallationRejected
+  >
+  readonly afterPullRequestCreated?: Effect.Effect<
+    void,
+    RepositoryInstallationRejected
+  >
   readonly beforeInstructionWrite?: Effect.Effect<
     void,
     RepositoryInstallationRejected
@@ -76,7 +88,11 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
 
   const branches = new Map<
     string,
-    { readonly revision: number; readonly files: ReadonlyMap<string, string> }
+    {
+      readonly revision: number
+      readonly updates: number
+      readonly files: ReadonlyMap<string, string>
+    }
   >()
   const branchKey = (repository: string, branch: string) =>
     `${repository}::${branch}`
@@ -84,6 +100,7 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
     const key = branchKey(repository, branch)
     const snapshot = branches.get(key) ?? {
       revision: 0,
+      updates: 0,
       files: new Map(options.repositoryFiles?.get(repository)),
     }
     branches.set(key, snapshot)
@@ -97,6 +114,7 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
   ) => {
     const snapshot = readBranch(repository, branch)
     branches.set(branchKey(repository, branch), {
+      ...snapshot,
       revision: snapshot.revision + 1,
       files: new Map(snapshot.files).set(path, content),
     })
@@ -181,7 +199,15 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
                 "Repository instructions must be a marked merge, never a replacement file.",
             })
           }
+          yield* request.assertCurrent
+          const branchExisted = branches.has(
+            branchKey(request.repository, request.branch),
+          )
           const snapshot = readBranch(request.repository, request.branch)
+          if (!branchExisted) {
+            yield* options.afterBranchCreated ?? Effect.void
+          }
+          yield* request.assertCurrent
           const merged = yield* Result.match(
             mergeAgentEntryInstructionResult(
               snapshot.files.get(REPOSITORY_INSTRUCTION_PATH) ?? "",
@@ -221,6 +247,7 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
           if (changed) {
             yield* options.beforeInstructionWrite ?? Effect.void
           }
+          yield* request.assertCurrent
           if (
             readBranch(request.repository, request.branch).revision !==
             snapshot.revision
@@ -231,20 +258,10 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
                 "Repository revision changed during preparation; reread before retrying.",
             })
           }
-          const key = `${request.externalInstallationId}::${request.repository}::${request.branch}`
-          const existing = pullRequests.get(key)
-
-          const updateCount = (existing?.updateCount ?? 0) + (changed ? 1 : 0)
-          const number =
-            existing?.number ??
-            (nextNumberByRepo.get(request.repository) ?? 0) + 1
-          nextNumberByRepo.set(
-            request.repository,
-            Math.max(nextNumberByRepo.get(request.repository) ?? 0, number),
-          )
           const committed = changed
             ? {
                 revision: snapshot.revision + 1,
+                updates: snapshot.updates + 1,
                 files: new Map([
                   ...snapshot.files,
                   ...Array.map(
@@ -255,6 +272,29 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
               }
             : snapshot
           branches.set(branchKey(request.repository, request.branch), committed)
+          if (changed) {
+            yield* options.afterFilesCommitted ?? Effect.void
+          }
+          yield* request.assertCurrent
+          if (
+            readBranch(request.repository, request.branch).revision !==
+            committed.revision
+          ) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "verification-failed",
+              detail:
+                "Repository changed before PR confirmation; reread before retrying.",
+            })
+          }
+          const key = `${request.externalInstallationId}::${request.repository}::${request.branch}`
+          const existing = pullRequests.get(key)
+          const number =
+            existing?.number ??
+            (nextNumberByRepo.get(request.repository) ?? 0) + 1
+          nextNumberByRepo.set(
+            request.repository,
+            Math.max(nextNumberByRepo.get(request.repository) ?? 0, number),
+          )
           const headSha = createHash("sha256")
             .update(`${key}:${committed.revision}`)
             .digest("hex")
@@ -269,10 +309,14 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
             title: request.title,
             body: request.body,
             files,
-            updateCount,
+            updateCount: committed.updates,
             merged: false,
           }
           pullRequests.set(key, record)
+          if (!existing) {
+            yield* options.afterPullRequestCreated ?? Effect.void
+          }
+          yield* request.assertCurrent
           return {
             action: existing ? ("updated" as const) : ("created" as const),
             branch: record.branch,
@@ -288,6 +332,7 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
     adapter,
     layer: Layer.succeed(RepositoryHostAdapter, adapter),
     editFile,
+    listBranches: () => Array.fromIterable(branches.keys()),
     readFile: (repository: string, branch: string, path: string) =>
       readBranch(repository, branch).files.get(path) ?? null,
     listPullRequests: () => Array.fromIterable(pullRequests.values()),

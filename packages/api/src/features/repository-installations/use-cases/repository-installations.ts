@@ -137,6 +137,7 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
       )(function* (
         installation: StoredRepositoryInstallation,
         input: {
+          readonly userId: string
           readonly apiOrigin: string
           readonly mcpOrigin: string
           readonly permissions: (typeof RepositoryInstallationBootstrapInputSchema.Type)["permissions"]
@@ -161,6 +162,29 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
             detail: `Repository installation grant is missing required permissions: ${permissionCheck.missing.join(", ")}.`,
           })
         }
+        const assertCurrent = Effect.gen(function* () {
+          yield* authorization.authorizeOwner(
+            input.userId,
+            installation.projectId,
+          )
+          const current = yield* repo.get(
+            input.userId,
+            installation.projectId,
+            installation.id,
+          )
+          if (
+            !current ||
+            current.status === "revoked" ||
+            current.generation !== installation.generation
+          ) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "installation-revoked",
+              detail:
+                "Installation changed during bootstrap preparation. Start a fresh owner-authorized attempt.",
+            })
+          }
+        })
+        yield* assertCurrent
         const plan = buildNodeBootstrapPrPlan({
           projectId: installation.projectId,
           installationId: installation.id,
@@ -195,10 +219,12 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
             files: plan.files,
             agentEntry: plan.agentEntry,
             permissions: input.permissions,
+            assertCurrent,
           })
           .pipe(Effect.result)
         return yield* Result.match(attempted, {
           onFailure: (error) =>
+            error instanceof RepositoryInstallationRejected &&
             error.reason === "host-unconfigured"
               ? Effect.succeed({
                   status: "pr-not-opened" as const,
@@ -210,7 +236,9 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
               : Effect.fail(error),
           onSuccess: (pullRequest) =>
             Effect.gen(function* () {
+              yield* assertCurrent
               const updated = yield* repo.recordPr({
+                userId: input.userId,
                 projectId: installation.projectId,
                 installationId: installation.id,
                 generation: installation.generation,
@@ -460,6 +488,7 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
           const mcpOrigin =
             input.mcpOrigin ?? new URL("/mcp", input.apiOrigin).href
           return yield* runBootstrapPr(installation, {
+            userId,
             apiOrigin: input.apiOrigin,
             mcpOrigin,
             permissions: input.permissions,
@@ -502,13 +531,12 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
           }
         }),
 
+        /** Normalized internal fixture input: acknowledge lifecycle only, never bootstrap. */
         handleWebhookDelivery: Effect.fn(
           "RepositoryInstallations.handleWebhookDelivery",
         )(function* (input: {
           readonly signatureHeader: string | null
           readonly rawBody: string
-          readonly apiOrigin: string
-          readonly mcpOrigin?: string
         }) {
           yield* hostAdapter.verifyWebhookSignature(
             input.signatureHeader,
@@ -606,25 +634,10 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
               }),
             ),
             Match.when({ status: "accepted" }, ({ installation }) =>
-              Effect.gen(function* () {
-                const mcpOrigin =
-                  input.mcpOrigin ?? new URL("/mcp", input.apiOrigin).href
-                const prepared = yield* runBootstrapPr(installation, {
-                  apiOrigin: input.apiOrigin,
-                  mcpOrigin,
-                  permissions: event.permissions,
-                })
-                if (prepared.status === "pr-not-opened") {
-                  return yield* new RepositoryInstallationRejected({
-                    reason: prepared.reason,
-                    detail: prepared.detail,
-                  })
-                }
-                return {
-                  disposition: "processed" as const,
-                  installation: prepared.installation,
-                  pullRequest: prepared.pullRequest,
-                }
+              Effect.succeed({
+                disposition: "processed" as const,
+                installation: presentInstallation(installation),
+                pullRequest: null,
               }),
             ),
             Match.exhaustive,
