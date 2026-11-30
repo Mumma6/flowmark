@@ -1,3 +1,4 @@
+import { readRuntimeCitation } from "../../../../packages/api/src/features/workflows/use-cases/runtime-citations.js"
 import { readFile } from "node:fs/promises"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
@@ -5,6 +6,7 @@ import { Array, Effect, Exit, Option } from "effect"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import {
   ApiLive,
+  DelegatedUser,
   GetProjectWorkflowData,
   RepositoryInstallations,
   User,
@@ -134,8 +136,64 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(seen.contraryCitation).toEqual(expect.any(String))
       expect(seen.body).not.toContain(attemptValue)
       expect(seen.body).not.toContain(otherValue)
-      await rejectCallerResolutions(handoff)
+      if (!seen.supportingCitation || !seen.contraryCitation) {
+        throw new Error(
+          "Both fixture distinctions must carry a sealed citation",
+        )
+      }
+      const citations = [seen.supportingCitation, seen.contraryCitation]
+      const pinned = await Promise.all(
+        Array.map(citations, async (citation) => {
+          const opened = requireValue(
+            await reopenPinnedCitation(handoff, citation),
+            "authorized pinned citation",
+          )
+          expect(opened.status).toBe("exact")
+          if (opened.status !== "exact") {
+            throw new Error("Pinned fixture evidence must be exact")
+          }
+          expect(opened.probe.deploymentId).toBe(handoff.reviewedDeploymentId)
+          expect(opened.examples.length).toBeGreaterThan(0)
+          expect(opened.examples[0]?.events.length).toBeGreaterThan(0)
+          // The same handle reopens the same pinned event set before revocation.
+          expect(
+            requireValue(
+              await reopenPinnedCitation(handoff, citation),
+              "reopened pinned citation",
+            ),
+          ).toEqual(opened)
+          return opened
+        }),
+      )
+      await rejectCallerResolutions(
+        handoff,
+        new URL(seen.supportingCitation).hash.slice(1),
+      )
       await revokeStoredGrant(handoff)
+      const denied = await Promise.all(
+        Array.map(citations, (citation) =>
+          reopenPinnedCitation(handoff, citation),
+        ),
+      )
+      Array.forEach(denied, (result) =>
+        expect(Exit.isFailure(result)).toBe(true),
+      )
+      const deniedBody = JSON.stringify(denied)
+      Array.forEach(pinned, (opened) =>
+        Array.forEach(opened.examples, (example) => {
+          expect(deniedBody).not.toContain(example.runId)
+          Array.forEach(example.events, (event) => {
+            expect(deniedBody).not.toContain(event.id)
+            const observation = event.runtimeObservation.observation
+            if (observation.kind === "observation") {
+              Array.forEach(observation.references, ({ digest }) =>
+                expect(deniedBody).not.toContain(digest),
+              )
+            }
+          })
+        }),
+      )
+      expect(deniedBody).not.toContain(lessonConstraints.laterConfirmation)
       const hidden = await secondSession(handoff)
       expect(hidden.lessonStatement).toBeNull()
       expect(hidden.sameChange).toBeNull()
@@ -718,10 +776,34 @@ const secondSession = async (handoff: Handoff): Promise<StoredRead> => {
   }
 }
 
-const rejectCallerResolutions = async (handoff: Handoff) => {
+const reopenPinnedCitation = (handoff: Handoff, citation: string) =>
+  Effect.runPromiseExit(
+    Effect.gen(function* () {
+      const secret = yield* readAuthSecret()
+      return yield* readRuntimeCitation(
+        secret,
+        new URL(citation).hash.slice(1),
+        (projectId) =>
+          projectId === handoff.projectId
+            ? DelegatedUser({
+                userId: handoff.userId,
+                clientId: handoff.clientId,
+                authorizationCodeId: handoff.authorizationCodeId,
+                projectId,
+              })
+            : undefined,
+      )
+    }).pipe(Effect.provide(ApiLive)),
+  )
+
+const rejectCallerResolutions = async (
+  handoff: Handoff,
+  citationHandle: string,
+) => {
   const identity = identityFor(handoff)
   const release = {
     version: 2,
+    citationHandle,
     projectId: handoff.projectId,
     question: confirmation,
     bindingId: handoff.bindingId,
@@ -740,6 +822,33 @@ const rejectCallerResolutions = async (handoff: Handoff) => {
   )
   expect(Exit.isSuccess(storedRelease)).toBe(true)
   if (Exit.isSuccess(storedRelease)) {
+    expect(storedRelease.value.evaluation).toMatchObject({
+      status: "waiting",
+      reason: "waiting-for-mature-traffic",
+      rate: null,
+      causalClaim: false,
+      supporting: [
+        expect.objectContaining({
+          deploymentId: handoff.reviewedDeploymentId,
+          distinction: "same-change",
+        }),
+      ],
+      contrary: [
+        expect.objectContaining({
+          deploymentId: handoff.reviewedDeploymentId,
+          distinction: "different-change",
+        }),
+      ],
+      counterexample: expect.objectContaining({
+        deploymentId: handoff.reviewedDeploymentId,
+        distinction: "different-change",
+      }),
+      follow: {
+        questionId: confirmation.id,
+        questionRevision: confirmation.revision,
+        test: lessonTest,
+      },
+    })
     expect(storedRelease.value.evaluation).not.toHaveProperty("resolution")
   }
   const callerRelease = await Effect.runPromiseExit(

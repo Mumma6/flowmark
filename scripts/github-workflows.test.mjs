@@ -116,6 +116,15 @@ test("integration uses the disposable Actions service and shared complete-report
   }
   assert.match(integration, /FLOWMARK_TEST_DATABASE_SOURCE: ci-service/)
   assert.match(integration, /run: pnpm test:integration --ci-service/)
+  const runner = readFileSync(
+    join(repoRoot, "packages/db/src/cli/integration-checks.ts"),
+    "utf8",
+  )
+  assert.match(runner, /yield\* verifyDatabaseReport\(tap\)/)
+  assert.match(runner, /yield\* verifyServerReport\(server\)/)
+  assert.match(runner, /--reporter=json/)
+  assert.match(runner, /server\.json/)
+  assert.doesNotMatch(runner, /turbo.*test/)
   assert.doesNotMatch(integration, /secrets\.|db:setup|db:seed|docker compose/)
 })
 
