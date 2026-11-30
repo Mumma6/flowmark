@@ -512,7 +512,15 @@ three database variables. It builds API/auth dependencies, applies committed
 Drizzle migrations, runs db and server tests directly, and verifies their TAP
 and JSON reports. Empty/missing required integration coverage, skips, cancelled
 tests and command failures fail the run; integration results never use Turbo's
-test cache. HTTP suites create their own synthetic projects and keys with demo
+test cache. The JSON report also requires named assertions from the persisted
+two-session memory loop, synthetic sample, runtime-question distinctions,
+installation verification/recovery/revocation and native provider/MCP boundaries.
+Removing or renaming one requires an explicit update to the report contract.
+Passing unrelated tests in the same file does not satisfy that contract; report
+counts, file outcomes and assertion outcomes must agree. The two-session fixture
+reopens the same sealed supporting and contrary citations before and after grant
+revocation and uses an eligible citation in its release read. These are labeled
+synthetic fixture results, not observed production or live-provider behavior. HTTP suites create their own synthetic projects and keys with demo
 mode off. Development/demo data and migration history are not reused or reset.
 
 Concurrent runs get different databases, ports and storage. Native builds/tests

@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
-import { Effect, Result } from "effect"
+import { Array, Effect, Option, Result } from "effect"
 import { integrationCommand } from "../../src/cli/integration-command.js"
 import {
   cleanupTestProject,
@@ -19,6 +19,7 @@ import {
 import {
   expectedDatabaseCases,
   expectedServerFiles,
+  expectedServerCases,
   verifyDatabaseReport,
   verifyServerReport,
 } from "../../src/cli/integration-reports.js"
@@ -57,52 +58,238 @@ fs.renameSync(file + ".ready", file);
 setInterval(() => {}, 1000);
 `
 
-test("reports require executed database cases and reject skips, missing cases, or failures", async () => {
+test("database reports require executed cases and coherent complete TAP summaries", async () => {
+  const count = expectedDatabaseCases.length
   const tap =
-    expectedDatabaseCases
-      .map((name, index) => `ok ${index + 1} - ${name}`)
-      .join("\n") +
-    "\n# tests 3\n# pass 3\n# fail 0\n# skipped 0\n# cancelled 0\n# todo 0\n"
+    Array.map(
+      expectedDatabaseCases,
+      (name, index) => `ok ${index + 1} - ${name}`,
+    ).join("\n") +
+    `\n# tests ${count}\n# pass ${count}\n# fail 0\n# skipped 0\n# cancelled 0\n# todo 0\n`
   await Effect.runPromise(verifyDatabaseReport(tap))
-  for (const invalid of [
-    "",
-    tap.replace("# skipped 0", "# skipped 1"),
-    tap.replace("# fail 0", "# fail 1"),
-    tap.replace(expectedDatabaseCases[0], "unrelated unit case"),
-  ]) {
-    assert.match(
-      await failure(verifyDatabaseReport(invalid)),
-      /missing required database coverage/,
-    )
-  }
-  const report = {
-    numTotalTests: expectedServerFiles.length,
-    numPendingTests: 0,
-    numFailedTests: 0,
-    testResults: expectedServerFiles.map((name) => ({
-      name: `/repo/${name}.test.ts`,
-      assertionResults: [{ status: "passed" }],
-    })),
-  }
-  await Effect.runPromise(verifyServerReport(report))
-  for (const invalid of [
-    { ...report, numPendingTests: 1 },
-    { ...report, numTotalTests: 0 },
-    { ...report, testResults: report.testResults.slice(1) },
-    { ...report, numFailedTests: 1 },
-    {
-      ...report,
-      testResults: report.testResults.map((file) => ({
-        ...file,
-        assertionResults: [{ status: "pending" }],
-      })),
-    },
-  ]) {
-    assert.match(
-      await failure(verifyServerReport(invalid)),
-      /missing required database coverage/,
-    )
-  }
+  await Effect.runPromise(
+    Effect.forEach(
+      [
+        "",
+        tap.replace("# skipped 0", "# skipped 1"),
+        tap.replace("# fail 0", "# fail 1"),
+        tap.replace("# cancelled 0", "# cancelled 1"),
+        tap.replace("# todo 0", "# todo 1"),
+        tap.replace(`# pass ${count}`, "# pass 1"),
+        tap + "# fail 0\n",
+        tap.replace(
+          `ok 1 - ${expectedDatabaseCases[0]}`,
+          `not ok 1 - ${expectedDatabaseCases[0]}`,
+        ),
+        tap.replace(expectedDatabaseCases[0], "unrelated unit case"),
+        tap.replace(
+          expectedDatabaseCases[0],
+          expectedDatabaseCases[0] + " # SKIP unavailable",
+        ),
+        tap + "not ok 99 - hidden failure\n",
+      ],
+      (input) =>
+        Effect.promise(async () => {
+          assert.match(
+            await failure(verifyDatabaseReport(input)),
+            /missing required coverage/,
+          )
+        }),
+    ),
+  )
+})
+
+const serverFiles = () =>
+  Array.map(expectedServerFiles, (name) => ({
+    name: `/repo/apps/server/test/http/${name}.test.ts`,
+    status: "passed",
+    assertionResults: Array.map(
+      [
+        "unrelated executed assertion",
+        ...Array.findFirst(
+          Object.entries(expectedServerCases),
+          ([file]) => file === name,
+        ).pipe(
+          Option.map(([, names]) => names),
+          Option.getOrElse(() => []),
+        ),
+      ],
+      (fullName) => ({ fullName, status: "passed" }),
+    ),
+  }))
+const serverReport = (testResults = serverFiles()) => ({
+  success: true,
+  numTotalTests: Array.reduce(
+    testResults,
+    0,
+    (total, file) => total + file.assertionResults.length,
+  ),
+  numPassedTests: Array.reduce(
+    testResults,
+    0,
+    (total, file) => total + file.assertionResults.length,
+  ),
+  numPendingTests: 0,
+  numFailedTests: 0,
+  numTodoTests: 0,
+  numTotalTestSuites: testResults.length,
+  numPassedTestSuites: testResults.length,
+  numFailedTestSuites: 0,
+  numPendingTestSuites: 0,
+  testResults,
+})
+
+test("server report gates require every named memory, installation, MCP and sample assertion in its owning file", async () => {
+  await Effect.runPromise(verifyServerReport(serverReport()))
+  await Effect.runPromise(
+    Effect.forEach(expectedServerFiles, (missing) =>
+      Effect.promise(async () => {
+        assert.match(
+          await failure(
+            verifyServerReport(
+              serverReport(
+                Array.filter(
+                  serverFiles(),
+                  (file) => !file.name.endsWith(`/${missing}.test.ts`),
+                ),
+              ),
+            ),
+          ),
+          /missing required coverage/,
+        )
+      }),
+    ),
+  )
+  await Effect.runPromise(
+    Effect.forEach(Object.entries(expectedServerCases), ([owner, names]) =>
+      Effect.forEach(names, (missing) =>
+        Effect.promise(async () => {
+          const files = Array.map(serverFiles(), (file) =>
+            file.name.endsWith(`/${owner}.test.ts`)
+              ? {
+                  ...file,
+                  assertionResults: Array.filter(
+                    file.assertionResults,
+                    (test) => test.fullName !== missing,
+                  ),
+                }
+              : file,
+          )
+          // Keep the owner file nonempty and all report totals truthful.
+          assert.match(
+            await failure(verifyServerReport(serverReport(files))),
+            /missing required coverage/,
+          )
+          const wrongOwner = Array.map(files, (file) =>
+            file.name.endsWith("/ingestion.test.ts")
+              ? {
+                  ...file,
+                  assertionResults: [
+                    ...file.assertionResults,
+                    { fullName: missing, status: "passed" },
+                  ],
+                }
+              : file,
+          )
+          assert.match(
+            await failure(verifyServerReport(serverReport(wrongOwner))),
+            /missing required coverage/,
+          )
+        }),
+      ),
+    ),
+  )
+})
+
+test("server reports reject malformed data, inconsistent totals, skips, failures and duplicate required results", async () => {
+  const report = serverReport()
+  const duplicateCase = Array.map(serverFiles(), (file) =>
+    file.name.endsWith("/two-session-loop.test.ts")
+      ? {
+          ...file,
+          assertionResults: [
+            ...file.assertionResults,
+            file.assertionResults[1]!,
+          ],
+        }
+      : file,
+  )
+  await Effect.runPromise(
+    Effect.forEach(
+      [
+        null,
+        {},
+        "not-json",
+        { ...report, success: false },
+        { ...report, numPendingTests: 1 },
+        { ...report, numFailedTests: 1 },
+        { ...report, numTodoTests: 1 },
+        { ...report, numFailedTestSuites: 1 },
+        { ...report, numPendingTestSuites: 1 },
+        { ...report, numTotalTests: 0 },
+        { ...report, numTotalTests: report.numTotalTests + 1 },
+        { ...report, numPassedTests: report.numPassedTests - 1 },
+        { ...report, numPassedTestSuites: 0 },
+        { ...report, numTotalTests: NaN },
+        { ...report, numTotalTests: 1.5 },
+        { ...report, numTotalTests: -1 },
+        { ...report, testResults: [] },
+        serverReport([
+          ...serverFiles(),
+          Array.findFirst(serverFiles(), (file) =>
+            file.name.endsWith("/two-session-loop.test.ts"),
+          ).pipe(Option.getOrThrow),
+        ]),
+        serverReport(duplicateCase),
+        ...Array.map(
+          ["pending", "skipped", "todo", "failed", "disabled"],
+          (status) =>
+            serverReport(
+              Array.map(serverFiles(), (file) => ({
+                ...file,
+                assertionResults: Array.map(file.assertionResults, (test) => ({
+                  ...test,
+                  status,
+                })),
+              })),
+            ),
+        ),
+        {
+          ...report,
+          testResults: [
+            { name: "file", status: "passed", assertionResults: [] },
+          ],
+        },
+        {
+          ...report,
+          testResults: [
+            {
+              name: "file",
+              status: "failed",
+              assertionResults: [{ fullName: "test", status: "passed" }],
+            },
+          ],
+        },
+        {
+          ...report,
+          testResults: [
+            {
+              name: "file",
+              status: "passed",
+              assertionResults: [{ status: "passed" }],
+            },
+          ],
+        },
+      ],
+      (input) =>
+        Effect.promise(async () => {
+          assert.match(
+            await failure(verifyServerReport(input)),
+            /missing required coverage/,
+          )
+        }),
+    ),
+  )
 })
 
 test("test targets refuse hosted/development URLs and forged or missing provenance before access", async () => {
