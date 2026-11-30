@@ -11,12 +11,13 @@ import type {
 } from "@flowmark/db/persistence"
 import { Array, Deferred, Effect, Layer, Option, Result } from "effect"
 import { describe, expect, it, vi } from "vitest"
-import { Unauthorized } from "../../src/errors.js"
+import { Unauthorized, PersistenceError } from "../../src/errors.js"
 import { User } from "../../src/features/workflows/models/project-reader.js"
 import { AuthorizeProject } from "../../src/features/project-access/use-cases/authorize-project.js"
 import { RepositoryInstallationRejected } from "../../src/features/repository-installations/errors.js"
 import {
   createLocalGitHubAdapter,
+  type LocalGitHubFixtureOptions,
   UnconfiguredRepositoryHostAdapterLive,
 } from "../../src/features/repository-installations/adapters/local-github-adapter.js"
 import { repositoryHostAdapterLayer } from "../../src/features/repository-installations/adapters/github-repository-writer.js"
@@ -61,6 +62,16 @@ const narrowPermissions = {
 
 function makeHarness(options?: {
   readonly beforeVerification?: Effect.Effect<void>
+  readonly beforePrRecord?: Effect.Effect<void, PersistenceError>
+  readonly ownerAuthorized?: () => boolean
+  readonly provider?: Pick<
+    LocalGitHubFixtureOptions,
+    | "afterBranchCreated"
+    | "afterFilesCommitted"
+    | "afterPullRequestCreated"
+    | "beforeInstructionWrite"
+    | "repositoryFiles"
+  >
   readonly observations?: ReadonlyArray<StoredRuntimeObservation>
   readonly mappingPresent?: boolean
   readonly readerAuthorized?: boolean
@@ -79,6 +90,7 @@ function makeHarness(options?: {
       ["gh-inst-42", new Set(["example/bookings"])],
     ]),
     forbiddenSecretValues: [DEPLOYMENT_TOKEN, WEBHOOK_SECRET],
+    ...options?.provider,
   })
 
   const repo = RepositoryInstallationRepository.of({
@@ -229,27 +241,38 @@ function makeHarness(options?: {
         installation: updated,
       } satisfies RecordInstallationDeliveryOutcome)
     },
-    recordPr: (input) => {
-      const existing = rows.get(input.installationId)
-      if (
-        !existing ||
-        existing.projectId !== input.projectId ||
-        existing.status === "revoked" ||
-        existing.generation !== input.generation
-      ) {
-        return Effect.succeed(null)
-      }
-      const updated: StoredRepositoryInstallation = {
-        ...existing,
-        prBranch: input.branch,
-        prNumber: input.number,
-        prUrl: input.url,
-        prHeadSha: input.headSha,
-        updatedAt: new Date(),
-      }
-      rows.set(updated.id, updated)
-      return Effect.succeed(updated)
-    },
+    recordPr: (input) =>
+      Effect.gen(function* () {
+        yield* options?.beforePrRecord ?? Effect.void
+        if (
+          input.userId !== OWNER_ID ||
+          !(options?.ownerAuthorized?.() ?? true)
+        ) {
+          return yield* new PersistenceError({
+            operation: "record-pr",
+            cause: "Owner fence rejected recording",
+          })
+        }
+        const existing = rows.get(input.installationId)
+        if (
+          !existing ||
+          existing.projectId !== input.projectId ||
+          existing.status === "revoked" ||
+          existing.generation !== input.generation
+        ) {
+          return null
+        }
+        const updated: StoredRepositoryInstallation = {
+          ...existing,
+          prBranch: input.branch,
+          prNumber: input.number,
+          prUrl: input.url,
+          prHeadSha: input.headSha,
+          updatedAt: new Date(),
+        }
+        rows.set(updated.id, updated)
+        return updated
+      }),
     recordVerification: (input) =>
       Effect.gen(function* () {
         yield* options?.beforeVerification ?? Effect.void
@@ -384,7 +407,9 @@ function makeHarness(options?: {
 
   const authLayer = Layer.succeed(AuthorizeProject, {
     authorizeOwner: (userId: string, projectId: string) =>
-      userId === OWNER_ID && projectId === PROJECT_ID
+      userId === OWNER_ID &&
+      projectId === PROJECT_ID &&
+      (options?.ownerAuthorized?.() ?? true)
         ? Effect.void
         : Effect.fail(new Unauthorized({ permission: "write" })),
   } as unknown as typeof AuthorizeProject.Service)
@@ -435,6 +460,7 @@ function makeHarness(options?: {
     github,
     activeGrantFamilies,
     nativeDeliveries,
+    storedInstallation: (id: string) => rows.get(id),
     run: <A, E>(
       effect: Effect.Effect<A, E, RepositoryInstallations>,
     ): Promise<Result.Result<A, E>> =>
@@ -482,7 +508,7 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
     )
     expect(Result.isFailure(foreignOwner)).toBe(true)
 
-    // 1. First signed installation delivery opens bootstrap PR without secrets
+    // 1. A signed delivery records lifecycle input; owner prepare creates the PR
     const createdBody = JSON.stringify({
       deliveryId: "deliv-1",
       sentAt: "2026-11-23T12:00:00.000Z",
@@ -498,7 +524,6 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
         service.handleWebhookDelivery({
           signatureHeader: harness.github.sign(createdBody),
           rawBody: createdBody,
-          apiOrigin: "https://api.flowmark.dev",
         }),
       ),
     )
@@ -507,8 +532,20 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
       return
     }
     expect(created.success.disposition).toBe("processed")
-    expect(created.success.pullRequest?.action).toBe("created")
-    expect(created.success.pullRequest?.number).toBe(1)
+    expect(created.success.pullRequest).toBeNull()
+    expect(harness.github.listPullRequests()).toHaveLength(0)
+    const prepare = () =>
+      harness.run(
+        RepositoryInstallations.use((service) =>
+          service.prepareBootstrapPr(OWNER_ID, {
+            projectId: PROJECT_ID,
+            installationId,
+            apiOrigin: "https://api.flowmark.dev",
+            permissions: narrowPermissions,
+          }),
+        ),
+      )
+    expect(Result.isSuccess(await prepare())).toBe(true)
     expect(harness.github.listPullRequests()).toHaveLength(1)
     const pr = harness.github.listPullRequests()[0]!
     expect(pr.merged).toBe(false)
@@ -525,17 +562,17 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
         service.handleWebhookDelivery({
           signatureHeader: harness.github.sign(createdBody),
           rawBody: createdBody,
-          apiOrigin: "https://api.flowmark.dev",
         }),
       ),
     )
     expect(Result.isSuccess(duplicate)).toBe(true)
     if (Result.isSuccess(duplicate)) {
       expect(duplicate.success.disposition).toBe("duplicate")
+      expect(duplicate.success.pullRequest).toBeNull()
     }
     expect(harness.github.listPullRequests()).toHaveLength(1)
 
-    // 3. Subsequent update event updates the SAME PR instead of opening a second PR
+    // 3. Subsequent deliveries cannot mutate PRs; repeated owner prepare reuses it
     const updatedBody = JSON.stringify({
       deliveryId: "deliv-2",
       sentAt: "2026-11-23T12:05:00.000Z",
@@ -551,16 +588,15 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
         service.handleWebhookDelivery({
           signatureHeader: harness.github.sign(updatedBody),
           rawBody: updatedBody,
-          apiOrigin: "https://api.flowmark.dev",
         }),
       ),
     )
     expect(Result.isSuccess(updated)).toBe(true)
     if (Result.isSuccess(updated)) {
-      expect(updated.success.pullRequest?.action).toBe("updated")
-      expect(updated.success.pullRequest?.number).toBe(1)
+      expect(updated.success.pullRequest).toBeNull()
     }
     expect(harness.github.listPullRequests()).toHaveLength(1)
+    expect(Result.isSuccess(await prepare())).toBe(true)
     expect(harness.github.listPullRequests()[0]?.updateCount).toBe(1)
 
     // 4. Invalid signature rejected
@@ -569,7 +605,6 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
         service.handleWebhookDelivery({
           signatureHeader: "sha256=" + "0".repeat(64),
           rawBody: updatedBody,
-          apiOrigin: "https://api.flowmark.dev",
         }),
       ),
     )
@@ -598,7 +633,6 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
         service.handleWebhookDelivery({
           signatureHeader: harness.github.sign(narrowedBody),
           rawBody: narrowedBody,
-          apiOrigin: "https://api.flowmark.dev",
         }),
       ),
     )
@@ -623,7 +657,6 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
         service.handleWebhookDelivery({
           signatureHeader: harness.github.sign(escalatedBody),
           rawBody: escalatedBody,
-          apiOrigin: "https://api.flowmark.dev",
         }),
       ),
     )
@@ -650,7 +683,6 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
         service.handleWebhookDelivery({
           signatureHeader: harness.github.sign(staleBody),
           rawBody: staleBody,
-          apiOrigin: "https://api.flowmark.dev",
         }),
       ),
     )
@@ -675,7 +707,6 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
         service.handleWebhookDelivery({
           signatureHeader: harness.github.sign(foreignRepoBody),
           rawBody: foreignRepoBody,
-          apiOrigin: "https://api.flowmark.dev",
         }),
       ),
     )
@@ -727,7 +758,6 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
         service.handleWebhookDelivery({
           signatureHeader: harness.github.sign(uninstallBody),
           rawBody: uninstallBody,
-          apiOrigin: "https://api.flowmark.dev",
         }),
       ),
     )
@@ -757,7 +787,6 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
         service.handleWebhookDelivery({
           signatureHeader: harness.github.sign(afterUninstallBody),
           rawBody: afterUninstallBody,
-          apiOrigin: "https://api.flowmark.dev",
         }),
       ),
     )
@@ -1133,13 +1162,12 @@ it("a signed lifecycle event cannot enable the runtime bootstrap writer", async 
         service.handleWebhookDelivery({
           signatureHeader: harness.github.sign(body),
           rawBody: body,
-          apiOrigin: "https://api.flowmark.test",
         }),
       ),
     )
-    expect(Result.isFailure(result)).toBe(true)
-    if (Result.isFailure(result)) {
-      expect(result.failure).toMatchObject({ reason: "host-unconfigured" })
+    expect(Result.isSuccess(result)).toBe(true)
+    if (Result.isSuccess(result)) {
+      expect(result.success.pullRequest).toBeNull()
     }
     expect(fetch).not.toHaveBeenCalled()
     expect(harness.github.listPullRequests()).toHaveLength(0)
@@ -1418,4 +1446,292 @@ it("authenticates original bytes before UTF-8 replacement or JSON adaptation", a
     expect(result.failure).toMatchObject({ reason: "invalid-signature" })
   }
   expect(harness.nativeDeliveries).toEqual([])
+})
+
+const recoveryConnection = {
+  projectId: PROJECT_ID,
+  host: "github",
+  runtime: "node",
+  repository: "example/bookings",
+  service: "worker",
+  environment: "production",
+  externalInstallationId: "gh-inst-42",
+  policy,
+}
+const connectRecovery = async (harness: ReturnType<typeof makeHarness>) => {
+  const result = await harness.run(
+    RepositoryInstallations.use((service) =>
+      service.connect(OWNER_ID, recoveryConnection),
+    ),
+  )
+  if (Result.isFailure(result)) {
+    throw new Error("Recovery fixture connection failed")
+  }
+  return result.success.installation.id
+}
+const prepareRecovery = (
+  harness: ReturnType<typeof makeHarness>,
+  installationId: string,
+) =>
+  harness.run(
+    RepositoryInstallations.use((service) =>
+      service.prepareBootstrapPr(OWNER_ID, {
+        projectId: PROJECT_ID,
+        installationId,
+        apiOrigin: "https://api.flowmark.test",
+        permissions: narrowPermissions,
+      }),
+    ),
+  )
+
+describe("owner-controlled bootstrap recovery", () => {
+  it.each(["branch", "partial-file", "files", "pull-request"] as const)(
+    "recovers after %s interruption without duplicate provider work",
+    async (stage) => {
+      const failure = Effect.fail(
+        new RepositoryInstallationRejected({
+          reason: "verification-failed",
+          detail: "Synthetic provider interruption.",
+        }),
+      )
+      const hook =
+        stage === "partial-file"
+          ? Effect.sync(() =>
+              harness.github.editFile(
+                "example/bookings",
+                "flowmark/connect-worker-production",
+                ".flowmark/install.json",
+                "partially updated file",
+              ),
+            ).pipe(Effect.andThen(failure))
+          : failure
+      const hookName =
+        stage === "files"
+          ? "afterFilesCommitted"
+          : stage === "pull-request"
+            ? "afterPullRequestCreated"
+            : "afterBranchCreated"
+      const original = "# Owner policy\nKeep these engineering constraints.  \n"
+      const harness: ReturnType<typeof makeHarness> = makeHarness({
+        provider: {
+          repositoryFiles: new Map([
+            ["example/bookings", new Map([["AGENTS.md", original]])],
+          ]),
+          [hookName]: hook,
+        },
+      })
+      const id = await connectRecovery(harness)
+      expect(Result.isFailure(await prepareRecovery(harness, id))).toBe(true)
+      expect(harness.storedInstallation(id)?.prUrl).toBeNull()
+      expect(harness.github.listPullRequests()).toHaveLength(
+        stage === "pull-request" ? 1 : 0,
+      )
+      const retried = await prepareRecovery(harness, id)
+      expect(Result.isSuccess(retried)).toBe(true)
+      if (Result.isFailure(retried) || retried.success.status !== "opened") {
+        throw new Error("Recovery fixture did not complete")
+      }
+      expect(harness.github.listBranches()).toHaveLength(1)
+      expect(harness.github.listPullRequests()).toHaveLength(1)
+      expect(harness.github.listPullRequests()[0].updateCount).toBe(1)
+      expect(harness.storedInstallation(id)?.prUrl).toBe(
+        retried.success.pullRequest.url,
+      )
+      expect(
+        harness.github
+          .readFile(
+            "example/bookings",
+            "flowmark/connect-worker-production",
+            "AGENTS.md",
+          )
+          ?.startsWith(original),
+      ).toBe(true)
+      expect(Result.isSuccess(await prepareRecovery(harness, id))).toBe(true)
+      expect(harness.github.listPullRequests()[0].updateCount).toBe(1)
+    },
+  )
+
+  it("recovers a provider-confirmed PR after final persistence fails", async () => {
+    let fail = true
+    const beforePrRecord = Effect.suspend(() => {
+      if (fail) {
+        fail = false
+        return Effect.fail(
+          new PersistenceError({
+            operation: "record-pr",
+            cause: "Synthetic persistence failure",
+          }),
+        )
+      }
+      return Effect.void
+    })
+    const harness = makeHarness({ beforePrRecord })
+    const id = await connectRecovery(harness)
+    expect(Result.isFailure(await prepareRecovery(harness, id))).toBe(true)
+    const provider = harness.github.listPullRequests()[0]
+    expect(provider).toBeDefined()
+    expect(harness.storedInstallation(id)?.prUrl).toBeNull()
+    expect(Result.isSuccess(await prepareRecovery(harness, id))).toBe(true)
+    expect(harness.storedInstallation(id)?.prUrl).toBe(provider.url)
+    expect(harness.github.listPullRequests()).toHaveLength(1)
+    expect(harness.github.listPullRequests()[0].headSha).toBe(provider.headSha)
+    expect(harness.github.listPullRequests()[0].updateCount).toBe(1)
+  })
+
+  it("reconciles concurrent confirmations to one branch and PR", async () => {
+    const entered = Deferred.makeUnsafe<void>()
+    const resume = Deferred.makeUnsafe<void>()
+    const harness = makeHarness({
+      provider: {
+        afterPullRequestCreated: Deferred.succeed(entered, undefined).pipe(
+          Effect.andThen(Deferred.await(resume)),
+        ),
+      },
+    })
+    const id = await connectRecovery(harness)
+    const first = prepareRecovery(harness, id)
+    await Effect.runPromise(Deferred.await(entered))
+    expect(Result.isSuccess(await prepareRecovery(harness, id))).toBe(true)
+    await Effect.runPromise(Deferred.succeed(resume, undefined))
+    expect(Result.isSuccess(await first)).toBe(true)
+    expect(harness.github.listBranches()).toHaveLength(1)
+    expect(harness.github.listPullRequests()).toHaveLength(1)
+    expect(harness.github.listPullRequests()[0].updateCount).toBe(1)
+  })
+
+  it.each([
+    ["beforeInstructionWrite", "revoke"],
+    ["afterFilesCommitted", "revoke"],
+    ["afterPullRequestCreated", "revoke"],
+    ["beforeInstructionWrite", "reconnect"],
+    ["afterFilesCommitted", "reconnect"],
+    ["afterPullRequestCreated", "reconnect"],
+    ["beforeInstructionWrite", "unauthorize"],
+    ["afterFilesCommitted", "unauthorize"],
+    ["afterPullRequestCreated", "unauthorize"],
+  ] as const)(
+    "stops at %s if %s changes current authority",
+    async (hookName, action) => {
+      const entered = Deferred.makeUnsafe<void>()
+      const resume = Deferred.makeUnsafe<void>()
+      let authorized = true
+      const harness = makeHarness({
+        ownerAuthorized: () => authorized,
+        provider: {
+          [hookName]: Deferred.succeed(entered, undefined).pipe(
+            Effect.andThen(Deferred.await(resume)),
+          ),
+        },
+      })
+      const id = await connectRecovery(harness)
+      const pending = prepareRecovery(harness, id)
+      await Effect.runPromise(Deferred.await(entered))
+      if (action === "unauthorize") {
+        authorized = false
+      } else if (action === "revoke") {
+        await harness.run(
+          RepositoryInstallations.use((service) =>
+            service.revoke(OWNER_ID, {
+              projectId: PROJECT_ID,
+              installationId: id,
+            }),
+          ),
+        )
+      } else {
+        await connectRecovery(harness)
+      }
+      await Effect.runPromise(Deferred.succeed(resume, undefined))
+      const result = await pending
+      expect(Result.isFailure(result)).toBe(true)
+      if (Result.isFailure(result)) {
+        if (action === "unauthorize") {
+          expect(result.failure).toBeInstanceOf(Unauthorized)
+        } else {
+          expect(result.failure).toMatchObject({
+            reason: "installation-revoked",
+          })
+        }
+      }
+      expect(harness.storedInstallation(id)?.prUrl).toBeNull()
+      expect(harness.github.listPullRequests()).toHaveLength(
+        hookName === "afterPullRequestCreated" ? 1 : 0,
+      )
+      if (hookName === "beforeInstructionWrite") {
+        expect(
+          harness.github.readFile(
+            "example/bookings",
+            "flowmark/connect-worker-production",
+            ".flowmark/install.json",
+          ),
+        ).toBeNull()
+      }
+      if (action !== "reconnect") {
+        expect(Result.isFailure(await prepareRecovery(harness, id))).toBe(true)
+      }
+    },
+  )
+})
+
+it("a duplicate lifecycle receipt neither masks pending owner work nor retries a provider write", async () => {
+  const harness = makeHarness({
+    provider: {
+      afterBranchCreated: Effect.fail(
+        new RepositoryInstallationRejected({
+          reason: "verification-failed",
+          detail: "Synthetic interruption after branch creation.",
+        }),
+      ),
+    },
+  })
+  const id = await connectRecovery(harness)
+  const rawBody = JSON.stringify({
+    deliveryId: "recovery-receipt",
+    sentAt: "2026-11-30T00:00:00Z",
+    host: "github",
+    externalInstallationId: "gh-inst-42",
+    repository: "example/bookings",
+    action: "created",
+    repositories: ["example/bookings"],
+    permissions: narrowPermissions,
+  })
+  const deliver = () =>
+    harness.run(
+      RepositoryInstallations.use((service) =>
+        service.handleWebhookDelivery({
+          signatureHeader: harness.github.sign(rawBody),
+          rawBody,
+        }),
+      ),
+    )
+  expect(Result.isSuccess(await deliver())).toBe(true)
+  expect(harness.github.listBranches()).toEqual([])
+  expect(Result.isFailure(await prepareRecovery(harness, id))).toBe(true)
+  const duplicate = await deliver()
+  expect(Result.isSuccess(duplicate)).toBe(true)
+  if (Result.isSuccess(duplicate)) {
+    expect(duplicate.success).toMatchObject({
+      disposition: "duplicate",
+      pullRequest: null,
+    })
+  }
+  expect(harness.github.listBranches()).toHaveLength(1)
+  expect(harness.github.listPullRequests()).toEqual([])
+  expect(harness.storedInstallation(id)?.prUrl).toBeNull()
+  expect(Result.isSuccess(await prepareRecovery(harness, id))).toBe(true)
+  expect(harness.github.listPullRequests()).toHaveLength(1)
+})
+
+it("does not record completion if owner authority is denied after the last API check", async () => {
+  let authorized = true
+  const harness = makeHarness({
+    ownerAuthorized: () => authorized,
+    beforePrRecord: Effect.sync(() => {
+      authorized = false
+    }),
+  })
+  const id = await connectRecovery(harness)
+  const result = await prepareRecovery(harness, id)
+  expect(Result.isFailure(result)).toBe(true)
+  expect(harness.github.listPullRequests()).toHaveLength(1)
+  expect(harness.storedInstallation(id)?.prUrl).toBeNull()
 })

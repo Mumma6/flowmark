@@ -29,6 +29,7 @@ const plan = buildNodeBootstrapPrPlan({
 })
 const request = {
   ...plan,
+  assertCurrent: Effect.void,
   repository,
   externalInstallationId: "42",
   permissions: {

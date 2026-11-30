@@ -4,8 +4,15 @@ import type {
   RepositoryWriterPermissionGrant,
 } from "@flowmarkdev/core"
 import { Context, type Effect } from "effect"
-import type { InvalidInput } from "../../../errors.js"
+import type {
+  InvalidInput,
+  PersistenceError,
+  Unauthorized,
+} from "../../../errors.js"
 import type { RepositoryInstallationRejected } from "../errors.js"
+
+export type BootstrapWriteError =
+  RepositoryInstallationRejected | PersistenceError | Unauthorized
 
 export type UpsertBootstrapPullRequestRequest = Readonly<{
   readonly externalInstallationId: string
@@ -16,6 +23,8 @@ export type UpsertBootstrapPullRequestRequest = Readonly<{
   readonly files: ReadonlyArray<BootstrapPullRequestFile>
   readonly agentEntry: BootstrapPullRequestPlan["agentEntry"]
   readonly permissions: RepositoryWriterPermissionGrant
+  /** Re-run at safe mutation boundaries and before confirming provider completion. */
+  readonly assertCurrent: Effect.Effect<void, BootstrapWriteError>
 }>
 
 export type UpsertBootstrapPullRequestResult = Readonly<{
@@ -50,9 +59,6 @@ export class RepositoryHostAdapter extends Context.Service<
     ) => Effect.Effect<void, RepositoryInstallationRejected>
     readonly upsertBootstrapPullRequest: (
       request: UpsertBootstrapPullRequestRequest,
-    ) => Effect.Effect<
-      UpsertBootstrapPullRequestResult,
-      RepositoryInstallationRejected
-    >
+    ) => Effect.Effect<UpsertBootstrapPullRequestResult, BootstrapWriteError>
   }
 >()("@flowmark/api/RepositoryHostAdapter") {}

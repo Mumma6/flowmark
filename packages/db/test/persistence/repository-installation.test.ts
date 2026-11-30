@@ -10,6 +10,7 @@ import { DeploymentStore } from "../../src/persistence/runtime-deployment/deploy
 import { RepositoryInstallationStore } from "../../src/persistence/repository-installations/repository-installation-store.js"
 import {
   deploymentBindings,
+  repositoryInstallations,
   agentAccessGrantProjects,
   oauthClient,
   oauthRefreshToken,
@@ -321,6 +322,7 @@ test(
       await Effect.runPromise(store.recordVerification(verification))
       await Effect.runPromise(
         store.recordPr({
+          userId: owner,
           projectId,
           installationId: initial.id,
           generation: initial.generation,
@@ -429,6 +431,7 @@ test(
       assert.equal(
         await Effect.runPromise(
           store.recordPr({
+            userId: owner,
             projectId,
             installationId: initial.id,
             generation: initial.generation,
@@ -503,6 +506,36 @@ test(
           )
         )?.status,
         "active",
+      )
+
+      // The final owner fence is enforced inside the recording transaction.
+      const nonOwner = randomUUID()
+      await db.insert(user).values({
+        id: nonOwner,
+        name: "Non-owner",
+        email: `${nonOwner}@example.test`,
+      })
+      await assert.rejects(
+        Effect.runPromise(
+          store.recordPr({
+            userId: nonOwner,
+            projectId,
+            installationId: current.id,
+            generation: current.generation,
+            branch: "unauthorized",
+            number: 9,
+            url: "https://github.com/example/lifecycle/pull/9",
+            headSha: "c".repeat(40),
+          }),
+        ),
+      )
+      const [unchanged] = await db
+        .select()
+        .from(repositoryInstallations)
+        .where(eq(repositoryInstallations.id, current.id))
+      assert.notEqual(
+        unchanged.prUrl,
+        "https://github.com/example/lifecycle/pull/9",
       )
 
       const beforeRevoke = await Effect.runPromise(

@@ -12,6 +12,7 @@ const credentials = {
 }
 const plan = {
   externalInstallationId: "42",
+  assertCurrent: Effect.void,
   repository: "example/bookings",
   branch: "flowmark/connect-worker-production",
   title: "Connect Flowmark",

@@ -148,9 +148,26 @@ A future verified connection flow requires a separate reviewed design.
 
 The local fixture adapter can simulate `opened` and persist its synthetic pull
 request. Studio shows a branch only when an adapter actually returned an opened
-result. The normalized local fixture handler can simulate the original bootstrap
-sequence; it is not the public HTTP webhook protocol. Retrieve bootstrap files
-through owner-authorized `prepareBootstrapPr`.
+result. The normalized local fixture handler, like native webhooks, acknowledges
+lifecycle input only; neither accepting nor deduplicating a delivery starts
+bootstrap work or proves its completion. It is not the public HTTP webhook
+protocol. Retrieve files or explicitly repeat interrupted bootstrap work through
+owner-authorized `prepareBootstrapPr`.
+
+An explicit repeat captures the current installation generation, rechecks owner
+authority and reconciles the deterministic branch and existing provider PR.
+Provider adapters must revalidate current authority at safe mutation boundaries
+and before confirming completion. Final PR recording requires both the current owner and the captured
+non-revoked generation in its database transaction. Interrupted work cannot publish stale completion after
+revocation or reconnect. A provider-confirmed PR whose final recording failed can
+be reconciled on repeat without duplicate branches or unchanged commits; receipts
+are not a work queue. A failed attempt does not prove that provider resources
+are absent: accepted side effects are reconciled by an explicit repeat, not
+automatically rolled back. `opened` requires confirmation and final recording;
+an unconfigured host returns `pr-not-opened` with the safe file/merge plan.
+These phase-failure guarantees are exercised with the local
+provider fixture. Actual GitHub writes remain disabled under the authority
+boundary above. There is no automatic retry scheduler or background worker.
 
 Before eligible traffic arrives, cold-start status explicitly distinguishes
 `pending-deployment-receipt` (waiting for the first deployment attestation) from
