@@ -5,7 +5,7 @@ import {
   RuntimeProbeReferenceSchema,
   questionProbeIds,
 } from "@flowmarkdev/core"
-import { Array, Effect, Schema } from "effect"
+import { Array, Clock, Effect, Schema } from "effect"
 import { InvalidInput } from "../../../errors.js"
 import type { ProjectReader } from "../models/project-reader.js"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
@@ -45,7 +45,7 @@ export const assessCoverage = Effect.fn("assessCoverage")(function* (
   raw: unknown,
   receipt?: { readonly bindingId: string; readonly deploymentId: string },
 ) {
-  const input = yield* Schema.decodeUnknownEffect(StoredCoverageInputSchema, {
+  const decoded = yield* Schema.decodeUnknownEffect(StoredCoverageInputSchema, {
     onExcessProperty: "error",
   })(raw).pipe(
     Effect.mapError(
@@ -56,6 +56,8 @@ export const assessCoverage = Effect.fn("assessCoverage")(function* (
         }),
     ),
   )
+  const now = yield* Clock.currentTimeMillis
+  const input = { ...decoded, observedAt: new Date(now).toISOString() }
   const reads = yield* GetProjectWorkflowData
   const scope = input.evidenceScope
   // Authenticate legacy requests before returning their explicit scope limitation.

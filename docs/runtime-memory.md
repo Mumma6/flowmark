@@ -464,3 +464,10 @@ The bounded read examines up to 25 executions and 25 observation events per
 execution. Additional executions or incomplete event pages withhold the rate.
 The cohort uses the execution start window and requires qualifying observations
 inside that same half-open observation window. Loss remains explicit.
+
+Coverage validates real UTC dates and a nonempty window of at most 31 days.
+Timestamps with seconds or milliseconds denote the same instant. Cohorts include
+the start and exclude the end. The authorized read uses server time for maturity
+and support expiry. The version 2 `observedAt` field remains accepted for
+compatibility, while its caller-supplied value cannot advance maturity or extend
+support. Pure fixture evaluation takes its explicit test clock.
