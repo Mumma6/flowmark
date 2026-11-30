@@ -347,3 +347,11 @@ export {
 
 export { assessReviewedLessons } from "./features/workflows/use-cases/assess-reviewed-lessons.js"
 export { explainExecutionContext } from "./features/workflows/use-cases/explain-execution-context.js"
+
+export {
+  contextForChange,
+  ContextForChangeSchema,
+  ChangeEvidenceReadError,
+  type ChangeEvidenceInput,
+  type ChangeEvidenceResult,
+} from "./features/workflows/use-cases/context-for-change.js"

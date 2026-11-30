@@ -11,6 +11,42 @@ const coverageVersion: number = AssessCoverageSchema.fields.version.literal
 const releaseVersion: number = EvaluateReleaseSchema.fields.version.literal
 const maintenanceVersion: number = MaintainQuestionSchema.fields.version.literal
 
+export const mcpToolContracts = {
+  changeEvidence: [
+    "context_for_change",
+    "discover_boundaries",
+    "propose_observation_repair",
+    "propose_lesson",
+  ],
+  runInspection: [
+    "list_workflows",
+    "find_runs",
+    "get_run",
+    "compare_run",
+    "get_workflow_insights",
+    "find_executions",
+    "explain_execution",
+    "compare_behavior",
+  ],
+  versioned: {
+    assess_coverage: {
+      version: coverageVersion,
+      readsStoredEvidence: coverageVersion >= 2,
+      unsupportedVersions: coverageVersion >= 2 ? [1] : [],
+    },
+    evaluate_release: {
+      version: releaseVersion,
+      readsStoredEvidence: releaseVersion >= 2,
+      unsupportedVersions: releaseVersion >= 2 ? [1] : [],
+    },
+    maintain_questions: {
+      version: maintenanceVersion,
+      readsStoredEvidence: maintenanceVersion >= 2,
+      unsupportedVersions: maintenanceVersion >= 2 ? [1] : [],
+    },
+  },
+}
+
 export const resolveMcpConnection = Effect.fn("McpConnection.resolve")(
   function* (identity: FlowmarkMcpAuthInfo) {
     const family = yield* resolveMcpGrantFamily(identity)
@@ -26,41 +62,7 @@ export const resolveMcpConnection = Effect.fn("McpConnection.resolve")(
       .pipe(
         Effect.map((connection) => ({
           ...connection,
-          toolContracts: {
-            changeEvidence: [
-              "context_for_change",
-              "discover_boundaries",
-              "propose_observation_repair",
-              "propose_lesson",
-            ],
-            runInspection: [
-              "list_workflows",
-              "find_runs",
-              "get_run",
-              "compare_run",
-              "get_workflow_insights",
-              "find_executions",
-              "explain_execution",
-              "compare_behavior",
-            ],
-            versioned: {
-              assess_coverage: {
-                version: coverageVersion,
-                readsStoredEvidence: coverageVersion >= 2,
-                unsupportedVersions: coverageVersion >= 2 ? [1] : [],
-              },
-              evaluate_release: {
-                version: releaseVersion,
-                readsStoredEvidence: releaseVersion >= 2,
-                unsupportedVersions: releaseVersion >= 2 ? [1] : [],
-              },
-              maintain_questions: {
-                version: maintenanceVersion,
-                readsStoredEvidence: maintenanceVersion >= 2,
-                unsupportedVersions: maintenanceVersion >= 2 ? [1] : [],
-              },
-            },
-          },
+          toolContracts: mcpToolContracts,
         })),
         Effect.catchTags({
           PersistenceError: () =>
