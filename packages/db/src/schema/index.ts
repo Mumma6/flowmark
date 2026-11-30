@@ -920,7 +920,7 @@ export const repositoryInstallationDeliveries = pgTable(
     installationId: uuid("installation_id").notNull(),
     deliveryId: text("delivery_id").notNull(),
     action: text("action").notNull(),
-    sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
     receivedAt: timestamp("received_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

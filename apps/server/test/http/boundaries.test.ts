@@ -1,7 +1,7 @@
 import { Effect, Result } from "effect"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { InvalidInput } from "@flowmark/api"
-import { readJsonBody } from "../../src/adapters/request-body"
+import { readJsonBody, readRawBodyBytes } from "../../src/adapters/request-body"
 import { POST } from "../../app/v1/events/route"
 import { GET as health } from "../../app/api/health/route"
 import { appRouter } from "../../src/adapters/trpc/router"
@@ -139,3 +139,52 @@ describe("HTTP boundaries", () => {
     expect(log).toHaveBeenCalledTimes(2)
   })
 })
+
+it("preserves exact streamed webhook bytes including BOM and malformed UTF-8", async () => {
+  const expected = new Uint8Array([
+    0xef, 0xbb, 0xbf, 0x7b, 0xc3, 0xa5, 0xff, 0x7d,
+  ])
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(expected.subarray(0, 5))
+      controller.enqueue(expected.subarray(5))
+      controller.close()
+    },
+  })
+  const options: RequestInit & { duplex: "half" } = {
+    method: "POST",
+    body,
+    duplex: "half",
+  }
+  const bytes = await Effect.runPromise(
+    readRawBodyBytes(new Request("http://localhost", options)),
+  )
+  expect(bytes).toEqual(expected)
+  expect(body.locked).toBe(false)
+})
+
+it.each(["declared", "streamed"])(
+  "rejects an oversized %s raw body and releases acquired readers",
+  async (mode) => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new Uint8Array(65537))
+        controller.close()
+      },
+    })
+    const options: RequestInit & { duplex: "half" } = {
+      method: "POST",
+      body,
+      duplex: "half",
+      headers: { "content-length": mode === "declared" ? "65537" : "1" },
+    }
+    const result = await Effect.runPromise(
+      Effect.result(readRawBodyBytes(new Request("http://localhost", options))),
+    )
+    expect(Result.isFailure(result)).toBe(true)
+    if (Result.isFailure(result)) {
+      expect(result.failure).toBeInstanceOf(InvalidInput)
+    }
+    expect(body.locked).toBe(false)
+  },
+)

@@ -7,6 +7,7 @@ import {
 import { listRepositoryInstallations } from "./queries/list-repository-installations.js"
 import { listCoverageAssessments } from "./queries/list-coverage-assessments.js"
 import { recordCoverageAssessment } from "./writes/record-coverage-assessment.js"
+import { recordInstallationDeliveries } from "./writes/record-installation-deliveries.js"
 import { recordInstallationDelivery } from "./writes/record-installation-delivery.js"
 import { recordInstallationPr } from "./writes/record-installation-pr.js"
 import { recordInstallationVerification } from "./writes/record-installation-verification.js"
@@ -34,6 +35,9 @@ export class RepositoryInstallationStore extends Context.Service<RepositoryInsta
         ) => provide(getRepositoryInstallationForProject(...args)),
         upsert: (...args: Parameters<typeof upsertRepositoryInstallation>) =>
           provide(upsertRepositoryInstallation(...args)),
+        recordDeliveries: (
+          ...args: Parameters<typeof recordInstallationDeliveries>
+        ) => provide(recordInstallationDeliveries(...args)),
         recordDelivery: (
           ...args: Parameters<typeof recordInstallationDelivery>
         ) => provide(recordInstallationDelivery(...args)),

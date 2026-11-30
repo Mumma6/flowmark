@@ -1,3 +1,4 @@
+import { decodeGitHubInstallationDelivery } from "./github-installation-delivery.js"
 import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import {
   containsSecretMaterial,
@@ -12,7 +13,10 @@ import {
   type UpsertBootstrapPullRequestResult,
 } from "../ports/repository-host-adapter.js"
 
-export function signGitHubWebhook(secret: string, rawBody: string): string {
+export function signGitHubWebhook(
+  secret: string,
+  rawBody: string | Uint8Array,
+): string {
   const digest = createHmac("sha256", secret).update(rawBody).digest("hex")
   return `sha256=${digest}`
 }
@@ -20,7 +24,7 @@ export function signGitHubWebhook(secret: string, rawBody: string): string {
 export function verifyGitHubWebhookSignature(
   secret: string,
   signatureHeader: string | null,
-  rawBody: string,
+  rawBody: string | Uint8Array,
 ): boolean {
   if (!signatureHeader || !signatureHeader.startsWith("sha256=")) {
     return false
@@ -63,6 +67,7 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
   const nextNumberByRepo = new Map<string, number>()
 
   const adapter = RepositoryHostAdapter.of({
+    decodeWebhookDelivery: decodeGitHubInstallationDelivery,
     verifyWebhookSignature: (signatureHeader, rawBody) =>
       verifyGitHubWebhookSignature(
         options.webhookSecret,
@@ -175,6 +180,7 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
 export const UnconfiguredRepositoryHostAdapterLive = Layer.succeed(
   RepositoryHostAdapter,
   RepositoryHostAdapter.of({
+    decodeWebhookDelivery: decodeGitHubInstallationDelivery,
     verifyWebhookSignature: (signatureHeader, rawBody) => {
       const secret = process.env.FLOWMARK_GITHUB_WEBHOOK_SECRET?.trim()
       if (!secret) {

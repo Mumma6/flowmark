@@ -4,6 +4,7 @@ import type {
 } from "@flowmarkdev/core"
 import type {
   RecordInstallationDeliveryInput,
+  RecordInstallationDeliveriesInput,
   RecordInstallationDeliveryOutcome,
   RecordInstallationPrInput,
   StoredRepositoryInstallation,
@@ -66,6 +67,12 @@ export class RepositoryInstallationRepository extends Context.Service<
       userId: string,
       input: UpsertRepositoryInstallationInput,
     ) => Effect.Effect<StoredRepositoryInstallation, PersistenceError>
+    readonly recordDeliveries: (
+      input: RecordInstallationDeliveriesInput,
+    ) => Effect.Effect<
+      ReadonlyArray<RecordInstallationDeliveryOutcome>,
+      PersistenceError
+    >
     readonly recordDelivery: (
       input: RecordInstallationDeliveryInput,
     ) => Effect.Effect<RecordInstallationDeliveryOutcome, PersistenceError>

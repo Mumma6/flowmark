@@ -1,0 +1,1 @@
+ALTER TABLE "repository_installation_deliveries" ALTER COLUMN "sent_at" DROP NOT NULL;
