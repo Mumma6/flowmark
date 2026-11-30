@@ -1,4 +1,4 @@
-import { Effect } from "effect"
+import { Clock, Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import { InvalidInput, Unauthorized } from "../../src/errors.js"
 import { Key } from "../../src/features/workflows/models/project-reader.js"
@@ -386,5 +386,67 @@ describe("receipt coverage and access", () => {
       ),
     )
     expect(result).toBeInstanceOf(Unauthorized)
+  })
+})
+
+const withClock = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  instant: string,
+) => {
+  const millis = Date.parse(instant)
+  const nanos = BigInt(millis) * 1_000_000n
+  return effect.pipe(
+    Effect.provideService(Clock.Clock, {
+      currentTimeMillisUnsafe: () => millis,
+      currentTimeMillis: Effect.succeed(millis),
+      monotonicTimeNanosUnsafe: () => nanos,
+      monotonicTimeNanos: Effect.succeed(nanos),
+      currentTimeNanosUnsafe: () => nanos,
+      currentTimeNanos: Effect.succeed(nanos),
+      sleep: () => Effect.void,
+    }),
+  )
+}
+describe("authorized coverage clock", () => {
+  it.each(["2020-01-01T00:00:00Z", "2099-01-01T00:00:00Z"])(
+    "ignores the caller clock %s for maturity",
+    async (observedAt) => {
+      const result = await Effect.runPromise(
+        withClock(
+          scopedRun(
+            [boundEvent("attempt", 1), boundEvent("confirmation", 2)],
+            false,
+            { ...scoped, observedAt, maturityDelayMs: 1000 },
+          ),
+          "2026-11-01T01:00:00.999Z",
+        ),
+      )
+      expect(result.answerability).toMatchObject({
+        resolved: 0,
+        rate: null,
+        limitation: "immature",
+      })
+    },
+  )
+  it("cannot revive support by submitting an earlier clock", async () => {
+    const result = await Effect.runPromise(
+      withClock(
+        scopedRun(
+          [boundEvent("attempt", 1), boundEvent("confirmation", 2)],
+          false,
+          {
+            ...scoped,
+            observedAt: "2020-01-01T00:00:00Z",
+            supportExpiresAt: "2026-11-02T00:00:00Z",
+          },
+        ),
+        input.observedAt,
+      ),
+    )
+    expect(result.answerability).toMatchObject({
+      status: "unsupported",
+      limitation: "expired-support",
+      rate: null,
+    })
   })
 })

@@ -9,7 +9,7 @@ import type {
   StoredRepositoryInstallation,
 } from "@flowmark/db/persistence"
 import { Array, Effect, Layer, Option, Result } from "effect"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { Unauthorized } from "../../src/errors.js"
 import { User } from "../../src/features/workflows/models/project-reader.js"
 import { AuthorizeProject } from "../../src/features/project-access/use-cases/authorize-project.js"
@@ -18,6 +18,7 @@ import {
   createLocalGitHubAdapter,
   UnconfiguredRepositoryHostAdapterLive,
 } from "../../src/features/repository-installations/adapters/local-github-adapter.js"
+import { repositoryHostAdapterLayer } from "../../src/features/repository-installations/adapters/github-repository-writer.js"
 import { RepositoryHostAdapter } from "../../src/features/repository-installations/ports/repository-host-adapter.js"
 import { RepositoryInstallationRepository } from "../../src/features/repository-installations/ports/repository-installation-repository.js"
 import { RepositoryInstallations } from "../../src/features/repository-installations/use-cases/repository-installations.js"
@@ -61,7 +62,7 @@ function makeHarness(options?: {
   readonly observations?: ReadonlyArray<StoredRuntimeObservation>
   readonly mappingPresent?: boolean
   readonly readerAuthorized?: boolean
-  readonly host?: "local" | "unconfigured" | "write-fails"
+  readonly host?: "local" | "unconfigured" | "write-fails" | "runtime"
 }) {
   const rows = new Map<string, StoredRepositoryInstallation>()
   const deliveries = new Set<string>()
@@ -377,23 +378,29 @@ function makeHarness(options?: {
   const layer = RepositoryInstallations.layer.pipe(
     Layer.provide(Layer.succeed(RepositoryInstallationRepository, repo)),
     Layer.provide(
-      options?.host === "unconfigured"
-        ? UnconfiguredRepositoryHostAdapterLive
-        : options?.host === "write-fails"
-          ? Layer.succeed(
-              RepositoryHostAdapter,
-              RepositoryHostAdapter.of({
-                verifyWebhookSignature: () => Effect.void,
-                upsertBootstrapPullRequest: () =>
-                  Effect.fail(
-                    new RepositoryInstallationRejected({
-                      reason: "verification-failed",
-                      detail: "GitHub refused the bootstrap write.",
-                    }),
-                  ),
-              }),
-            )
-          : github.layer,
+      options?.host === "runtime"
+        ? repositoryHostAdapterLayer({
+            FLOWMARK_GITHUB_APP_ID: "42",
+            FLOWMARK_GITHUB_APP_PRIVATE_KEY: "synthetic-key",
+            FLOWMARK_GITHUB_WEBHOOK_SECRET: WEBHOOK_SECRET,
+          })
+        : options?.host === "unconfigured"
+          ? UnconfiguredRepositoryHostAdapterLive
+          : options?.host === "write-fails"
+            ? Layer.succeed(
+                RepositoryHostAdapter,
+                RepositoryHostAdapter.of({
+                  verifyWebhookSignature: () => Effect.void,
+                  upsertBootstrapPullRequest: () =>
+                    Effect.fail(
+                      new RepositoryInstallationRejected({
+                        reason: "verification-failed",
+                        detail: "GitHub refused the bootstrap write.",
+                      }),
+                    ),
+                }),
+              )
+            : github.layer,
     ),
     Layer.provide(deploymentsLayer),
     Layer.provide(authLayer),
@@ -935,54 +942,57 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
     expect(harness.github.listPullRequests()).toHaveLength(1)
   })
 
-  it("returns the bootstrap files and no pull request when the host is unconfigured", async () => {
-    const harness = makeHarness({ host: "unconfigured" })
-    const connected = await harness.run(
-      Effect.flatMap(RepositoryInstallations, (service) =>
-        service.connect(OWNER_ID, {
-          projectId: PROJECT_ID,
-          host: "github",
-          runtime: "node",
-          repository: "example/bookings",
-          service: "worker",
-          environment: "production",
-          externalInstallationId: "gh-inst-42",
-          policy,
-        }),
-      ),
-    )
-    expect(Result.isSuccess(connected)).toBe(true)
-    if (Result.isFailure(connected)) {
-      return
-    }
-    const prepared = await harness.run(
-      Effect.flatMap(RepositoryInstallations, (service) =>
-        service.prepareBootstrapPr(OWNER_ID, {
-          projectId: PROJECT_ID,
-          installationId: connected.success.installation.id,
-          apiOrigin: "https://api.flowmark.test",
-          permissions: narrowPermissions,
-        }),
-      ),
-    )
-    expect(Result.isSuccess(prepared)).toBe(true)
-    if (Result.isFailure(prepared)) {
-      return
-    }
-    expect(prepared.success.status).toBe("pr-not-opened")
-    if (prepared.success.status !== "pr-not-opened") {
-      return
-    }
-    expect(prepared.success.installation.bootstrapPr).toBeNull()
-    expect(prepared.success.plan.files.length).toBeGreaterThan(0)
-    expect(prepared.success.reason).toBe("host-unconfigured")
-    expect(
-      prepared.success.plan.files
-        .map((file) => file.content)
-        .join("\n")
-        .includes(connected.success.deploymentToken),
-    ).toBe(false)
-  })
+  it.each(["unconfigured", "runtime"] as const)(
+    "returns the bootstrap files and no pull request when the host is unconfigured",
+    async (host) => {
+      const harness = makeHarness({ host })
+      const connected = await harness.run(
+        Effect.flatMap(RepositoryInstallations, (service) =>
+          service.connect(OWNER_ID, {
+            projectId: PROJECT_ID,
+            host: "github",
+            runtime: "node",
+            repository: "example/bookings",
+            service: "worker",
+            environment: "production",
+            externalInstallationId: "gh-inst-42",
+            policy,
+          }),
+        ),
+      )
+      expect(Result.isSuccess(connected)).toBe(true)
+      if (Result.isFailure(connected)) {
+        return
+      }
+      const prepared = await harness.run(
+        Effect.flatMap(RepositoryInstallations, (service) =>
+          service.prepareBootstrapPr(OWNER_ID, {
+            projectId: PROJECT_ID,
+            installationId: connected.success.installation.id,
+            apiOrigin: "https://api.flowmark.test",
+            permissions: narrowPermissions,
+          }),
+        ),
+      )
+      expect(Result.isSuccess(prepared)).toBe(true)
+      if (Result.isFailure(prepared)) {
+        return
+      }
+      expect(prepared.success.status).toBe("pr-not-opened")
+      if (prepared.success.status !== "pr-not-opened") {
+        return
+      }
+      expect(prepared.success.installation.bootstrapPr).toBeNull()
+      expect(prepared.success.plan.files.length).toBeGreaterThan(0)
+      expect(prepared.success.reason).toBe("host-unconfigured")
+      expect(
+        prepared.success.plan.files
+          .map((file) => file.content)
+          .join("\n")
+          .includes(connected.success.deploymentToken),
+      ).toBe(false)
+    },
+  )
 
   it("rejects a secret-bearing bootstrap plan before opening a pull request", async () => {
     const harness = makeHarness()
@@ -1062,4 +1072,54 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
       expect(stored.success.bootstrapPr).toBeNull()
     }
   })
+})
+
+it("a signed lifecycle event cannot enable the runtime bootstrap writer", async () => {
+  const harness = makeHarness({ host: "runtime" })
+  const connected = await harness.run(
+    Effect.flatMap(RepositoryInstallations, (service) =>
+      service.connect(OWNER_ID, {
+        projectId: PROJECT_ID,
+        host: "github",
+        runtime: "node",
+        repository: "example/bookings",
+        service: "worker",
+        environment: "production",
+        externalInstallationId: "gh-inst-42",
+        policy,
+      }),
+    ),
+  )
+  expect(Result.isSuccess(connected)).toBe(true)
+  const fetch = vi.fn()
+  vi.stubGlobal("fetch", fetch)
+  try {
+    const body = JSON.stringify({
+      deliveryId: "runtime-delivery",
+      sentAt: "2026-11-23T10:00:00.000Z",
+      host: "github",
+      externalInstallationId: "gh-inst-42",
+      repository: "example/bookings",
+      action: "created",
+      repositories: ["example/bookings"],
+      permissions: narrowPermissions,
+    })
+    const result = await harness.run(
+      Effect.flatMap(RepositoryInstallations, (service) =>
+        service.handleWebhookDelivery({
+          signatureHeader: harness.github.sign(body),
+          rawBody: body,
+          apiOrigin: "https://api.flowmark.test",
+        }),
+      ),
+    )
+    expect(Result.isFailure(result)).toBe(true)
+    if (Result.isFailure(result)) {
+      expect(result.failure).toMatchObject({ reason: "host-unconfigured" })
+    }
+    expect(fetch).not.toHaveBeenCalled()
+    expect(harness.github.listPullRequests()).toHaveLength(0)
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

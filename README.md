@@ -22,7 +22,7 @@ Your agent knows the code. Flowmark remembers what happened in production.
 - **Improve Memory.** When stored evidence cannot settle the change, review the proposed observation or lesson in the same pull request.
 - **Verify Changes.** Carry a contrary case into a regression test, then check the stored observations with `evaluate_release`.
 
-The team sets collection policy and approves the merge. The SDK records work the application still owns. Coverage joins those observations to a population the application supplies. A configured repository host opens one bootstrap pull request. An unconfigured host returns the files and opens none.
+The team sets collection policy and approves the merge. The SDK records work the application still owns. Coverage joins those observations to a population the application supplies. Repository setup returns bootstrap files for the team to review and apply. Automatic GitHub writes await a verified repository connection.
 
 ## Start here
 

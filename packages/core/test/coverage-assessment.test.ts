@@ -278,3 +278,66 @@ const resultDiscovery = (result: ReturnType<typeof assessLiveCoverage>) => ({
   discovery: result.discovery.status,
   readiness: result.readiness.status,
 })
+
+describe("coverage instant boundaries", () => {
+  it("uses equivalent UTC forms for a half-open cohort", () => {
+    const result = assess({
+      window: { start: "2026-11-01T01:00:00Z", end: "2026-11-01T02:00:00Z" },
+      population: [
+        { handle: handle(0), eligibleAt: "2026-11-01T01:00:00.000Z" },
+      ],
+      deliveries: [
+        { ...base.deliveries[0]!, occurredAt: "2026-11-01T01:00:00.000Z" },
+        { ...base.deliveries[1]!, occurredAt: "2026-11-01T02:00:00.000Z" },
+      ],
+    })
+    expect(result.answerability).toMatchObject({
+      eligible: 1,
+      resolved: 1,
+      retained: 1,
+    })
+  })
+  it("expires support at the same instant with different precision", () => {
+    expect(
+      assess({ supportExpiresAt: "2026-11-02T00:00:00Z" }).answerability,
+    ).toMatchObject({
+      status: "unsupported",
+      limitation: "expired-support",
+      rate: null,
+    })
+  })
+  it.each([
+    { window: { start: "2026-11-02T00:00:00Z", end: "2026-11-01T00:00:00Z" } },
+    {
+      window: {
+        start: "2026-11-01T00:00:00Z",
+        end: "2026-11-01T00:00:00.000Z",
+      },
+    },
+    { window: { start: "2026-11-01T00:00:00Z", end: "2026-12-03T00:00:00Z" } },
+    { observedAt: "2026-02-30T00:00:00Z" },
+    { supportExpiresAt: "2026-11-01T24:00:00Z" },
+  ])("rejects an invalid instant or coverage window %j", (override) => {
+    expect(() =>
+      Schema.decodeUnknownSync(CoverageAssessmentInputSchema)({
+        ...base,
+        ...override,
+      }),
+    ).toThrow()
+  })
+  it("matures a case exactly at the delay boundary", () => {
+    const result = assess({
+      population: [base.population[0]!],
+      maturityDelayMs: 1000,
+      observedAt: "2026-11-01T01:00:01Z",
+    })
+    expect(result.answerability.resolved).toBe(1)
+    expect(
+      assess({
+        population: [base.population[0]!],
+        maturityDelayMs: 1000,
+        observedAt: "2026-11-01T01:00:00.999Z",
+      }).answerability.resolved,
+    ).toBe(0)
+  })
+})

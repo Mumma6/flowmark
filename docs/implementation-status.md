@@ -95,12 +95,12 @@ explicit field, retention and overhead policy via Studio and
 `repositoryInstallation` procedures, receive a scoped deployment token and
 deterministic bootstrap PR plan, handle signed installation webhooks at
 `POST /v1/installations/github`, and verify disposable readback with a separate
-diagnostic read identity. A configured host opens or updates one bootstrap
-branch and stores that pull request. An unconfigured host returns the files
-with `pr-not-opened` and stores no pull request. The bootstrap plan installs a
-Cursor planning and review rule plus a repository instruction that preserves
-unrelated guidance. Hosted GitHub App credentials are not verified by the
-local fixture.
+diagnostic read identity. The runtime returns bootstrap files with
+`pr-not-opened`, including when GitHub App credentials are present. Automatic
+repository writes await a verified association between the Flowmark owner and
+GitHub installation. The local adapter's opened PR remains synthetic fixture
+evidence. The returned plan includes the Cursor planning/review rule and a marked
+repository instruction for the team to apply through its review workflow.
 [Repository installation](runtime-memory.md#repository-and-environment-installation-under-policy)
 
 ## Persisted loop
