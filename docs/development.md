@@ -512,7 +512,9 @@ three database variables. It builds API/auth dependencies, applies committed
 Drizzle migrations, runs db and server tests directly, and verifies their TAP
 and JSON reports. Empty/missing required integration coverage, skips, cancelled
 tests and command failures fail the run; integration results never use Turbo's
-test cache. The JSON report also requires named assertions from the persisted
+test cache. The [question-read cost fixture](question-read-cost.md) records sanitized
+query counts, plans and timings without making wall-clock assertions.
+The JSON report also requires named assertions from the persisted
 two-session memory loop, synthetic sample, runtime-question distinctions,
 installation verification/recovery/revocation and native provider/MCP boundaries.
 Removing or renaming one requires an explicit update to the report contract.
