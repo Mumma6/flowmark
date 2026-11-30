@@ -2,10 +2,11 @@ import {
   ReleaseEvaluationInputSchema,
   RuntimeProbeReferenceSchema,
   RuntimeQuestionSchema,
+  RuntimeQuestionEvidenceSchema,
   classifyReceiptCohort,
   questionProbeIds,
 } from "@flowmarkdev/core"
-import { Array, Clock, Effect, Schema, pipe } from "effect"
+import { Array, Clock, Effect, Option, Schema, pipe } from "effect"
 import { InvalidInput } from "../../../errors.js"
 import {
   classifyQuestionEvidence,
@@ -17,7 +18,10 @@ import {
   RUNTIME_CITATION_MAX_LENGTH,
   readRuntimeCitation,
 } from "./runtime-citations.js"
-import { selectQuestionEvidence } from "./select-question-evidence.js"
+import {
+  selectQuestionEvidence,
+  questionProbeSitesDeclared,
+} from "./select-question-evidence.js"
 
 const instant = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/),
@@ -28,6 +32,7 @@ const window = {
 }
 const deploymentId = RuntimeProbeReferenceSchema.fields.deploymentId
 const hour = 60 * 60 * 1000
+const sameQuestion = Schema.toEquivalence(RuntimeQuestionEvidenceSchema)
 
 export const StoredReleaseEvaluationSchema = Schema.Struct({
   question: RuntimeQuestionSchema,
@@ -129,7 +134,12 @@ export const evaluateReleaseChange = Effect.fn("evaluateReleaseChange")(
       citation.status !== "exact" ||
       citation.probe.bindingId !== bindingId ||
       citation.environment !== environment ||
-      !probeIds.includes(citation.probe.probeId)
+      !citation.question ||
+      !sameQuestion(citation.question.evidence, question) ||
+      citation.repository !== question.scope.repository ||
+      citation.probe.probeId !== probeIds[0] ||
+      citation.relatedProbeIds?.length !== 1 ||
+      citation.relatedProbeIds[0] !== probeIds[1]
     ) {
       return { ...empty, reason: "citation-unavailable" as const }
     }
@@ -137,6 +147,28 @@ export const evaluateReleaseChange = Effect.fn("evaluateReleaseChange")(
       return { ...empty, reason: "question-excluded" as const }
     }
 
+    const { mappings: citedMappings } = yield* queries.artifactMappings(
+      reader,
+      {
+        ...scope,
+        receipt: { bindingId, deploymentId: citation.probe.deploymentId },
+      },
+    )
+    const citedArtifact = Array.findFirst(
+      citedMappings,
+      (mapping) =>
+        mapping.bindingId === bindingId &&
+        mapping.deploymentId === citation.probe.deploymentId &&
+        mapping.environment === environment &&
+        mapping.service === question.scope.service &&
+        mapping.manifest.repository === question.scope.repository &&
+        mapping.manifest.artifactDigest === citation.probe.artifactDigest &&
+        mapping.manifest.revision === citation.revision &&
+        questionProbeSitesDeclared(mapping, question),
+    )
+    if (Option.isNone(citedArtifact)) {
+      return { ...empty, reason: "citation-unavailable" as const }
+    }
     const deployments = yield* Effect.forEach(ids, (id) =>
       queries
         .artifactMappings(reader, {

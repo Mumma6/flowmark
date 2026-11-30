@@ -550,10 +550,25 @@ come from stored installation records.
 `evaluate_release` requires `version: 2`, a reviewed question declaration, a
 binding and environment, one or two after deployment receipts, an optional
 before receipt, and their run-start windows. Pass the sealed fragment of a
-runtime citation URL as `citationHandle`, the ordinary regression test path,
+question-case citation URL as `citationHandle`, the ordinary regression test path,
 and the intended guarantee. The API reopens that citation under the caller's
 current project grant before selecting cases. A missing, invalid, expired or
 inaccessible citation yields no examples.
+
+New question-case citations seal a versioned evidence contract: question identity
+and revision, repository/service/workflow, predicate, behavior revision, change
+namespace and ordered probe roles. Release evaluation requires that contract to
+match the reviewed question and validates the cited emitting artifact against
+its stored receipt. Sharing one probe does not establish the same distinction.
+A mismatch returns `inconclusive` / `citation-unavailable` without selecting cases.
+Decision text and caller-supplied evidence labels are not sealed as authority.
+
+The encrypted `v1` handle and original 24-hour validity window are unchanged.
+Older question citations without this provenance, and ordinary run citations,
+remain readable in Studio under the current grant with the same redaction; they
+cannot unlock release case selection. Obtain a new question-case citation for
+release review. Question provenance remains internal and is not added to the
+Studio response. Expiry, erasure and revocation still govern every reopening.
 
 Supporting and contrary cases come from the stored predicate observations on
 each selected emitting artifact. A completed run can still contradict the
