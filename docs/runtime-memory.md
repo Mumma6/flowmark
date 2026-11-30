@@ -115,13 +115,22 @@ disposable test, a Cursor planning/review rule and a marked section in
 of the file in place. Cursor is the host whose rule actually runs. Other hosts
 keep the instruction and record the read as unavailable.
 
-`repositoryInstallation.prepareBootstrapPr` returns `opened` when the
-repository host creates or updates that one branch, and the stored
-installation then carries the pull request. An unconfigured host returns
-`pr-not-opened` with the same files and stores no pull request. Studio shows
-a branch only for an opened result. The local adapter fixture proves that
-choice. Hosted GitHub App credentials are a separate approval and are not
-established by the fixture.
+`repositoryInstallation.prepareBootstrapPr` returns `pr-not-opened` and the
+bootstrap files for the team to review and apply in its normal repository workflow.
+Automatic GitHub writes are disabled until a verified association binds the
+Flowmark owner, project, GitHub installation and repository. App credentials,
+caller-supplied installation IDs, claimed permissions and signed webhooks cannot
+establish that association. The runtime mints no installation token and makes no
+outbound provider request. Existing stored installations have the same restriction.
+A future verified connection flow requires a separate reviewed design.
+
+The local fixture adapter can simulate `opened` and persist its synthetic pull
+request. Studio shows a branch only when an adapter actually returned an opened
+result. Signed lifecycle deliveries retain their signature checks and revocation
+behavior. A delivery that would bootstrap a repository returns the explicit
+`host-unconfigured` refusal. Retrieve the files through owner-authorized
+`prepareBootstrapPr`. Independent deployment and diagnostic credentials keep
+their existing boundaries.
 
 Before eligible traffic arrives, cold-start status explicitly distinguishes
 `pending-deployment-receipt` (waiting for the first deployment attestation) from
@@ -464,3 +473,10 @@ The bounded read examines up to 25 executions and 25 observation events per
 execution. Additional executions or incomplete event pages withhold the rate.
 The cohort uses the execution start window and requires qualifying observations
 inside that same half-open observation window. Loss remains explicit.
+
+Coverage validates real UTC dates and a nonempty window of at most 31 days.
+Timestamps with seconds or milliseconds denote the same instant. Cohorts include
+the start and exclude the end. The authorized read uses server time for maturity
+and support expiry. The version 2 `observedAt` field remains accepted for
+compatibility, while its caller-supplied value cannot advance maturity or extend
+support. Pure fixture evaluation takes its explicit test clock.

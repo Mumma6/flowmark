@@ -1,7 +1,14 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
 import { Effect, Exit } from "effect"
-import { Key, maintainQuestionRepair, runApi } from "@flowmark/api"
+import {
+  Key,
+  maintainQuestionRepair,
+  runApi,
+  runApiWithHost,
+  RepositoryInstallations,
+  repositoryHostAdapterLayer,
+} from "@flowmark/api"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import {
   createDatabase,
@@ -448,6 +455,90 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       await connection.close()
       vi.unstubAllEnvs()
     })
+
+    it.each(["first", "second"])(
+      "returns files for the %s owner despite configured GitHub credentials",
+      async (label) => {
+        const auth = await Effect.runPromise(getAuth())
+        const context = await auth.$context
+        const user = await context.internalAdapter.createUser(
+          {
+            email: `${label}-${randomUUID()}@example.test`,
+            name: label,
+            emailVerified: true,
+          },
+          { method: "email-password" },
+        )
+        const owned = await Effect.runPromise(
+          createOwnedProject(user.id, {
+            workspace: label,
+            project: "Bootstrap authority",
+          }).pipe(Effect.provideService(Database, connection.db)),
+        )
+        const host = repositoryHostAdapterLayer({
+          FLOWMARK_GITHUB_APP_ID: "42",
+          FLOWMARK_GITHUB_APP_PRIVATE_KEY: "synthetic-key",
+          FLOWMARK_GITHUB_WEBHOOK_SECRET: "synthetic-webhook-secret",
+        })
+        const connected = await runApiWithHost(
+          Effect.flatMap(RepositoryInstallations, (service) =>
+            service.connect(user.id, {
+              projectId: owned.projectId,
+              host: "github",
+              runtime: "node",
+              repository: "example/bookings",
+              service: "worker",
+              environment: "staging",
+              externalInstallationId: "42",
+              policy: {
+                allowedNamespaces: [{ kind: "change", namespace: "booking" }],
+                retentionDays: 30,
+                maxEventBytes: 16384,
+                maxOverheadMs: 10,
+                maxEventsPerMinute: 600,
+                allowRawPayloads: false,
+              },
+            }),
+          ),
+          host,
+        )
+        expect(Exit.isSuccess(connected)).toBe(true)
+        if (Exit.isFailure(connected)) {
+          throw new Error("Fixture connect failed")
+        }
+        const fetch = vi.spyOn(globalThis, "fetch")
+        try {
+          const result = await runApiWithHost(
+            Effect.flatMap(RepositoryInstallations, (service) =>
+              service.prepareBootstrapPr(user.id, {
+                projectId: owned.projectId,
+                installationId: connected.value.installation.id,
+                apiOrigin: "https://api.flowmark.test",
+                permissions,
+              }),
+            ),
+            host,
+          )
+          expect(Exit.isSuccess(result)).toBe(true)
+          if (Exit.isFailure(result)) {
+            throw new Error("Fixture preparation failed")
+          }
+          expect(result.value.status).toBe("pr-not-opened")
+          expect(result.value.installation.bootstrapPr).toBeNull()
+          expect(result.value.plan.files.length).toBeGreaterThan(0)
+          const [stored] = await connection.db
+            .select()
+            .from(repositoryInstallations)
+            .where(
+              eq(repositoryInstallations.id, connected.value.installation.id),
+            )
+          expect(stored?.prUrl).toBeNull()
+          expect(fetch).not.toHaveBeenCalled()
+        } finally {
+          fetch.mockRestore()
+        }
+      },
+    )
 
     it("returns the file plan and stores no pull request when the host is unconfigured", async () => {
       const auth = await Effect.runPromise(getAuth())
