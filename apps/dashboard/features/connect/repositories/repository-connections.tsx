@@ -110,7 +110,7 @@ export function RepositoryConnections() {
                     </a>
                   </>
                 ) : receipt.bootstrap.status === "pr-not-opened" ? (
-                  "The pull request was not created. Apply these files in the repository."
+                  "The pull request was not created. Apply the generated files and merge the repository instructions separately."
                 ) : (
                   receipt.bootstrap.detail
                 )}
@@ -132,6 +132,24 @@ export function RepositoryConnections() {
                       </li>
                     ))}
                   </ul>
+                  {receipt.bootstrap.instructionMerge ? (
+                    <section className="grid gap-2">
+                      <p className="font-medium text-foreground">
+                        {receipt.bootstrap.instructionMerge.path} (merge only)
+                      </p>
+                      <p className="text-muted-foreground">
+                        Read the current file and merge only this marked
+                        section. Preserve all other text. Create the file only
+                        if it is missing; stop if it cannot be read or its
+                        markers are ambiguous. Check the revision before
+                        writing, reread after conflicts and skip unchanged
+                        content. Do not replace the whole file.
+                      </p>
+                      <pre className="max-h-48 overflow-auto rounded border border-border bg-muted p-2 text-[11px] text-foreground">
+                        {receipt.bootstrap.instructionMerge.section}
+                      </pre>
+                    </section>
+                  ) : null}
                 </div>
               ) : null}
               <Button

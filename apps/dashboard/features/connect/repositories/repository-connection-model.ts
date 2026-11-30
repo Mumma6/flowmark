@@ -1,6 +1,10 @@
 import { Array as EffectArray, Match, pipe, Result, Schema } from "effect"
 import {
+  AGENT_ENTRY_START,
+  AGENT_ENTRY_END,
+  REPOSITORY_INSTRUCTION_PATH,
   describeColdStartState,
+  type BootstrapPullRequestPlan,
   RepositoryInstallationCreateSchema,
   type RepositoryAllowedNamespace,
   type RepositoryColdStartStatus,
@@ -123,6 +127,10 @@ export type InstallationBootstrapView =
     }
   | {
       readonly status: "pr-not-opened"
+      readonly instructionMerge: Readonly<{
+        path: string
+        section: string
+      }> | null
       readonly detail: string
       readonly files: readonly {
         readonly path: string
@@ -144,12 +152,18 @@ export function installationBootstrapView(preparation: {
     readonly url: string
   }
   readonly plan?: {
+    readonly agentEntry?: Pick<
+      BootstrapPullRequestPlan["agentEntry"],
+      "instructionPath" | "instruction"
+    > &
+      Partial<BootstrapPullRequestPlan["agentEntry"]>
     readonly files: readonly {
       readonly path: string
       readonly content: string
     }[]
   }
 }): InstallationBootstrapView {
+  const entry = preparation.plan?.agentEntry
   return Match.value(preparation.status).pipe(
     Match.when("opened", () => {
       const pullRequest = preparation.pullRequest
@@ -171,7 +185,16 @@ export function installationBootstrapView(preparation: {
       detail:
         preparation.detail ??
         "The repository host did not open a pull request.",
-      files: preparation.plan?.files ?? [],
+      files: EffectArray.filter(
+        preparation.plan?.files ?? [],
+        (file) => file.path !== REPOSITORY_INSTRUCTION_PATH,
+      ),
+      instructionMerge: entry
+        ? {
+            path: entry.instructionPath,
+            section: `${AGENT_ENTRY_START}\n${entry.instruction}\n${AGENT_ENTRY_END}\n`,
+          }
+        : null,
     })),
     Match.exhaustive,
   )

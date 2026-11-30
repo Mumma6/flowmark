@@ -141,7 +141,8 @@ describe("agent entry for planning and review", () => {
       mcpOrigin: scope.mcpOrigin,
       existingInstructions: "# Owners\n\nDo not rewrite this note.\n",
     })
-    expect(plan.files.find((file) => file.path === "AGENTS.md")?.content).toBe(
+    expect(plan.files.some((file) => file.path === "AGENTS.md")).toBe(false)
+    expect(plan.agentEntry.preview).toBe(
       mergeAgentEntryInstruction(
         "# Owners\n\nDo not rewrite this note.\n",
         revised,
@@ -170,3 +171,26 @@ describe("agent entry for planning and review", () => {
     expect(generatedRule).toMatchSnapshot()
   })
 })
+
+it("preserves every original byte when first appending a marked section", () => {
+  const original =
+    "# Owner instructions\r\nDo not remove trailing spaces.  \r\n\r\n  "
+  const result = mergeAgentEntryInstruction(original, "Flowmark guidance.")
+  expect(result.startsWith(original)).toBe(true)
+  expect(mergeAgentEntryInstruction(result, "Flowmark guidance.")).toBe(result)
+})
+
+it.each([
+  `${AGENT_ENTRY_START}\nOwner notes without a closing marker.`,
+  `${AGENT_ENTRY_END}\nOwner notes.`,
+  `${AGENT_ENTRY_END}\n${AGENT_ENTRY_START}`,
+  `${AGENT_ENTRY_START}\n${AGENT_ENTRY_START}\n${AGENT_ENTRY_END}`,
+  `${AGENT_ENTRY_START}\n${AGENT_ENTRY_END}\n${AGENT_ENTRY_END}`,
+])(
+  "rejects ambiguous markers without proposing replacement text: %s",
+  (existing) => {
+    expect(() =>
+      mergeAgentEntryInstruction(existing, "Flowmark guidance."),
+    ).toThrow()
+  },
+)

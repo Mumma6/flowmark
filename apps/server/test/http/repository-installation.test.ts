@@ -7,6 +7,7 @@ import {
   runApi,
   runApiWithHost,
   RepositoryInstallations,
+  createLocalGitHubAdapter,
   repositoryHostAdapterLayer,
 } from "@flowmark/api"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
@@ -533,6 +534,64 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
               eq(repositoryInstallations.id, connected.value.installation.id),
             )
           expect(stored?.prUrl).toBeNull()
+          expect(
+            result.value.plan.files.some((file) => file.path === "AGENTS.md"),
+          ).toBe(false)
+          expect(result.value.plan.agentEntry.operation).toBe(
+            "merge-marked-section",
+          )
+          const prepare = Effect.flatMap(RepositoryInstallations, (service) =>
+            service.prepareBootstrapPr(user.id, {
+              projectId: owned.projectId,
+              installationId: connected.value.installation.id,
+              apiOrigin: "https://api.flowmark.test",
+              permissions,
+            }),
+          )
+          const failedRead = createLocalGitHubAdapter({
+            webhookSecret: "fixture-secret",
+            failInstructionRead: true,
+          })
+          expect(
+            Exit.isFailure(await runApiWithHost(prepare, failedRead.layer)),
+          ).toBe(true)
+          const [afterFailure] = await connection.db
+            .select()
+            .from(repositoryInstallations)
+            .where(
+              eq(repositoryInstallations.id, connected.value.installation.id),
+            )
+          expect(afterFailure.prUrl).toBeNull()
+          const original =
+            "# Owner policy\r\nPreserve this repository guidance.  \r\n"
+          const local = createLocalGitHubAdapter({
+            webhookSecret: "fixture-secret",
+            authorizedRepositories: new Map([
+              ["42", new Set(["example/bookings"])],
+            ]),
+            repositoryFiles: new Map([
+              ["example/bookings", new Map([["AGENTS.md", original]])],
+            ]),
+          })
+          const opened = await runApiWithHost(prepare, local.layer)
+          expect(Exit.isSuccess(opened) && opened.value.status).toBe("opened")
+          expect(
+            local
+              .listPullRequests()[0]
+              .files.find((file) => file.path === "AGENTS.md")
+              ?.content.startsWith(original),
+          ).toBe(true)
+          expect(
+            Exit.isSuccess(await runApiWithHost(prepare, local.layer)),
+          ).toBe(true)
+          expect(local.listPullRequests()[0].updateCount).toBe(1)
+          const [confirmed] = await connection.db
+            .select()
+            .from(repositoryInstallations)
+            .where(
+              eq(repositoryInstallations.id, connected.value.installation.id),
+            )
+          expect(confirmed.prUrl).toBe(local.listPullRequests()[0].url)
           expect(fetch).not.toHaveBeenCalled()
         } finally {
           fetch.mockRestore()

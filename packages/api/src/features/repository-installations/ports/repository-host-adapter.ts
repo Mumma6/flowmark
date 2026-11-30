@@ -1,5 +1,6 @@
 import type {
   BootstrapPullRequestFile,
+  BootstrapPullRequestPlan,
   RepositoryWriterPermissionGrant,
 } from "@flowmarkdev/core"
 import { Context, type Effect } from "effect"
@@ -13,6 +14,7 @@ export type UpsertBootstrapPullRequestRequest = Readonly<{
   readonly title: string
   readonly body: string
   readonly files: ReadonlyArray<BootstrapPullRequestFile>
+  readonly agentEntry: BootstrapPullRequestPlan["agentEntry"]
   readonly permissions: RepositoryWriterPermissionGrant
 }>
 
