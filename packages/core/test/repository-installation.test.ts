@@ -1,4 +1,4 @@
-import { Schema } from "effect"
+import { Array, Schema } from "effect"
 import { describe, expect, it } from "vitest"
 import {
   RepositoryCollectionPolicySchema,
@@ -101,7 +101,7 @@ describe("repository installation core contract", () => {
       ".cursor/rules/flowmark-runtime-memory.mdc",
       "src/flowmark/runtime-memory.ts",
       "scripts/flowmark-manifest.mjs",
-      "test/flowmark-bootstrap.test.ts",
+      ".flowmark/bootstrap-fixture.json",
     ])
     expect(plan.agentEntry.operation).toBe("merge-marked-section")
     expect(plan.agentEntry.preview).toBeNull()
@@ -123,6 +123,18 @@ describe("repository installation core contract", () => {
     expect(runtime).toContain("FLOWMARK_ARTIFACT_DIGEST")
     expect(runtime).toContain("FLOWMARK_PROBE_ID")
     expect(runtime).toContain(": {}")
+    const fixture = JSON.parse(
+      plan.files.find(
+        (file) => file.path === ".flowmark/bootstrap-fixture.json",
+      )!.content,
+    )
+    expect(fixture.label).toBe("fixture-readiness")
+    expect(fixture.pending).toContain("Ingestion alone is not readiness")
+    expect(
+      Array.some(plan.files, (file) => file.path.endsWith(".test.ts")),
+    ).toBe(false)
+    expect(plan.body).toContain("run.questionReadiness")
+    expect(plan.body).toContain("plan-only output does not create files")
     expect(containsSecretMaterial(`token fmd_${"a".repeat(64)}`)).toBe(true)
     expect(
       containsSecretMaterial("leaked-secret-value-1234", [

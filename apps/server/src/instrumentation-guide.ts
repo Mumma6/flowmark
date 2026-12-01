@@ -107,5 +107,47 @@ Cite the run and any supporting link. Separate recorded observations, source
 inferences and recommendations. Completion does not establish business success.
 Empty, partial or denied reads leave evidence unknown. Confirm the project,
 window or grant as appropriate, and use Studio if MCP is unavailable.
+
+## 5. Verify the first bound question
+
+A run arriving proves ingestion. For change evidence, follow the repository
+installation plan and the [question readback contract](https://github.com/Mumma6/flowmark/blob/staging/docs/runtime-memory.md#check-a-repository-owned-runtime-question).
+Confirm the installed SDK exports createRuntimeObservationEmitter and core's
+createArtifactManifest before applying generated helpers. Missing APIs leave
+this step pending; the basic capture path above remains usable.
+
+For example, review the question "Did the later payment confirmation name the
+original change?" Version the declaration in \`.flowmark/questions/\` with
+attempt and confirmation probe IDs, behavior revision and the owner-approved
+change namespace. Map both probes to source. In an executable disposable test,
+record a confirmation for the same change, one for a different change and one
+without a reference. Keep their run IDs; drain delivery and fail on loss.
+
+The generated \`.flowmark/bootstrap-fixture.json\` describes scope only. It is
+not a test or a passing result. Generate the complete deployment request with
+\`node scripts/flowmark-manifest.mjs <built-artifact> <probes.json> <git-sha> <deployment-id>\`.
+POST its bindingId, deploymentId and manifest to \`/v1/deployments\` using the
+deployment token. Set the runtime deployment ID and artifact digest from that
+accepted receipt. The helper fixes the installation environment. Use the generated
+createServiceObservationEmitter for the declared probes and approved namespace.
+A write key cannot attest a deployment or authorize a read.
+
+With a separate diagnostic read credential, call
+\`repositoryInstallation.verifyDisposableReadback\` with the expected semantic
+reference, then \`run.questionReadiness\` for the reviewed question and all three
+persisted cases. Require its verified verdict. These are HTTP API procedures,
+not MCP tools. Then call MCP \`context_for_change\` with version 1, projectId,
+repository, environment, the tested revision, source files or symbols, a bounded
+UTC window and that same question declaration. Require same-change and
+different-change evidence with citations. A missing binding, invalid reference,
+denied grant or empty read does not pass. Label success **fixture readiness**;
+observed production behavior requires matching authorized deployed traffic.
+
+If the repository writer is unconfigured, plan-only output creates no files,
+branch, PR, receipt or read grant. Apply the reviewed files and merge the marked
+agent instructions through the normal PR process; provision ingestion,
+deployment and delegated read credentials separately. Keep secrets outside
+source and chat. Do not claim completion until the persisted checks pass.
+
 `
 }

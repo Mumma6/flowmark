@@ -1,6 +1,18 @@
 import { readRuntimeCitation } from "../../../../packages/api/src/features/workflows/use-cases/runtime-citations.js"
-import { readFile } from "node:fs/promises"
-import { createHash, randomBytes, randomUUID } from "node:crypto"
+import {
+  readFile,
+  mkdtemp,
+  mkdir,
+  writeFile,
+  symlink,
+  rm,
+} from "node:fs/promises"
+import { execFileSync } from "node:child_process"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { transpileModule, ModuleKind, ScriptTarget } from "typescript"
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
 import { Array, Effect, Exit, Option } from "effect"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
@@ -17,6 +29,7 @@ import {
   runApiWithHost,
   type RuntimeQuestion,
   type RuntimeQuestionCheck,
+  type ProjectReader,
 } from "@flowmark/api"
 import { readAuthSecret } from "@flowmark/auth"
 import { verifyQuestionCase } from "../../../../packages/api/src/features/workflows/rules/assess-question-fixture.js"
@@ -202,6 +215,291 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(hidden.body).not.toContain(lessonConstraints.laterConfirmation)
       expect(hidden.body).not.toContain(seen.supportingCitation)
       expect(hidden.body).not.toContain(seen.contraryCitation)
+    }, 60_000)
+
+    it("verifies generated onboarding through a first bound question and rejects missing authority or meaning", async () => {
+      const { created, owned, opened, writeKey } =
+        await connectFixtureRepository(connection, {
+          ...confirmation.scope,
+          changeNamespace: confirmation.changeNamespace,
+        })
+      const { bindingId } = opened.connected.installation
+      const deploymentId = `bootstrap-${randomUUID()}`
+      const startedAfter = new Date(Date.now() - 60_000).toISOString()
+      const directory = await mkdtemp(
+        join(tmpdir(), "flowmark-generated-onboarding-"),
+      )
+      const runtimeEnvironment = Array.map(
+        [
+          "FLOWMARK_API_KEY",
+          "FLOWMARK_REFERENCE_KEY",
+          "FLOWMARK_PROBE_ID",
+          "FLOWMARK_DEPLOYMENT_ID",
+          "FLOWMARK_ARTIFACT_DIGEST",
+        ],
+        (name) => [name, process.env[name]] as const,
+      )
+      try {
+        await Promise.all(
+          Array.map(opened.prepared.plan.files, async (file) => {
+            const path = join(directory, file.path)
+            await mkdir(join(path, ".."), { recursive: true })
+            await writeFile(path, file.content)
+          }),
+        )
+        await mkdir(join(directory, "node_modules/@flowmarkdev"), {
+          recursive: true,
+        })
+        await Promise.all(
+          Array.map(["core", "node"] as const, (name) =>
+            symlink(
+              fileURLToPath(
+                new URL(
+                  name === "core"
+                    ? "../../../../packages/core"
+                    : "../../../../packages/sdk",
+                  import.meta.url,
+                ),
+              ),
+              join(directory, "node_modules/@flowmarkdev", name),
+              "dir",
+            ),
+          ),
+        )
+        const generatedSource = await readFile(
+          join(directory, "src/flowmark/runtime-memory.ts"),
+          "utf8",
+        )
+        const compiled = transpileModule(generatedSource, {
+          compilerOptions: {
+            module: ModuleKind.ESNext,
+            target: ScriptTarget.ES2022,
+          },
+        }).outputText
+        const runtimePath = join(directory, "src/flowmark/runtime-memory.mjs")
+        await writeFile(runtimePath, compiled)
+        await writeFile(
+          join(directory, "probes.json"),
+          JSON.stringify(probes()),
+        )
+        await mkdir(join(directory, ".flowmark/questions"), { recursive: true })
+        await writeFile(
+          join(directory, ".flowmark/questions/confirmation.json"),
+          JSON.stringify(confirmation),
+        )
+        const callback = JSON.parse(
+          execFileSync(
+            process.execPath,
+            [
+              "scripts/flowmark-manifest.mjs",
+              "src/flowmark/runtime-memory.mjs",
+              "probes.json",
+              "a".repeat(40),
+              deploymentId,
+            ],
+            { cwd: directory, encoding: "utf8" },
+          ),
+        )
+        expect(callback.manifest.artifactDigest).toBe(
+          `sha256:${createHash("sha256").update(compiled).digest("hex")}`,
+        )
+        expect(callback.manifest.questionRevisions).toEqual([
+          { id: confirmation.id, revision: confirmation.revision },
+        ])
+        const attest = (
+          body: unknown,
+          token = opened.connected.deploymentToken,
+        ) =>
+          registerDeploymentRoute(
+            new Request(`${origin}/v1/deployments`, {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${token}`,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify(body),
+            }),
+          )
+        expect(
+          (await attest({ bindingId, manifest: callback.manifest })).status,
+        ).toBe(400)
+        expect(
+          (await attest({ ...callback, bindingId: randomUUID() })).status,
+        ).not.toBe(200)
+        expect((await attest(callback, writeKey)).status).not.toBe(200)
+        expect((await attest(callback)).status).toBe(200)
+        vi.stubEnv("FLOWMARK_API_KEY", writeKey)
+        const referenceKey = randomBytes(32).toString("hex")
+        vi.stubEnv("FLOWMARK_REFERENCE_KEY", referenceKey)
+        vi.stubEnv("FLOWMARK_PROBE_ID", confirmation.attemptProbe)
+        vi.stubEnv("FLOWMARK_DEPLOYMENT_ID", deploymentId)
+        vi.stubEnv("FLOWMARK_ARTIFACT_DIGEST", callback.manifest.artifactDigest)
+        const generated = (await import(
+          /* @vite-ignore */ pathToFileURL(runtimePath).href
+        )) as {
+          flowmark: ReturnType<typeof createFlowmark>
+          createServiceObservationEmitter: (
+            probe: string,
+          ) => ReturnType<typeof createRuntimeObservationEmitter>
+        }
+        const run = (value: string | undefined) => {
+          const flow = generated.flowmark.workflow(confirmation.scope.workflow)
+          generated
+            .createServiceObservationEmitter(confirmation.attemptProbe)
+            .observe(flow, {
+              change: { [confirmation.changeNamespace]: attemptValue },
+            })
+          generated
+            .createServiceObservationEmitter(confirmation.confirmationProbe)
+            .observe(
+              flow,
+              value === undefined
+                ? {}
+                : { change: { [confirmation.changeNamespace]: value } },
+            )
+          flow.done()
+          return flow.runId
+        }
+        const runs = {
+          linked: run(attemptValue),
+          otherChange: run(otherValue),
+          unlinked: run(undefined),
+        }
+        await generated.flowmark.shutdown()
+        const grant = await createFixtureGrant(
+          connection,
+          created.id,
+          owned.projectId,
+        )
+        const diagnosticReader = DelegatedUser({
+          ...grant,
+          projectId: owned.projectId,
+        })
+        const semanticReference = {
+          kind: "change" as const,
+          namespace: confirmation.changeNamespace,
+          digest: `hmac-sha256:${createHmac("sha256", referenceKey)
+            .update(
+              JSON.stringify([
+                "change",
+                confirmation.changeNamespace,
+                attemptValue,
+              ]),
+            )
+            .digest("hex")}`,
+        }
+        const verifyBootstrap = (requiredReference: typeof semanticReference) =>
+          runApi(
+            Effect.gen(function* () {
+              const installations = yield* RepositoryInstallations
+              return yield* installations.verifyDisposableReadback(
+                diagnosticReader,
+                {
+                  projectId: owned.projectId,
+                  installationId: opened.connected.installation.id,
+                  runId: yield* Effect.promise(() =>
+                    internalRunId(connection, runs.linked),
+                  ),
+                  deploymentId,
+                  artifactDigest: callback.manifest.artifactDigest,
+                  probeId: confirmation.confirmationProbe,
+                  requiredReference,
+                },
+              )
+            }),
+          )
+        expect(
+          Exit.isFailure(
+            await verifyBootstrap({
+              ...semanticReference,
+              digest: `hmac-sha256:${"0".repeat(64)}`,
+            }),
+          ),
+        ).toBe(true)
+        const bootstrapReadback = await verifyBootstrap(semanticReference)
+        requireValue(
+          bootstrapReadback,
+          `generated semantic bootstrap readback: ${JSON.stringify(bootstrapReadback)}`,
+        )
+        const checked = await fixtureCheck(
+          connection,
+          diagnosticReader,
+          bindingId,
+          deploymentId,
+          callback.manifest.artifactDigest,
+          callback.manifest.revision,
+          runs,
+        )
+        expect(checked.readiness).toMatchObject({
+          status: "verified",
+          reason: "persisted-fixture-distinction",
+        })
+        const missingBinding = requireValue(
+          await runApi(
+            checkRuntimeQuestion(diagnosticReader, {
+              ...checked.input,
+              bindingId: randomUUID(),
+            }),
+          ),
+          "missing binding gap",
+        )
+        expect(missingBinding.status).not.toBe("verified")
+        const checkedRuns = checked.input.runs
+        if (!checkedRuns || !("otherChange" in checkedRuns)) {
+          throw new Error("Expected the confirmation fixture runs")
+        }
+        const invalidReference = requireValue(
+          await runApi(
+            checkRuntimeQuestion(diagnosticReader, {
+              ...checked.input,
+              runs: {
+                ...checkedRuns,
+                linked: checkedRuns.otherChange,
+                otherChange: checkedRuns.linked,
+              },
+            }),
+          ),
+          "wrong semantic case",
+        )
+        expect(invalidReference.status).not.toBe("verified")
+        const read = () =>
+          Effect.runPromiseExit(
+            contextForChangeForMcp(identityFor(grant), {
+              version: 1,
+              projectId: owned.projectId,
+              repository: confirmation.scope.repository,
+              environment: evidenceLabel,
+              revision: callback.manifest.revision,
+              symbols: [symbol],
+              question: confirmation,
+              startedAfter,
+              startedBefore: new Date(Date.now() + 60_000).toISOString(),
+            }).pipe(Effect.provide(ApiLive)),
+          )
+        expect(
+          requireValue(await read(), "generated first change read"),
+        ).toMatchObject({
+          questionEvidence: {
+            sameChange: {
+              distinction: "same-change",
+              citation: expect.any(String),
+            },
+            differentChange: {
+              distinction: "different-change",
+              citation: expect.any(String),
+            },
+          },
+        })
+        await revokeStoredGrant(grant)
+        const denied = await read()
+        expect(Exit.isFailure(denied)).toBe(true)
+        expect(JSON.stringify(denied)).not.toContain(checkedRuns.linked)
+      } finally {
+        Array.forEach(runtimeEnvironment, ([name, value]) =>
+          vi.stubEnv(name, value),
+        )
+        await rm(directory, { recursive: true, force: true })
+      }
     }, 60_000)
 
     it("connects and reads back both synthetic sample payment revisions", async () => {
@@ -630,7 +928,10 @@ const gapCheckInput = (
   artifactDigest: string,
   sourceRevision: string,
   runs: { linked: string; otherChange: string; unlinked: string },
-): RuntimeQuestionCheck => ({
+): Extract<
+  RuntimeQuestionCheck,
+  { readonly question: typeof confirmation }
+> => ({
   question: confirmation,
   environment: evidenceLabel,
   questionId: confirmation.id,
@@ -646,7 +947,7 @@ const gapCheckInput = (
 
 const fixtureCheck = async (
   connection: ReturnType<typeof createDatabase>,
-  reader: ReturnType<typeof User>,
+  reader: ProjectReader,
   bindingId: string,
   deploymentId: string,
   artifactDigest: string,

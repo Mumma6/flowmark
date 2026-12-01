@@ -493,6 +493,19 @@ candidate runs or 20,000 events, narrow the selection to get a complete count.
 
 ### Check a repository-owned runtime question
 
+The repository bootstrap preserves the quick ingestion check, then describes a
+first bound question. Its generated `scripts/flowmark-manifest.mjs` accepts a
+built artifact, probes JSON, Git revision and deployment ID and prints the full
+`POST /v1/deployments` body (`bindingId`, `deploymentId`, `manifest`). It streams
+the artifact hash and carries checked-in question revisions.
+`.flowmark/bootstrap-fixture.json` is scope metadata and pending work, not a
+passing test. The executable generated-onboarding case in the persisted loop
+fixture exercises the generated helper, receipt, SDK observations and authorized
+`context_for_change`, including missing-binding, semantic and grant failures.
+The packed SDK consumer separately typechecks the generated runtime helper and
+executes the manifest script against the packed public packages. A successful
+disposable readback establishes fixture readiness only.
+
 Two predicates are supported. The [receipt declaration](../examples/questions/committed-receipt.json) asks whether the application committed a receipt for the original logical request (`receipt-for-same-change`). The [confirmation declaration](../examples/questions/later-confirmation.json) asks whether a later confirmation names that same change (`confirmation-for-same-change`). Each checks the scoped change reference reported at two stable probe sites within a controlled execution. Both sites must resolve to source in the fixture artifact. File and symbol moves can preserve their IDs. Change the question revision when the choice, eligibility, linkage, or exclusion changes. Change the behavior revision when the reporting sites change meaning.
 
 A confirmation fixture maps `linked`, `otherChange` and `unlinked` to three completed runs. The linked confirmation matches the attempt. The other change does not. The unlinked confirmation is not the same change. The [persisted loop fixture](../apps/server/test/http/two-session-loop.test.ts) runs that distinction through a stored installation, repair and second read. It is a fixture, not production traffic. The [warehouse rules unit](../packages/core/test/independent-lifecycle.test.ts) does not install a repository or start a second session.
