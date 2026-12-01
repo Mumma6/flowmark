@@ -105,7 +105,7 @@ repository instruction for the team to apply through its review workflow.
 
 The [two-session fixture](../apps/server/test/http/two-session-loop.test.ts) is the deterministic loop. It is a fixture, not production traffic. The first session gets `opened` from the local repository adapter, receives a repair for a missing confirmation link from stored evidence, and reads the linked, other-change and unlinked confirmations back from PostgreSQL. A second runtime, sharing only the stored project, retrieves the supporting case, the contrary case and the applicable reviewed lesson. The same read after the grant is revoked returns no case body, citation or lesson statement. Release evaluation and coverage in that test reject a caller-supplied resolution.
 
-The [warehouse rules unit](../packages/core/test/independent-lifecycle.test.ts) checks pure coverage, repair and release rules. It does not install a repository, persist a run or start a second session.
+The [warehouse rules unit](../packages/core/test/independent-lifecycle.test.ts) checks pure coverage, maintenance, repair and review rules. Release assessment is tested through the API-owned stored-evidence path; the warehouse orchestration is test-only. It does not install a repository, persist a run or start a second session.
 
 A manual second coding-agent session against the [sample payments application](../apps/sample-payments/README.md) is recorded separately. It is not an automated pass and it is not production evidence.
 

@@ -2,6 +2,8 @@
 
 The public release is a pair: `@flowmarkdev/core` and `@flowmarkdev/node` at the
 same version. Application release tags and SDK tags are separate.
+The [core export cleanup](core-exports.md) records the named fixture removals
+reserved for the next paired SDK 0.5.0 release; they must not ship as a 0.4.x patch.
 
 ## Before publishing
 

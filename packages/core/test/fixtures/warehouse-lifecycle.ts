@@ -1,11 +1,9 @@
-import { Array, Match } from "effect"
-import { assessLiveCoverage } from "./coverage-assessment.js"
-import { planEvidenceReview } from "./evidence-review.js"
-import { planObservationRepair } from "./observation-repair.js"
-import { maintainQuestion } from "./question-maintenance.js"
-import { evaluateRelease } from "./release-evaluation.js"
+import { Match } from "effect"
+import { assessLiveCoverage } from "../../src/coverage-assessment.js"
+import { planEvidenceReview } from "../../src/evidence-review.js"
+import { planObservationRepair } from "../../src/observation-repair.js"
+import { maintainQuestion } from "../../src/question-maintenance.js"
 
-const release = `sha256:${"c".repeat(64)}`
 const successor = `sha256:${"d".repeat(64)}`
 const questionId = "warehouse.short-pick"
 const repository = "warehouse-transfers"
@@ -96,56 +94,6 @@ const coverage = (kind: "resolution" | "loss") =>
     ],
   })
 
-const releaseInput = (
-  business: "intended" | "contrary" | "unknown",
-  access: "authorized" | "revoked" = "authorized",
-  citationStatus: "open" | "expired" = "open",
-) => ({
-  questionId,
-  questionRevision: 2,
-  test,
-  guarantee: "A short pick stays distinct from a late dock confirmation.",
-  bindingId: "11111111-1111-4111-8111-111111111111",
-  intendedBehaviorRevision: behaviorRevision,
-  citation: {
-    status: citationStatus,
-    url: citationStatus === "open" ? citation : null,
-  },
-  access,
-  population: "known-compatible" as const,
-  rollout: "single" as const,
-  baseline: "present" as const,
-  maturity: "mature" as const,
-  artifacts: [
-    {
-      artifactDigest: release,
-      deploymentId: "deploy-baseline",
-      role: "baseline" as const,
-    },
-    {
-      artifactDigest: successor,
-      deploymentId: "deploy-successor",
-      role: "successor" as const,
-    },
-  ],
-  cases: [
-    {
-      handle: Match.value(business).pipe(
-        Match.when("contrary", () => "transfer-short" as const),
-        Match.when("unknown", () => "transfer-unseen" as const),
-        Match.when("intended", () => "transfer-ok" as const),
-        Match.exhaustive,
-      ),
-      artifactDigest: successor,
-      deploymentId: "deploy-successor",
-      behaviorRevision,
-      technical: "succeeded" as const,
-      business,
-      mature: true,
-    },
-  ],
-})
-
 /**
  * Walk the warehouse handoff through the existing memory checks.
  * The record is a local fixture. It is not an observed production case.
@@ -188,18 +136,6 @@ export function exerciseWarehouseLifecycle() {
     citation: { status: "open", url: citation },
     protectedText: ["aisle-secret"],
   })
-  const intended = evaluateRelease(releaseInput("intended"))
-  const contrary = evaluateRelease({
-    ...releaseInput("contrary"),
-    cases: [
-      ...releaseInput("contrary").cases,
-      ...releaseInput("unknown").cases,
-    ],
-  })
-  const expired = evaluateRelease(
-    releaseInput("intended", "authorized", "expired"),
-  )
-  const revoked = evaluateRelease(releaseInput("intended", "revoked"))
   const linkage = maintenance(
     { deployment: "repaired", eligibleObservations: 1, mature: true },
     "link-broken",
@@ -226,10 +162,6 @@ export function exerciseWarehouseLifecycle() {
     maxOverheadMs: 5,
     attempt: 1,
   })
-  const listed = Array.map(
-    [...contrary.supporting, ...contrary.contrary],
-    (item) => item.handle,
-  )
   return {
     application: "warehouse-transfer" as const,
     repository,
@@ -253,10 +185,6 @@ export function exerciseWarehouseLifecycle() {
       caseLabel: answerable.retrieval.caseLabel,
       coverage: observed.answerability.status,
       review: review.status,
-      release: intended.status,
-      causalClaim: intended.causalClaim,
-      contrary: contrary.status,
-      unknownRemainsUnlisted: !listed.includes("transfer-unseen"),
     },
     loss: loss.answerability.status,
     linkage: {
@@ -269,8 +197,6 @@ export function exerciseWarehouseLifecycle() {
       revision: reuse.questionRevision,
       merged: reuse.merged,
     },
-    citation: expired.reason,
-    revocation: revoked.status,
     unsupported: unsupported.status,
   }
 }

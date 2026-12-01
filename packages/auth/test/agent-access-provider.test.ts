@@ -108,7 +108,9 @@ test("enabled discovery uses canonical local and self-host values", () =>
               "flowmark-account-rate-limits",
               "flowmark-account-lifecycle",
               "flowmark-email-change-boundary",
-              ...FLOWMARK_AGENT_ACCESS_PROVIDER.pluginIdsWhenEnabled,
+              "jwt",
+              "oauth-provider",
+              "cimd",
             ],
           )
           const metadata = yield* Effect.promise(() =>
@@ -132,6 +134,8 @@ test("enabled discovery uses canonical local and self-host values", () =>
           assert.equal(metadata.jwks_uri, `${deployment.issuerOrigin}/jwks`)
           assert.equal(metadata.registration_endpoint, undefined)
           assert.equal(EffectArray.contains(scopes, "flowmark:read"), true)
+          assert.equal(EffectArray.contains(grants, "authorization_code"), true)
+          assert.equal(EffectArray.contains(grants, "refresh_token"), true)
           assert.equal(
             EffectArray.contains(grants, "client_credentials"),
             false,

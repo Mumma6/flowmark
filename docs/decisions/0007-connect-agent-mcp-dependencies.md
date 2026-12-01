@@ -263,6 +263,8 @@ are **not** claimed passed here. TASK-008 owns external client/version evidence.
 
 ## References
 
-- Machine-readable summary: `packages/auth/src/agent-access/mcp-dependency-proposal.ts`
+- The historical machine-readable proposal was retired after implementation;
+  current behavior is exercised by `packages/auth/test/agent-access-provider.test.ts`
+  and the OAuth/project-grant integration tests. See [runtime export cleanup](../sdk/core-exports.md).
 - Perimeter: [Authentication boundaries](../auth-perimeter.md)
 - Connect Your Agent spec (maintainer-local planning)

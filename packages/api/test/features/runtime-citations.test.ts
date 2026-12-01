@@ -14,7 +14,10 @@ import {
   GetProjectWorkflowData,
   type GetProjectWorkflowDataService,
 } from "../../src/features/workflows/use-cases/get-project-workflow-data.js"
-import { evaluateReleaseChange } from "../../src/features/workflows/use-cases/evaluate-release.js"
+import {
+  evaluateReleaseChange,
+  StoredReleaseEvaluationSchema,
+} from "../../src/features/workflows/use-cases/evaluate-release.js"
 import {
   readRuntimeCitation,
   sealQuestionCaseCitation,
@@ -295,6 +298,86 @@ describe("release citation provenance", () => {
       ],
     })
     expect(evaluation.contrary).toHaveLength(3)
+    expect(evaluation).toMatchObject({
+      receiptCohort: {
+        receiptClass: "mixed-receipts",
+        rateWithheld: true,
+        statement: expect.stringContaining("not an interval"),
+      },
+    })
+  })
+
+  it("keeps stored test and guarantee validation without the retired caller-verdict schema", () => {
+    const f = fixture()
+    const decode = Schema.decodeUnknownSync(StoredReleaseEvaluationSchema, {
+      onExcessProperty: "error",
+    })
+    expect(decode(f.input)).toEqual(f.input)
+    Array.forEach(
+      [
+        "../confirm.test.ts",
+        "/confirm.test.ts",
+        "test/confirm.ts",
+        "test/../confirm.test.ts",
+        "test/confirm\\file.test.ts",
+      ],
+      (test) => {
+        expect(() => decode({ ...f.input, test })).toThrow()
+      },
+    )
+    Array.forEach(["", "x".repeat(201)], (guarantee) => {
+      expect(() => decode({ ...f.input, guarantee })).toThrow()
+    })
+    expect(
+      decode({ ...f.input, guarantee: "x".repeat(200) }).guarantee,
+    ).toHaveLength(200)
+    expect(() =>
+      decode({
+        ...f.input,
+        cases: [],
+        access: "authorized",
+        population: "known-compatible",
+      }),
+    ).toThrow()
+  })
+
+  it("withholds a verdict and rate without an independently compatible population or baseline", async () => {
+    const f = fixture()
+    expect(
+      await f.evaluate({
+        before: undefined,
+        after: { ...f.input.after, deploymentIds: ["after"] },
+      }),
+    ).toMatchObject({
+      status: "inconclusive",
+      reason: "missing-compatible-population",
+      rate: null,
+      causalClaim: false,
+      counterexample: {
+        deploymentId: "after",
+        distinction: "different-change",
+      },
+    })
+  })
+
+  it("waits for the server-owned maturity deadline instead of accepting a caller maturity label", async () => {
+    const f = fixture()
+    const end = Date.now() + 60_000
+    expect(
+      await f.evaluate({
+        after: {
+          deploymentIds: ["after"],
+          startedAfter: new Date(end - 30_000).toISOString(),
+          startedBefore: new Date(end).toISOString(),
+        },
+      }),
+    ).toMatchObject({
+      status: "waiting",
+      reason: "waiting-for-mature-traffic",
+      rate: null,
+      causalClaim: false,
+    })
+    await expect(f.evaluate({ maturity: "mature" })).rejects.toThrow()
   })
 
   it("compares question meaning independently of object key order", async () => {

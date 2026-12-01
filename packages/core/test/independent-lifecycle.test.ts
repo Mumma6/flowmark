@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { summarizeWarehouseHandoffs } from "../../../examples/warehouse-transfer.js"
-import { exerciseWarehouseLifecycle } from "../src/independent-lifecycle.js"
+import { exerciseWarehouseLifecycle } from "./fixtures/warehouse-lifecycle.js"
 
 // Pure rules for one vocabulary. Persisted sessions are covered separately.
 describe("warehouse lifecycle fixture", () => {
@@ -24,20 +24,16 @@ describe("warehouse lifecycle fixture", () => {
     })
   })
 
-  it("uses the next deployment for a test, a contrary case and an unknown", () => {
+  it("uses question maintenance, coverage and review rules in the warehouse vocabulary", () => {
     expect(record.second).toEqual({
       retrieval: "available",
       caseLabel: "dock-handoff-v2",
       coverage: "observed",
       review: "ready",
-      release: "supported",
-      causalClaim: false,
-      contrary: "contrary",
-      unknownRemainsUnlisted: true,
     })
   })
 
-  it("keeps loss, one repair, reuse, expiry, revocation and the unsupported field", () => {
+  it("keeps loss, one repair, reuse and the unsupported field", () => {
     expect(record.loss).toBe("known-loss")
     expect(record.linkage).toEqual({ decision: "repair", count: 1 })
     expect(record.idempotent).toEqual({
@@ -46,8 +42,6 @@ describe("warehouse lifecycle fixture", () => {
       revision: 2,
       merged: false,
     })
-    expect(record.citation).toBe("expired-citation")
-    expect(record.revocation).toBe("denied")
     expect(record.unsupported).toBe("unsupported")
   })
 
