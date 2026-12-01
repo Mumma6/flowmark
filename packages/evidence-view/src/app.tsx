@@ -1,6 +1,5 @@
 import { App, PostMessageTransport } from "@modelcontextprotocol/ext-apps"
 import { Button } from "@flowmark/ui/button"
-import { BusinessRunView } from "@flowmark/ui/business-run"
 import { RunSnapshot } from "@flowmark/ui/run-snapshot"
 import * as Effect from "effect/Effect"
 import * as Fiber from "effect/Fiber"
@@ -82,14 +81,10 @@ function EvidenceApp() {
                 ? "Reads stay in this project and run. Refresh rereads the displayed page; next page replaces it."
                 : "This host supplies evidence only. Use its complete structured/text result for further reads."}
           </p>
-          {state.evidence.kind === "business" ? (
-            <BusinessRunView {...state.evidence.business} />
-          ) : (
-            <RunSnapshot
-              key={JSON.stringify(state.evidence.snapshot)}
-              {...state.evidence.snapshot}
-            />
-          )}
+          <RunSnapshot
+            key={JSON.stringify(state.evidence.snapshot)}
+            {...state.evidence.snapshot}
+          />
         </section>
       ) : (
         <p role="status" className="text-sm leading-6">

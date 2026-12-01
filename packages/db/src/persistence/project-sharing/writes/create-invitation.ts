@@ -21,7 +21,7 @@ export const createProjectInvitation = Effect.fn("createProjectInvitation")(
     projectId: string,
     email: string,
     tokenHash: string,
-    role: "viewer" | "business" = "viewer",
+    role: "viewer" = "viewer",
   ) {
     const db = yield* Database
     // Lookup only discovers lock IDs. Authority and recipient identity are rechecked below.

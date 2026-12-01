@@ -31,3 +31,10 @@ export function retiredStudioDestination(
   }
   return `/runs?${next}`
 }
+
+/** Retired object selectors never resolve or disclose stored evidence. */
+export const hasRetiredEvidenceSelection = (params: RetiredStudioParams) =>
+  retiredStudioDestination(params) === "/coverage" &&
+  (params.shared !== undefined ||
+    params.capture !== undefined ||
+    params.saved !== undefined)

@@ -6,7 +6,7 @@ import type { AppRouter } from "@flowmark/server/trpc"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { useTRPC, useTRPCClient } from "../../platform/api-trpc"
-import { useInvestigationOwner } from "../../investigations/investigation-owner"
+import { useAccountOwner } from "../../platform/account-owner"
 
 export type ErasureOperation =
   inferRouterOutputs<AppRouter>["dataLifecycle"]["preview"]
@@ -17,7 +17,7 @@ export function useDataErasure(projectId: string) {
   const [confirmationError, setConfirmationError] = useState<{
     readonly message: string
   } | null>(null)
-  const userId = useInvestigationOwner()
+  const userId = useAccountOwner()
   const client = useQueryClient()
   const [running, setRunning] = useState(false)
   const statusKey = ["data-lifecycle", userId, projectId] as const

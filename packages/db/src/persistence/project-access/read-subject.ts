@@ -18,11 +18,6 @@ export const ProjectReadSubject = Context.Reference<
   ProjectReadIdentity | undefined
 >("@flowmark/db/ProjectReadSubject", { defaultValue: () => undefined })
 
-export const ProjectReadDepth = Context.Reference<"diagnostic" | "business">(
-  "@flowmark/db/ProjectReadDepth",
-  { defaultValue: () => "diagnostic" },
-)
-
 /** Lock current authority inside the project read fence, including delayed reads. */
 export const assertProjectReadSubject = Effect.fn("assertProjectReadSubject")(
   function* (
@@ -33,9 +28,7 @@ export const assertProjectReadSubject = Effect.fn("assertProjectReadSubject")(
     if (!subject) {
       return
     }
-    const depth = yield* ProjectReadDepth
-    const role =
-      depth === "business" ? sql`true` : sql`m.role IN ('owner', 'viewer')`
+    const role = sql`m.role IN ('owner', 'viewer')`
     const query = Match.value(subject).pipe(
       Match.when(
         { kind: "key" },

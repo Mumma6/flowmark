@@ -77,8 +77,6 @@ export * from "./project-access/writes/consume-public-read-budget.js"
 
 export * from "./workflows/queries/get-reference-journey.js"
 
-export * from "./investigations/investigation-store.js"
-export * from "./investigations/investigation-error.js"
 export * from "./data-lifecycle/data-lifecycle-store.js"
 export * from "./data-lifecycle/types.js"
 export { runQuery } from "./run-query.js"
@@ -105,14 +103,6 @@ export { ProjectReadSubject } from "./project-access/read-subject.js"
 
 export { ProjectSharingStore } from "./project-sharing/project-sharing-store.js"
 export { SharingRejected } from "./project-sharing/types.js"
-export { BusinessEvidenceStore } from "./business-evidence/business-evidence-store.js"
-export { EvidenceAccessRejected } from "./business-evidence/types.js"
-export { SharedInvestigationStore } from "./shared-investigations/shared-investigation-store.js"
-export { SharedInvestigationRejected } from "./shared-investigations/types.js"
-
-export { EvidenceCaptureStore } from "./evidence-captures/evidence-capture-store.js"
-export { EvidenceCaptureRejected } from "./evidence-captures/types.js"
-
 export { WaitlistStore } from "./waitlist/waitlist-store.js"
 export {
   DataExportStore,

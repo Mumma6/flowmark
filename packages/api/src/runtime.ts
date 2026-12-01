@@ -7,19 +7,7 @@ import { RepositoryInstallations } from "./features/repository-installations/use
 import { DataExportStore } from "@flowmark/db/persistence"
 import { DataExportsLive } from "./features/data-exports/adapters/data-exports.js"
 import { ManageDataExports } from "./features/data-exports/use-cases/manage-data-exports.js"
-import { EvidenceCaptureStore } from "@flowmark/db/persistence"
 import { Engine } from "@flowmark/engine"
-import {
-  EvidenceCapturesLive,
-  EvidenceCaptureAdmissionLive,
-} from "./features/evidence-captures/adapters/evidence-captures.js"
-import { ManageEvidenceCaptures } from "./features/evidence-captures/use-cases/manage-evidence-captures.js"
-import { SharedInvestigationStore } from "@flowmark/db/persistence"
-import { SharedInvestigationsLive } from "./features/shared-investigations/adapters/shared-investigations.js"
-import { ManageSharedInvestigations } from "./features/shared-investigations/use-cases/manage-shared-investigations.js"
-import { BusinessEvidenceStore } from "@flowmark/db/persistence"
-import { BusinessEvidenceRepositoryLive } from "./features/business-evidence/adapters/business-evidence.js"
-import { GetBusinessEvidence } from "./features/business-evidence/use-cases/business-evidence.js"
 import { ProjectSharingStore } from "@flowmark/db/persistence"
 import { ProjectSharingRepositoryLive } from "./features/project-sharing/adapters/project-sharing.js"
 import { ManageProjectSharing } from "./features/project-sharing/use-cases/manage-project-sharing.js"
@@ -29,9 +17,6 @@ import { ManageAccountLifecycle } from "./features/data-lifecycle/use-cases/mana
 import { ManageDataLifecycle } from "./features/data-lifecycle/use-cases/manage-data-lifecycle.js"
 import { DataLifecycleLive } from "./features/data-lifecycle/adapters/data-lifecycle.js"
 import { DataLifecycleStore } from "@flowmark/db/persistence"
-import { ManageInvestigations } from "./features/investigations/use-cases/manage-investigations.js"
-import { InvestigationsLive } from "./features/investigations/adapters/investigations.js"
-import { InvestigationStore } from "@flowmark/db/persistence"
 import { AuthorizeAgentRead } from "./features/project-access/use-cases/authorize-agent-read.js"
 import { DelegatedAccessRepositoryLive } from "./features/project-access/adapters/delegated-access-repository.js"
 import { ReadPublicPeriod } from "./features/public-reads/use-cases/read-period.js"
@@ -75,14 +60,10 @@ const persistence = Layer.mergeAll(
   DeploymentStore.layer,
   RepositoryInstallationStore.layer,
   WaitlistStore.layer,
-  SharedInvestigationStore.layer,
-  EvidenceCaptureStore.layer,
-  BusinessEvidenceStore.layer,
   ProjectSharingStore.layer,
   AccountLifecycleStore.layer,
   DataExportStore.layer,
   DataLifecycleStore.layer,
-  InvestigationStore.layer,
   ResultDeclarationStore.layer,
   WorkflowStore.layer,
   ProjectCredentialsStore.layer,
@@ -91,15 +72,10 @@ const persistence = Layer.mergeAll(
 const databaseAdapters = Layer.mergeAll(
   DeploymentRepositoryLive,
   RepositoryInstallationRepositoryLive,
-  SharedInvestigationsLive,
-  EvidenceCapturesLive,
-  EvidenceCaptureAdmissionLive,
-  BusinessEvidenceRepositoryLive,
   ProjectSharingRepositoryLive,
   AccountLifecycleLive,
   DataExportsLive,
   DataLifecycleLive,
-  InvestigationsLive,
   ResultDeclarationsLive,
   AgentConsentRepositoryLive,
   WorkflowRepositoryLive,
@@ -125,14 +101,10 @@ const baseApi = Layer.mergeAll(
     Layer.provide(WaitlistWelcomeEmailLive),
     Layer.provide(WaitlistRepositoryLive.pipe(Layer.provide(persistence))),
   ),
-  ManageSharedInvestigations.layer,
-  ManageEvidenceCaptures.layer,
-  GetBusinessEvidence.layer,
   ManageProjectSharing.layer,
   ManageAccountLifecycle.layer,
   ManageDataExports.layer,
   ManageDataLifecycle.layer,
-  ManageInvestigations.layer,
   ReadPublicRun.layer,
   ReadPublicPeriod.layer,
   AgentConsent.layer,
@@ -165,14 +137,10 @@ type ApiRuntime =
   | Deployments
   | RepositoryInstallations
   | JoinWaitlist
-  | ManageSharedInvestigations
-  | ManageEvidenceCaptures
-  | GetBusinessEvidence
   | ManageProjectSharing
   | ManageAccountLifecycle
   | ManageDataExports
   | ManageDataLifecycle
-  | ManageInvestigations
   | AuthorizeAgentRead
   | ReadPublicPeriod
   | ReadPublicRun

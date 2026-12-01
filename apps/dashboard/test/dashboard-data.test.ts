@@ -1,11 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { shareWidthClass } from "../features/reporting/share-width"
 import { defaultIntelligenceQuery } from "../features/period/period"
-import {
-  filterRuns,
-  type RunFilters,
-} from "../features/runs/explorer/run-filters"
-import { workflowFamily } from "../features/workflows/workflow-family"
 import { type Run } from "../features/platform/api-types"
 import { groupBy, paginate } from "../features/shared/collections"
 import { formatDuration } from "../features/shared/format"
@@ -15,14 +9,6 @@ import { getRunDurationMs } from "../features/runs/models/run-presentation"
 afterEach(() => {
   vi.useRealTimers()
 })
-
-const filters: RunFilters = {
-  search: "",
-  status: "all",
-  workflow: "all",
-  namespace: "all",
-  sort: "recent",
-}
 const runs: Run[] = Array.from({ length: 40 }, (_, index) => ({
   id: `run-${index}`,
   externalId: `external-${index}`,
@@ -41,57 +27,6 @@ const runs: Run[] = Array.from({ length: 40 }, (_, index) => ({
   correlationId: index === 5 ? "request-special" : null,
   parentRunId: null,
 }))
-
-describe("run explorer", () => {
-  it("orders by newest first without mutating query data", () => {
-    const original = runs.map((run) => run.id)
-    expect(filterRuns(runs, filters)[0]?.id).toBe("run-39")
-    expect(runs.map((run) => run.id)).toEqual(original)
-  })
-
-  it("combines workflow, status and namespace filters", () => {
-    const result = filterRuns(runs, {
-      ...filters,
-      workflow: "invoice.import",
-      status: "Completed",
-      namespace: "server",
-    })
-    expect(result.length).toBeGreaterThan(0)
-    expect(
-      result.every(
-        (run) =>
-          run.workflow === "invoice.import" && run.status === "Completed",
-      ),
-    ).toBe(true)
-    expect(
-      filterRuns(runs, {
-        ...filters,
-        workflow: "invoice.import",
-        namespace: "browser",
-      }),
-    ).toEqual([])
-  })
-
-  it("searches IDs, checkpoints and correlation without inventing context data", () => {
-    expect(
-      filterRuns(runs, { ...filters, search: " REQUEST-SPECIAL " }).map(
-        (run) => run.id,
-      ),
-    ).toEqual(["run-5"])
-    expect(
-      filterRuns(runs, { ...filters, search: "source-loaded" }),
-    ).toHaveLength(40)
-    expect(filterRuns(runs, { ...filters, search: "does-not-exist" })).toEqual(
-      [],
-    )
-  })
-
-  it("sorts known durations before unreported values", () => {
-    const sorted = filterRuns(runs, { ...filters, sort: "duration" })
-    expect(sorted[0]?.durationMs).toBe(3900)
-    expect(sorted.at(-1)?.durationMs).toBeNull()
-  })
-})
 
 describe("bounded tables and grouping", () => {
   it("uses run timestamps, not operation durations, consistently with snapshot queries", () => {
@@ -134,20 +69,6 @@ describe("bounded tables and grouping", () => {
     })
   })
 
-  it("groups names without changing workflow identity", () => {
-    expect(workflowFamily("browser.invoice.import")).toBe("invoice")
-    expect(workflowFamily("invoice.import")).toBe("invoice")
-    expect(workflowFamily("import")).toBe("Other")
-    const groups = groupBy(runs, (run) => run.workflow)
-    expect(groups).toHaveLength(3)
-    expect(groups.flatMap(([, items]) => items)).toHaveLength(40)
-    expect(
-      groups.every(([name, items]) =>
-        items.every((run) => run.workflow === name),
-      ),
-    ).toBe(true)
-  })
-
   it("keeps a missing duration distinct from a zero-duration run", () => {
     expect(formatDuration(null)).toBe("Not reported")
     expect(formatDuration(0)).toBe("0 ms")
@@ -155,11 +76,6 @@ describe("bounded tables and grouping", () => {
 })
 
 describe("insight presentation", () => {
-  it("keeps bounded visual share bins", () => {
-    expect(shareWidthClass(44)).toBe("w-[40%]")
-    expect(shareWidthClass(96)).toBe("w-full")
-  })
-
   it("builds adjacent UTC intelligence windows", () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date("2026-10-27T09:00:00.000Z"))

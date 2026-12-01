@@ -154,13 +154,6 @@ export {
   type ReferenceJourneyPage,
 } from "@flowmarkdev/core"
 
-export { ManageInvestigations } from "./features/investigations/use-cases/manage-investigations.js"
-export type {
-  SavedSelection,
-  SavedInvestigation,
-  SavedInvestigationPage,
-} from "@flowmarkdev/core"
-
 export { ManageDataLifecycle } from "./features/data-lifecycle/use-cases/manage-data-lifecycle.js"
 export { LifecycleReauthentication } from "./features/data-lifecycle/ports/data-lifecycle.js"
 export {
@@ -183,41 +176,6 @@ export {
   InvitationReviewSchema,
 } from "./features/project-sharing/contracts.js"
 
-export { GetBusinessEvidence } from "./features/business-evidence/use-cases/business-evidence.js"
-export { BusinessEvidenceRepository } from "./features/business-evidence/ports/business-evidence.js"
-export {
-  BusinessEvidenceQuerySchema,
-  BusinessPublicationSchema,
-} from "@flowmarkdev/core"
-export type {
-  BusinessEvidence,
-  BusinessEvidenceQuery,
-  BusinessRunSummary,
-  BusinessPublication,
-  BusinessMeaning,
-} from "@flowmarkdev/core"
-
-export { ManageSharedInvestigations } from "./features/shared-investigations/use-cases/manage-shared-investigations.js"
-export {
-  ShareInvestigationSchema,
-  SharedInvestigationSelectionSchema,
-  SharedInvestigationListSchema,
-} from "@flowmarkdev/core"
-export type {
-  SharedInvestigationSelection,
-  SharedInvestigation,
-  SharedInvestigationSummary,
-} from "@flowmarkdev/core"
-
-export { ManageEvidenceCaptures } from "./features/evidence-captures/use-cases/manage-evidence-captures.js"
-export { CaptureRunSchema, CapturedRunEvidenceSchema } from "@flowmarkdev/core"
-export type {
-  CapturedRunEvidence,
-  EvidenceCaptureRead,
-  EvidenceCaptureSummary,
-} from "@flowmarkdev/core"
-
-export type { SavedEvidenceExport } from "@flowmarkdev/core"
 export { EngineError } from "@flowmark/engine"
 
 export { JoinWaitlist } from "./features/waitlist/join-waitlist.js"
@@ -236,7 +194,6 @@ export {
   type ExportPart,
 } from "./features/data-exports/ports/data-exports.js"
 
-export { MeaningProposalSchema } from "@flowmarkdev/core"
 export {
   Deployments,
   DeploymentBindingInput,

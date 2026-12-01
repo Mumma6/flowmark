@@ -39,8 +39,6 @@ import type {
   WorkflowResult,
   ResultDeclaration,
   ReviewedProcessDefinition,
-  StoredMeaningProposal,
-  MeaningProposalResolution,
   SearchFields,
 } from "@flowmarkdev/core"
 
@@ -313,7 +311,7 @@ export const projectMembers = pgTable(
     projectId: uuid("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    role: text("role", { enum: ["owner", "viewer", "business"] }).notNull(),
+    role: text("role", { enum: ["owner", "viewer"] }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -329,7 +327,7 @@ export const projectMembers = pgTable(
       .where(sql`${table.role} = 'owner'`),
     check(
       "project_members_role_check",
-      sql`${table.role} IN ('owner', 'viewer', 'business')`,
+      sql`${table.role} IN ('owner', 'viewer')`,
     ),
   ],
 )
@@ -365,7 +363,7 @@ export const projectInvitations = pgTable(
     })
       .notNull()
       .default("pending"),
-    role: text("role", { enum: ["viewer", "business"] })
+    role: text("role", { enum: ["viewer"] })
       .notNull()
       .default("viewer"),
     delivery: text("delivery", { enum: ["pending", "submitted", "failed"] })
@@ -389,165 +387,10 @@ export const projectInvitations = pgTable(
       "project_invitation_state_check",
       sql`${table.state} IN ('pending', 'accepted', 'declined', 'revoked')`,
     ),
-    check(
-      "project_invitation_role_check",
-      sql`${table.role} IN ('viewer', 'business')`,
-    ),
+    check("project_invitation_role_check", sql`${table.role} IN ('viewer')`),
     check(
       "project_invitation_delivery_check",
       sql`${table.delivery} IN ('pending', 'submitted', 'failed')`,
-    ),
-  ],
-)
-
-/** Owner-controlled disclosure, independent of telemetry/meaning ownership. */
-export const projectEvidencePublications = pgTable(
-  "project_evidence_publications",
-  {
-    projectId: uuid("project_id")
-      .primaryKey()
-      .references(() => projects.id, { onDelete: "cascade" }),
-    revision: integer("revision").notNull().default(0),
-    publication: jsonb("publication").$type<unknown>().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-  },
-  (table) => [
-    check(
-      "project_evidence_publication_revision_check",
-      sql`${table.revision} >= 0`,
-    ),
-  ],
-)
-
-/** Owner-private live questions; no captured telemetry or access grants. */
-export const savedInvestigations = pgTable(
-  "saved_investigations",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    ownerId: text("owner_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
-    title: text("title").notNull(),
-    selection: jsonb("selection").$type<unknown>().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (table) => [
-    index("saved_investigations_owner_project_created_idx").on(
-      table.ownerId,
-      table.projectId,
-      table.createdAt,
-      table.id,
-    ),
-  ],
-)
-
-/** Immutable project-shared questions; never captured results or grants. */
-export const sharedInvestigations = pgTable(
-  "shared_investigations",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    creatorId: text("creator_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
-    title: text("title").notNull(),
-    meaningProposal: jsonb("meaning_proposal").$type<StoredMeaningProposal>(),
-    proposalResolution: text(
-      "proposal_resolution",
-    ).$type<MeaningProposalResolution>(),
-    proposalResolvedBy: text("proposal_resolved_by").references(() => user.id, {
-      onDelete: "set null",
-    }),
-    proposalResolvedAt: timestamp("proposal_resolved_at", {
-      withTimezone: true,
-    }),
-    selection: jsonb("selection").$type<unknown>().notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true })
-      .defaultNow()
-      .notNull(),
-  },
-  (table) => [
-    foreignKey({
-      name: "shared_investigation_creator_membership_fk",
-      columns: [table.creatorId, table.projectId],
-      foreignColumns: [projectMembers.userId, projectMembers.projectId],
-    }).onDelete("cascade"),
-    index("shared_investigations_creator_project_idx").on(
-      table.creatorId,
-      table.projectId,
-    ),
-    index("shared_investigations_project_created_idx").on(
-      table.projectId,
-      table.createdAt,
-      table.id,
-    ),
-    check(
-      "shared_investigation_title_check",
-      sql`length(${table.title}) BETWEEN 1 AND 120 AND length(btrim(${table.title})) > 0`,
-    ),
-    check(
-      "shared_investigation_selection_size_check",
-      sql`octet_length(${table.selection}::text) <= 16384`,
-    ),
-  ],
-)
-
-/** Short-lived projected observations; no raw diagnostics. */
-export const evidenceCaptures = pgTable(
-  "evidence_captures",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    creatorId: text("creator_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
-    sourceRunId: uuid("source_run_id")
-      .notNull()
-      .references((): AnyPgColumn => workflowRuns.id, { onDelete: "cascade" }),
-    publicationRevision: integer("publication_revision").notNull(),
-    capturedAt: timestamp("captured_at", { withTimezone: true }).notNull(),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    payload: jsonb("payload").$type<unknown>().notNull(),
-  },
-  (table) => [
-    foreignKey({
-      name: "evidence_capture_creator_membership_fk",
-      columns: [table.creatorId, table.projectId],
-      foreignColumns: [projectMembers.userId, projectMembers.projectId],
-    }).onDelete("cascade"),
-    index("evidence_captures_project_created_idx").on(
-      table.projectId,
-      table.capturedAt,
-      table.id,
-    ),
-    index("evidence_captures_creator_project_idx").on(
-      table.creatorId,
-      table.projectId,
-    ),
-    index("evidence_captures_source_idx").on(table.sourceRunId),
-    index("evidence_captures_expiry_idx").on(table.expiresAt, table.id),
-    check(
-      "evidence_capture_size_check",
-      sql`octet_length(${table.payload}::text)<=65536`,
-    ),
-    check(
-      "evidence_capture_lifetime_check",
-      sql`${table.expiresAt}>${table.capturedAt} AND ${table.expiresAt}<=${table.capturedAt}+interval '24 hours'`,
-    ),
-    check(
-      "evidence_capture_revision_check",
-      sql`${table.publicationRevision}>=0`,
     ),
   ],
 )

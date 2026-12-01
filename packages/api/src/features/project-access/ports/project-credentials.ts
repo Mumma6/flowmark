@@ -8,7 +8,7 @@ export interface BrowserCredential {
 }
 
 export interface ProjectSummary {
-  readonly role?: "owner" | "viewer" | "business"
+  readonly role?: "owner" | "viewer"
   readonly id: string
   readonly name: string
   readonly createdAt: string
