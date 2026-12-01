@@ -9,13 +9,9 @@ import {
   ManageDataExports,
   ManageDataLifecycle,
   ManageAccountLifecycle,
-  ManageInvestigations,
   ManageResultDeclarations,
   ConfigurationError,
   GetProjectWorkflowData,
-  GetBusinessEvidence,
-  ManageSharedInvestigations,
-  ManageEvidenceCaptures,
   DelegatedUser,
   Key,
   User,
@@ -76,11 +72,7 @@ async function executeQuery<A>(
     | InvalidInput
     | ManagementRateLimited
     | RepositoryInstallationRejected,
-    | ManageSharedInvestigations
-    | ManageEvidenceCaptures
-    | GetBusinessEvidence
     | ManageProjectSharing
-    | ManageInvestigations
     | ManageAccountLifecycle
     | ManageDataExports
     | ManageDataLifecycle
@@ -188,11 +180,7 @@ export function readQuery<A>(
     | InvalidInput
     | ManagementRateLimited
     | RepositoryInstallationRejected,
-    | GetProjectWorkflowData
-    | GetBusinessEvidence
-    | ManageSharedInvestigations
-    | ManageEvidenceCaptures
-    | RepositoryInstallations
+    GetProjectWorkflowData | RepositoryInstallations
   >,
 ) {
   const projectId = requestedProjectId(request)
@@ -254,11 +242,7 @@ export function sessionQuery<A>(
     | InvalidInput
     | ManagementRateLimited
     | RepositoryInstallationRejected,
-    | ManageSharedInvestigations
-    | ManageEvidenceCaptures
-    | GetBusinessEvidence
     | ManageProjectSharing
-    | ManageInvestigations
     | ManageAccountLifecycle
     | ManageDataExports
     | ManageDataLifecycle

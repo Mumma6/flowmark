@@ -6,7 +6,6 @@ import {
   type AuthorizeAgentRead,
   type GetProjectWorkflowData,
   type MaintainRuntimeQuestion,
-  type GetBusinessEvidence,
 } from "@flowmark/api"
 import { Effect } from "effect"
 import { McpToolReadError } from "../errors.js"
@@ -24,7 +23,6 @@ export const runMcpTool = <A extends Record<string, unknown>>(
     McpToolFailure,
     | GetProjectWorkflowData
     | MaintainRuntimeQuestion
-    | GetBusinessEvidence
     | GetMcpAgentConnection
     | AuthorizeAgentRead
   >,

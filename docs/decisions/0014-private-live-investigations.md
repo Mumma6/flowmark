@@ -1,5 +1,7 @@
 # ADR 0014: Save private live investigation selections
 
+Superseded by [ADR 0022](0022-retire-unused-evidence-products.md): the unused product and its storage are removed. The following records the historical decision.
+
 - Status: accepted by maintainer on 2026-11-12
 - Date: 2026-11-12
 - Tasks: Product TASK-005.1–005.2

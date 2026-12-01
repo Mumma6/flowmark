@@ -16,22 +16,12 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from "@flowmark/ui"
 import Link from "next/link"
 import { useRef, useState } from "react"
 import { authClient } from "../auth/auth-client"
 import { useProject } from "../projects/project-context"
 import { useProjectSharing } from "./use-project-sharing"
-
-const accessItems = {
-  viewer: "Diagnostic viewer · full evidence",
-  business: "Business reader · published evidence",
-}
 
 function SharingControls({
   projectId,
@@ -44,7 +34,6 @@ function SharingControls({
 }) {
   const controls = useProjectSharing(projectId, userId, sessionId)
   const [email, setEmail] = useState("")
-  const [role, setRole] = useState<"viewer" | "business">("viewer")
   const [password, setPassword] = useState("")
   const [understood, setUnderstood] = useState(false)
   const [target, setTarget] = useState<{ userId: string; name: string } | null>(
@@ -78,29 +67,18 @@ function SharingControls({
           <CardTitle>Project access · {details.projectName}</CardTitle>
           <CardDescription>
             Access applies to this project only. Diagnostic viewers see full
-            evidence; business readers see activity metadata and owner-published
-            fields.
+            evidence.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-5">
           <p className="text-sm">
-            Your role:{" "}
-            <strong>
-              {owner
-                ? "Owner"
-                : details.role === "business"
-                  ? "Business reader"
-                  : "Diagnostic viewer"}
-            </strong>
-            . Owner: {details.ownerName}.
+            Your role: <strong>{owner ? "Owner" : "Diagnostic viewer"}</strong>.
+            Owner: {details.ownerName}.
           </p>
           {!owner ? (
             <>
               <p className="text-sm text-muted-foreground">
-                {details.role === "business"
-                  ? "You can read project activity and owner-published fields. Raw diagnostics are withheld."
-                  : "You can read full diagnostic evidence."}{" "}
-                You can save your own live selections. Management belongs to the
+                You can read full diagnostic evidence. Management belongs to the
                 owner.
               </p>
               <div>
@@ -125,11 +103,7 @@ function SharingControls({
                       <strong>{member.name}</strong>
                       <br />
                       {member.email} ·{" "}
-                      {member.role === "owner"
-                        ? "Owner"
-                        : member.role === "business"
-                          ? "Business reader"
-                          : "Diagnostic viewer"}
+                      {member.role === "owner" ? "Owner" : "Diagnostic viewer"}
                     </span>
                     {member.role !== "owner" ? (
                       <Button
@@ -171,34 +145,11 @@ function SharingControls({
                     currentSessionId: sessionId,
                     email: email.trim().toLowerCase(),
                     password: submitted,
-                    role,
+                    role: "viewer",
                   })
                 }}
               >
                 <h3 className="font-medium">Invite a read-only colleague</h3>
-                <label className="grid gap-2 text-sm">
-                  Evidence access
-                  <Select
-                    disabled={busy}
-                    items={accessItems}
-                    value={role}
-                    onValueChange={(next) =>
-                      setRole(next === "business" ? "business" : "viewer")
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="viewer">
-                        Diagnostic viewer · full evidence
-                      </SelectItem>
-                      <SelectItem value="business">
-                        Business reader · published evidence
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </label>
                 <label className="grid gap-2 text-sm">
                   Colleague email
                   <Input
@@ -233,9 +184,8 @@ function SharingControls({
                     disabled={busy}
                   />
                   <span>
-                    {role === "business"
-                      ? "I understand that this shares project-wide activity metadata and owner-published fields. A customer filter is not an access restriction."
-                      : "I understand that this grants full diagnostic access, including properties and error details."}
+                    I understand that this grants full diagnostic access,
+                    including properties and error details.
                   </span>
                 </label>
                 <p className="text-xs text-muted-foreground">

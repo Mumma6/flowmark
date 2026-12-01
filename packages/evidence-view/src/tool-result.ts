@@ -1,4 +1,3 @@
-import { decodeBusinessResult, isBusinessResult } from "./business-result.js"
 import * as HashSet from "effect/HashSet"
 import * as Array from "effect/Array"
 import { pipe } from "effect/Function"
@@ -189,44 +188,7 @@ const decodeDiagnosticToolEvidence = (
     }
   })
 
-type DiagnosticToolEvidence = Result.Result.Success<
-  ReturnType<typeof decodeDiagnosticToolEvidence>
->
-type BusinessToolEvidence = Result.Result.Success<
-  ReturnType<typeof decodeBusinessResult>
->
-export const decodeToolEvidence = (
-  args: unknown,
-  result: unknown,
-): Result.Result<
-  DiagnosticToolEvidence | BusinessToolEvidence,
-  EvidenceInputError
-> => {
-  if (isBusinessResult(result)) {
-    const serialized = Result.try(() => JSON.stringify(result))
-    if (
-      Result.isFailure(serialized) ||
-      typeof serialized.success !== "string" ||
-      new TextEncoder().encode(serialized.success).byteLength > 65536
-    ) {
-      return Result.fail(
-        new EvidenceInputError({
-          reason: "Business evidence exceeds the 64 KiB view limit.",
-        }),
-      )
-    }
-    return decodeBusinessResult(args, result).pipe(
-      Result.mapError(
-        () =>
-          new EvidenceInputError({
-            reason:
-              "Business evidence is invalid or does not match its invocation.",
-          }),
-      ),
-    )
-  }
-  return decodeDiagnosticToolEvidence(args, result)
-}
+export const decodeToolEvidence = decodeDiagnosticToolEvidence
 
 export type ToolEvidence = Result.Result.Success<
   ReturnType<typeof decodeToolEvidence>
@@ -238,14 +200,5 @@ export const projectToolEvidence = (
   resultValue: unknown,
 ) =>
   decodeToolEvidence(argumentsValue, resultValue).pipe(
-    Result.flatMap((value) =>
-      value.kind === "diagnostic"
-        ? Result.succeed(value.snapshot)
-        : Result.fail(
-            new EvidenceInputError({
-              reason:
-                "This is a business evidence view, not a diagnostic snapshot.",
-            }),
-          ),
-    ),
+    Result.map((value) => value.snapshot),
   )

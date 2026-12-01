@@ -14,7 +14,6 @@ import {
   workflowResultDeclarations,
   workflowSearchFields,
   workflowDefinitionImports,
-  savedInvestigations,
   agentAccessGrantProjects,
   workflowExpectations,
   workflowRunFacts,
@@ -328,19 +327,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         baseFingerprint: "synthetic-base",
         addedSearchKeys: [],
       })
-      await connection.db.insert(savedInvestigations).values({
-        projectId: value.projectId,
-        ownerId: value.userId,
-        title: "Synthetic selection",
-        selection: {
-          version: 1,
-          kind: "run",
-          projectId: value.projectId,
-          runId: ownedRuns[0].id,
-          section: "events",
-          limit: 7,
-        },
-      })
       await connection.db.insert(agentAccessGrantProjects).values({
         projectId: value.projectId,
         authorizationCodeId: randomUUID(),
@@ -388,7 +374,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         "workflow_result_declarations",
         "workflow_search_fields",
         "workflow_definition_imports",
-        "saved_investigations",
         "agent_access_grant_projects",
       ] as const
       const counts = await run(

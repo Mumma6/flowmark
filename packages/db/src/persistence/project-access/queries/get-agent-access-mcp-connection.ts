@@ -175,10 +175,7 @@ export const getAgentAccessMcpConnection = Effect.fn(
       return {
         id: first.id,
         name: first.name,
-        installationAccess:
-          first.role === "business"
-            ? ("restricted" as const)
-            : ("diagnostic" as const),
+        installationAccess: "diagnostic" as const,
         installations: EffectArray.take(all, installationLimit),
         moreInstallations: all.length > installationLimit,
       }

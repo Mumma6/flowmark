@@ -14,7 +14,7 @@ import { useMutation, useQuery } from "@tanstack/react-query"
 import { Effect } from "effect"
 import { useEffect, useRef, useState } from "react"
 import { useTRPC, useTRPCClient } from "../../platform/api-trpc"
-import { useInvestigationOwner } from "../../investigations/investigation-owner"
+import { useAccountOwner } from "../../platform/account-owner"
 import { downloadExportPart } from "./download-export-part"
 import type { RouterOutputs } from "../../platform/api-types"
 
@@ -29,7 +29,7 @@ export function DataExportPanel({
 }) {
   const rpc = useTRPCClient()
   const trpc = useTRPC()
-  const userId = useInvestigationOwner()
+  const userId = useAccountOwner()
   const [scope, setScope] = useState("account")
   const target = scope === "project" ? projectId : null
   const [password, setPassword] = useState("")

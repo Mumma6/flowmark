@@ -1,5 +1,7 @@
 # ADR 0019 — Authenticated investigations and bounded evidence captures
 
+Superseded by [ADR 0022](0022-retire-unused-evidence-products.md): the unused product and its storage are removed. The following records the historical decision.
+
 - Status: Accepted for local implementation (maintainer approval, 2026-11-13)
 - Date: 2026-11-13
 - Task: Product TASK-005.3; consumers TASK-005.4–005.6

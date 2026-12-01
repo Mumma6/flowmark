@@ -1,5 +1,7 @@
 # ADR 0018 — Explicit business evidence projections
 
+Superseded by [ADR 0022](0022-retire-unused-evidence-products.md): the unused product and its storage are removed. The following records the historical decision.
+
 - Status: Accepted for local implementation (maintainer approval, 2026-11-13)
 - Date: 2026-11-13
 - Tasks: Product TASK-010.1–010.4

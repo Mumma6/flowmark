@@ -28,7 +28,7 @@ export class ProjectSharingStore extends Context.Service<ProjectSharingStore>()(
           projectId: string,
           email: string,
           hash: string,
-          role: "viewer" | "business" = "viewer",
+          role: "viewer" = "viewer",
         ) =>
           provide(
             createProjectInvitation(userId, projectId, email, hash, role),

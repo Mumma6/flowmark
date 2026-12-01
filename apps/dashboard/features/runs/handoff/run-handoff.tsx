@@ -1,8 +1,6 @@
 "use client"
 
 import { CoverageReview } from "./coverage-review"
-import { ProposeMeaningFromRun } from "../../results/proposals/meaning-proposals"
-import { SaveInvestigation } from "../../investigations/save-investigation"
 
 import {
   Card,
@@ -140,16 +138,7 @@ export function RunHandoff({
           workflow={events[0].workflow}
         />
       )}
-      {current && (
-        <ProposeMeaningFromRun
-          key={`proposal:${current.id}:${runId}`}
-          projectId={current.id}
-          runId={runId}
-        />
-      )}
-      {runSelection && Result.isSuccess(runSelection) && (
-        <SaveInvestigation selection={runSelection.success} />
-      )}
+
       {Option.isSome(safeContext) ? (
         <InvestigationContextHandoffCard handoff={safeContext.value} />
       ) : null}

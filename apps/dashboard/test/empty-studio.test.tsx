@@ -123,16 +123,3 @@ it("shows the first received execution without a period snapshot", () => {
     /Period analytics|Process health|Saved investigations/,
   )
 })
-
-it("keeps Evidence as the destination when diagnostic access is restricted", () => {
-  query.project.mockReturnValue({
-    current: { id: "business", role: "business" },
-    pending: false,
-    error: null,
-  })
-  query.params.set("businessSelection", "synthetic")
-  const html = render()
-  expect(html).toContain("Evidence")
-  expect(html).toContain("requires diagnostic access")
-  expect(html).not.toContain("Business workspace")
-})

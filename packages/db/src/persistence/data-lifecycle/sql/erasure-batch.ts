@@ -1,14 +1,12 @@
 import { sql, type SQL } from "drizzle-orm"
 import { Array, Match, Option } from "effect"
 import type { LifecycleOperation } from "../types.js"
-import { drainOwnedInvestigations } from "../../investigations/sql/drain-owned-investigations.js"
 import { selectedRuns } from "./selection.js"
 
 /** Phase numbers are persisted. Never reorder without migrating unfinished jobs. */
 export const EVENT_ERASURE_PHASE = 2
 export const RUN_ERASURE_PHASE = 5
 const projectChildren = [
-  "saved_investigations",
   "workflow_definition_imports",
   "project_api_keys",
   "project_browser_keys",
@@ -34,7 +32,7 @@ export const erasureBatchSql = (
     sql`DELETE FROM workflow_events WHERE id IN (SELECT id FROM workflow_events WHERE run_id IN (${selection}) LIMIT 1000) RETURNING id`,
     sql`DELETE FROM workflow_metric_facts WHERE event_id IN (SELECT event_id FROM workflow_metric_facts WHERE run_id IN (${selection}) LIMIT 1000) RETURNING event_id`,
     sql`DELETE FROM workflow_run_facts WHERE run_id IN (SELECT run_id FROM workflow_run_facts WHERE run_id IN (${selection}) LIMIT 100) RETURNING run_id`,
-    sql`WITH captures AS (DELETE FROM evidence_captures WHERE id IN (SELECT id FROM evidence_captures WHERE source_run_id IN (${selection}) LIMIT 25) RETURNING id), runs AS (DELETE FROM workflow_runs WHERE id IN (${selection} LIMIT 75) AND NOT EXISTS (SELECT 1 FROM evidence_captures c WHERE c.source_run_id=workflow_runs.id) RETURNING id) SELECT id,false AS "deletedRun" FROM captures UNION ALL SELECT id,true AS "deletedRun" FROM runs`,
+    sql`DELETE FROM workflow_runs WHERE id IN (${selection} LIMIT 100) RETURNING id,true AS "deletedRun"`,
   ]
   return Array.get(telemetry, phase).pipe(
     Option.orElse(() =>
@@ -42,9 +40,6 @@ export const erasureBatchSql = (
         Match.when("project", () =>
           Array.get(projectChildren, phase - telemetry.length).pipe(
             Option.map((child) => {
-              if (child === "saved_investigations") {
-                return drainOwnedInvestigations({ projectId })
-              }
               const table = sql.identifier(child)
               return sql`DELETE FROM ${table} WHERE ctid IN (SELECT ctid FROM ${table} WHERE project_id = ${projectId}::uuid LIMIT 100) RETURNING project_id`
             }),

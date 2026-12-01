@@ -5,10 +5,7 @@ authorized project. It uses exact workflow identity. Retries with new run IDs
 count as separate runs. Changing the workflow name starts a separate selection.
 
 Diagnostic project readers can request the assessment and its evidence. Each
-call, including a continuation, rechecks current authority. Business readers
-continue to use the [published evidence projection](./business-evidence.md) for
-reported measures. That projection withholds the diagnostic expectation signal,
-its count and its declaration identities.
+call, including a continuation, rechecks current authority.
 
 ## Selection and assessment
 
