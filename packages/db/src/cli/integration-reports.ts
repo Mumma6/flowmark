@@ -23,8 +23,6 @@ export const expectedServerFiles = [
   "durable-auth-limits",
   "storage-failure",
   "public-run-read",
-  "reference-journey",
-  "reference-journey-edge-cases",
   "two-session-loop",
   "repository-installation",
   "native-installation-webhook",

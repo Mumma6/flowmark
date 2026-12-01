@@ -5,7 +5,12 @@ import {
 } from "./business-insights.js"
 import { WorkflowOutcomeSchema } from "./results.js"
 import { BusinessKeySchema, BusinessValueSchema } from "./search-fields.js"
-import type { JourneyRunReference } from "./reference-journey.js"
+export interface JourneyRunReference {
+  readonly id: string
+  readonly externalId: string
+  readonly workflow: string
+  readonly startedAt: string
+}
 
 const Name = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))
 const Release = Schema.String.check(

@@ -14,10 +14,7 @@ import type {
   ArtifactMappingScope,
   DeployedArtifactMapping,
 } from "@flowmarkdev/core"
-import type { ReferenceJourneyEvidence } from "./types.js"
 import { withActiveProject } from "../data-lifecycle/with-active-project.js"
-import type { ReferenceJourneyQuery } from "@flowmarkdev/core"
-import { getReferenceJourney } from "./queries/get-reference-journey.js"
 import { getLinkedComparison } from "./queries/get-linked-comparison.js"
 import { getLinkedEvidence } from "./queries/get-linked-evidence.js"
 import type {
@@ -26,12 +23,6 @@ import type {
   LinkedEvidenceQuery,
   LinkedEvidencePage,
 } from "@flowmarkdev/core"
-import {
-  getProcessHealth,
-  type ProcessHealthEvidence,
-  type ProcessHealthBudgetExceeded,
-} from "./queries/get-process-health.js"
-import type { ProcessHealthQuery } from "@flowmarkdev/core"
 import { getPeriodRead } from "./queries/get-period-read.js"
 import type { PeriodReadInput, PeriodReadResponse } from "@flowmarkdev/core"
 import { getRunRead } from "./queries/get-run-read.js"
@@ -58,7 +49,6 @@ import { getWorkflowSummaries } from "./queries/get-workflow-summaries.js"
 import { getRelatedRuns } from "./queries/get-related-runs.js"
 import { getRunComparisonEvidence } from "./queries/get-run-comparison-evidence.js"
 import { getPeriodReport } from "./queries/get-period-report.js"
-import { getWorkflowIntelligence } from "./queries/get-workflow-intelligence.js"
 import {
   getRunTimeline,
   type RunTimelineEvent,
@@ -93,20 +83,12 @@ import type {
   WorkflowMeaningPage,
   WorkflowMeaningQuery,
   PeriodReport,
-  WorkflowIntelligence,
   WorkflowSummary,
   IntelligenceQuery,
   ProjectSearch,
 } from "./types.js"
 
 export interface WorkflowStoreService {
-  readonly processHealth: (
-    projectId: string,
-    query: ProcessHealthQuery,
-  ) => Effect.Effect<
-    ProcessHealthEvidence,
-    DatabaseError | InvalidResultQuery | ProcessHealthBudgetExceeded
-  >
   readonly linkedComparison: (
     projectId: string,
     query: LinkedComparisonQuery,
@@ -115,13 +97,6 @@ export interface WorkflowStoreService {
     projectId: string,
     query: LinkedEvidenceQuery,
   ) => Effect.Effect<LinkedEvidencePage, DatabaseError | InvalidResultQuery>
-  readonly referenceJourney: (
-    projectId: string,
-    query: ReferenceJourneyQuery,
-  ) => Effect.Effect<
-    ReferenceJourneyEvidence,
-    DatabaseError | InvalidResultQuery
-  >
   readonly periodRead: (
     projectId: string,
     input: PeriodReadInput,
@@ -239,10 +214,6 @@ export interface WorkflowStoreService {
     runId: string,
     selection?: PeerSelection,
   ) => Effect.Effect<RunComparisonEvidence, DatabaseError | InvalidResultQuery>
-  readonly intelligence: (
-    projectId: string,
-    query: IntelligenceQuery,
-  ) => Effect.Effect<WorkflowIntelligence, DatabaseError>
   readonly periodReport: (
     projectId: string,
     query: IntelligenceQuery,
@@ -257,10 +228,6 @@ export class WorkflowStore extends Context.Service<WorkflowStore>()(
         yield* DatabaseCancellation,
       )
       return {
-        processHealth: (projectId, query) =>
-          provide(
-            withActiveProject(projectId, getProcessHealth(projectId, query)),
-          ),
         linkedComparison: (projectId, query) =>
           provide(
             withActiveProject(projectId, getLinkedComparison(projectId, query)),
@@ -268,10 +235,6 @@ export class WorkflowStore extends Context.Service<WorkflowStore>()(
         linkedEvidence: (projectId, query) =>
           provide(
             withActiveProject(projectId, getLinkedEvidence(projectId, query)),
-          ),
-        referenceJourney: (projectId, query) =>
-          provide(
-            withActiveProject(projectId, getReferenceJourney(projectId, query)),
           ),
         periodRead: (projectId, input) =>
           provide(
@@ -389,13 +352,6 @@ export class WorkflowStore extends Context.Service<WorkflowStore>()(
             withActiveProject(
               projectId,
               getRunComparisonEvidence(projectId, runId, selection),
-            ),
-          ),
-        intelligence: (projectId, query) =>
-          provide(
-            withActiveProject(
-              projectId,
-              getWorkflowIntelligence(projectId, query),
             ),
           ),
         periodReport: (projectId, query) =>

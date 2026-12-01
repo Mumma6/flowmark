@@ -3,20 +3,12 @@ import type {
   ArtifactMappingScope,
   CoverageObservationQuery,
 } from "@flowmarkdev/core"
-import { ProcessHealthQuerySchema, type ProcessHealth } from "@flowmarkdev/core"
-import {
-  compareProcessHealth,
-  processHealthAttention,
-} from "../rules/assess-process-health.js"
-import { calculateReferenceJourney } from "./calculate-reference-journey.js"
 import { CurrentProjectReader } from "../models/current-project-reader.js"
 import { Engine } from "@flowmark/engine"
 import { calculateRunComparison } from "./calculate-run-comparison.js"
 import {
-  ReferenceJourneyQuerySchema,
   LinkedComparisonQuerySchema,
   LinkedEvidenceQuerySchema,
-  type ReferenceJourneyQuery,
 } from "@flowmarkdev/core"
 import type { PeerSelection } from "@flowmarkdev/core"
 import type { BusinessInsightsQuery } from "@flowmarkdev/core"
@@ -252,14 +244,6 @@ export class GetProjectWorkflowData extends Context.Service<
           Effect.provideService(Engine, engine),
         )
       })
-      const intelligence = Effect.fn("GetProjectWorkflowData.intelligence")(
-        function* (reader: ProjectReader, query: IntelligenceQuery) {
-          const projectId = yield* authorizeReader(reader)
-          return yield* repository
-            .intelligence(projectId, query)
-            .pipe(Effect.provideService(CurrentProjectReader, reader))
-        },
-      )
       const periodReport = Effect.fn("GetProjectWorkflowData.periodReport")(
         function* (reader: ProjectReader, query: IntelligenceQuery) {
           if (!Schema.is(PeriodReportQuerySchema)(query)) {
@@ -280,40 +264,6 @@ export class GetProjectWorkflowData extends Context.Service<
       })
 
       return GetProjectWorkflowData.of({
-        processHealth: Effect.fn("GetProjectWorkflowData.processHealth")(
-          function* (reader, input) {
-            const projectId = yield* authorizeReader(reader)
-            const query = yield* Schema.decodeUnknownEffect(
-              ProcessHealthQuerySchema,
-              {
-                onExcessProperty: "error",
-              },
-            )(input).pipe(
-              Effect.mapError(
-                () =>
-                  new InvalidInput({
-                    cause:
-                      "Unsupported process health selection. Select one workflow, an expectation name, and bounded UTC windows.",
-                  }),
-              ),
-            )
-            const evidence = yield* repository
-              .processHealth(projectId, query)
-              .pipe(Effect.provideService(CurrentProjectReader, reader))
-            return Match.value(evidence).pipe(
-              Match.when({ status: "unsupported-scope" }, (result) => result),
-              Match.when({ status: "assessed" }, (result) => ({
-                ...result,
-                attention: processHealthAttention(result.current),
-                comparison: compareProcessHealth(
-                  result.current,
-                  result.baseline,
-                ),
-              })),
-              Match.exhaustive,
-            ) satisfies ProcessHealth
-          },
-        ),
         linkedComparison: Effect.fn("GetProjectWorkflowData.linkedComparison")(
           function* (reader, input) {
             const projectId = yield* authorizeReader(reader)
@@ -342,22 +292,6 @@ export class GetProjectWorkflowData extends Context.Service<
               .pipe(Effect.provideService(CurrentProjectReader, reader))
           },
         ),
-        referenceJourney: Effect.fn("GetProjectWorkflowData.referenceJourney")(
-          function* (reader: ProjectReader, input: ReferenceJourneyQuery) {
-            const projectId = yield* authorizeReader(reader)
-            const query = yield* Schema.decodeUnknownEffect(
-              ReferenceJourneyQuerySchema,
-            )(input, { onExcessProperty: "error" }).pipe(
-              Effect.mapError((cause) => new InvalidInput({ cause })),
-            )
-            const evidence = yield* repository
-              .referenceJourney(projectId, query)
-              .pipe(Effect.provideService(CurrentProjectReader, reader))
-            return yield* calculateReferenceJourney(evidence).pipe(
-              Effect.provideService(Engine, engine),
-            )
-          },
-        ),
         expectations: Effect.fn("GetProjectWorkflowData.expectations")(
           function* (reader, runId) {
             return yield* repository
@@ -384,7 +318,6 @@ export class GetProjectWorkflowData extends Context.Service<
         discoverWorkflowMeaning,
         related,
         compare,
-        intelligence,
         periodReport,
       })
     }),

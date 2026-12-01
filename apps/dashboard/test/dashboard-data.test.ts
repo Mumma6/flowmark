@@ -1,14 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
-import { defaultIntelligenceQuery } from "../features/period/period"
+import { describe, expect, it } from "vitest"
 import { type Run } from "../features/platform/api-types"
 import { groupBy, paginate } from "../features/shared/collections"
 import { formatDuration } from "../features/shared/format"
 
 import { getRunDurationMs } from "../features/runs/models/run-presentation"
 
-afterEach(() => {
-  vi.useRealTimers()
-})
 const runs: Run[] = Array.from({ length: 40 }, (_, index) => ({
   id: `run-${index}`,
   externalId: `external-${index}`,
@@ -72,19 +68,5 @@ describe("bounded tables and grouping", () => {
   it("keeps a missing duration distinct from a zero-duration run", () => {
     expect(formatDuration(null)).toBe("Not reported")
     expect(formatDuration(0)).toBe("0 ms")
-  })
-})
-
-describe("insight presentation", () => {
-  it("builds adjacent UTC intelligence windows", () => {
-    vi.useFakeTimers()
-    vi.setSystemTime(new Date("2026-10-27T09:00:00.000Z"))
-    expect(defaultIntelligenceQuery("invoice.import")).toEqual({
-      workflow: "invoice.import",
-      currentStartedAfter: "2026-10-21T00:00:00.000Z",
-      currentStartedBefore: "2026-10-28T00:00:00.000Z",
-      previousStartedAfter: "2026-10-14T00:00:00.000Z",
-      previousStartedBefore: "2026-10-21T00:00:00.000Z",
-    })
   })
 })

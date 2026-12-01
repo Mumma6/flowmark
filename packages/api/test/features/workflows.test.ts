@@ -75,10 +75,8 @@ const input = {
 
 function repository(overrides: Partial<WorkflowRepositoryService> = {}) {
   return WorkflowRepository.of({
-    processHealth: () => Effect.die("Not used by this fixture"),
     linkedComparison: () => Effect.die("Not used by this fixture"),
     linkedEvidence: () => Effect.die("Not used by this fixture"),
-    referenceJourney: () => Effect.die("Not used by this fixture"),
     periodRead: () => Effect.die("Not used by this fixture"),
     runRead: () => Effect.die("Not used by this fixture"),
     expectations: () =>
@@ -226,34 +224,6 @@ function repository(overrides: Partial<WorkflowRepositoryService> = {}) {
         peers: [],
         currentOperations: [],
         peerOperations: [],
-      }),
-    intelligence: () =>
-      Effect.succeed({
-        workflow: null,
-        current: {
-          startedAfter: "2026-10-23T00:00:00.000Z",
-          startedBefore: "2026-10-24T00:00:00.000Z",
-          totalRuns: 0,
-          finishedRuns: 0,
-          completedRuns: 0,
-          failedRuns: 0,
-          successRate: null,
-          medianDurationMs: null,
-          p95DurationMs: null,
-        },
-        previous: {
-          startedAfter: "2026-10-22T00:00:00.000Z",
-          startedBefore: "2026-10-23T00:00:00.000Z",
-          totalRuns: 0,
-          finishedRuns: 0,
-          completedRuns: 0,
-          failedRuns: 0,
-          successRate: null,
-          medianDurationMs: null,
-          p95DurationMs: null,
-        },
-        operations: [],
-        failureCodes: [],
       }),
     periodReport: () =>
       Effect.succeed({

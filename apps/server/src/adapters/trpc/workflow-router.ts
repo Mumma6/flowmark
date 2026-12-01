@@ -1,19 +1,9 @@
-import { ReferenceJourneyQuerySchema } from "@flowmark/api"
 import { Effect, Schema } from "effect"
 import { GetProjectWorkflowData } from "@flowmark/api"
 import { t } from "./context"
 import { readQuery } from "./execution"
 
 export const workflowRouter = t.router({
-  processHealth: t.procedure
-    .input(Schema.toStandardSchemaV1(Schema.Unknown))
-    .query(({ ctx, input }) =>
-      readQuery(ctx.request, (reader) =>
-        GetProjectWorkflowData.use((queries) =>
-          queries.processHealth(reader, input),
-        ),
-      ),
-    ),
   linkedComparison: t.procedure
     .input(Schema.toStandardSchemaV1(Schema.Unknown))
     .query(({ ctx, input }) =>
@@ -29,19 +19,6 @@ export const workflowRouter = t.router({
       readQuery(ctx.request, (reader) =>
         GetProjectWorkflowData.use((queries) =>
           queries.linkedEvidence(reader, input),
-        ),
-      ),
-    ),
-  journey: t.procedure
-    .input(
-      Schema.toStandardSchemaV1(ReferenceJourneyQuerySchema, {
-        parseOptions: { onExcessProperty: "error" },
-      }),
-    )
-    .query(({ ctx, input }) =>
-      readQuery(ctx.request, (reader) =>
-        GetProjectWorkflowData.use((queries) =>
-          queries.referenceJourney(reader, input),
         ),
       ),
     ),
