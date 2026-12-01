@@ -21,17 +21,23 @@ concurrency:
 jobs:
   check:
     name: Format, lint, typecheck, and test
-    needs: [application, rust, wasm, integration]
+    needs: [application, rust, wasm, integration, infrastructure]
     if: always()
     runs-on: ubuntu-latest
     steps:
       # Preserve the existing required status while gating all verification jobs.
-      - name: Require application, Rust, WASM and integration checks
+      - name: Require application, Rust, WASM, integration and applicable infrastructure checks
         run: |
           test "${{ needs.application.result }}" = success
           test "${{ needs.rust.result }}" = success
           test "${{ needs.wasm.result }}" = success
           test "${{ needs.integration.result }}" = success
+          test "${{ needs.infrastructure.result }}" = success
+          case "${{ needs.infrastructure.outputs.required }}" in
+            true) test "${{ needs.infrastructure.outputs.verification }}" = success ;;
+            false) test "${{ needs.infrastructure.outputs.verification }}" = skipped ;;
+            *) exit 1 ;;
+          esac
 
   application:
     name: TypeScript format, lint, typecheck, and test
@@ -190,3 +196,66 @@ jobs:
 
       - name: Build, migrate, run both suites, and verify complete reports
         run: pnpm test:integration --ci-service
+
+  infrastructure:
+    name: Pulumi typecheck and provider mocks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      required: ${{ steps.changes.outputs.required }}
+      verification: ${{ steps.verify.outcome }}
+    env:
+      PULUMI_HOME: ${{ runner.temp }}/flowmark-pulumi-home
+      PULUMI_BACKEND_URL: file://${{ runner.temp }}/flowmark-pulumi-state
+      PULUMI_SKIP_UPDATE_CHECK: "true"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Select infrastructure verification
+        id: changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        run: node scripts/infrastructure-check.mjs >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        if: steps.changes.outputs.required == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.18.1
+          run_install: false
+
+      # Official action in install-only mode: no command, stack or login.
+      - name: Install pinned Pulumi CLI
+        if: steps.changes.outputs.required == 'true'
+        uses: pulumi/actions@8582a9e8cc630786854029b4e09281acd6794b58 # v6
+        with:
+          pulumi-version: 3.273.0
+
+      - name: Generate pinned provider SDKs
+        if: steps.changes.outputs.required == 'true'
+        working-directory: infrastructure
+        run: pulumi install --no-dependencies --non-interactive
+
+      - name: Install isolated infrastructure dependencies
+        if: steps.changes.outputs.required == 'true'
+        working-directory: infrastructure
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck and run provider mocks
+        id: verify
+        if: steps.changes.outputs.required == 'true'
+        working-directory: infrastructure
+        run: |
+          pnpm typecheck
+          pnpm test

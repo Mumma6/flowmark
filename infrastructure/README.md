@@ -83,6 +83,33 @@ The Pulumi program is a declarative SDK entry point. Resource declarations and
 their dependency graph belong to Pulumi's runtime; they do not run through the
 application's Effect runtime or import application packages.
 
+## Credential-free CI
+
+The `Pulumi typecheck and provider mocks` job in the PR verification workflow
+checks this independent project with Node from `.node-version`, pnpm 10.18.1
+and Pulumi CLI 3.273.0. It generates SDKs from the pinned `Pulumi.yaml`, installs
+this directory's frozen lockfile, then runs the typecheck and mocks above.
+The pinned official Pulumi action only installs the CLI; no stack command runs.
+
+Verification applies to changes under `infrastructure/` or `.github/`, and to
+`.node-version`, `.npmrc`, root `package.json`, and the infrastructure selection
+or workflow contract scripts/tests. Ordinary application-only changes skip the
+expensive verification steps. Deleted and renamed paths are included; unavailable
+Git history requires verification.
+
+The job always reports its applicability. The existing required aggregate rejects
+failed/cancelled/skipped jobs, absent applicability, and any missing or unsuccessful
+applicable verification. A skipped verification is valid only when explicitly
+inapplicable. Branch protection and the required check name stay unchanged.
+
+A fresh checkout can reproduce CI with the commands above, using an empty
+`PULUMI_HOME` and a temporary `file://` `PULUMI_BACKEND_URL`. CI creates both under
+its disposable runner directory; no operator stack files, provider credentials or
+Pulumi Cloud login are supplied. Tests install `pulumi.runtime.setMocks` and
+synthetic config. SDK/schema downloads are public. This runs no preview, apply,
+refresh, import or hosted resource operation. Root `pnpm check` continues to cover
+the application workspace; it does not replace these infrastructure checks.
+
 ## Transactional email bindings
 
 `vercel-email.ts` prepares four new API-only Vercel env records per explicitly
