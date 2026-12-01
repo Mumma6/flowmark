@@ -5,7 +5,7 @@ registration, and the Effect services those handlers need. It is not published
 to npm.
 
 `apps/server` mounts the routes and supplies `McpHostConfiguration` and
-`McpAuthGateway`. Workflow and connection reads stay in `@flowmark/api`.
+`McpAuthGateway`. Workflow and connection reads, change ranking, case selection and lesson assembly stay in `@flowmark/api`.
 OAuth, grant families, and issuer discovery stay in `@flowmark/auth`. This
 package calls those use cases; it does not execute, schedule, or retry
 application work.
@@ -29,6 +29,7 @@ Do not turn the reference HTTP proof into a universal vendor setup claim.
 | `context_for_change`         | Retrieve observed cases for a ticket, plan, diff, file or symbol in an authorized repository. Requires diagnostic access, `version: 1` and a bounded window. |
 | `compare_behavior`           | Compare two deployment windows of one behavior with counts, matching cases and explicit limits. Requires diagnostic access and `version: 1`.                 |
 | `discover_boundaries`        | Reconcile source registrations with deployment receipts and an independent inventory. Does not read executions. Requires diagnostic access and `version: 1`. |
+| `propose_lesson`             | Draft a repository-owned lesson for review; a proposal is not an active constraint. Requires version 1.                                                      |
 | `propose_observation_repair` | Choose the smallest in-policy repair for one diagnosed gap. It does not merge the proposal or add capture for a denied read.                                 |
 | `assess_coverage`            | Return discovery, fixture readiness and observed answerability for one question and window. A missing counter does not become a rate.                        |
 | `maintain_questions`         | Re-evaluate one question after source, deployment and traffic changes. Waiting, a missing grant and expiry open no instrumentation.                          |

@@ -2,7 +2,7 @@ import { Option } from "effect"
 import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 import type { ReactNode } from "react"
-import { InvestigationOwner } from "../../features/investigations/investigation-owner"
+import { AccountOwner } from "../../features/platform/account-owner"
 import { StudioShell } from "../../features/shell/studio-shell"
 import {
   getDashboardAccess,
@@ -26,7 +26,7 @@ export default async function DashboardLayout({
     redirect(`/onboarding?step=${state.step}`)
   }
   return (
-    <InvestigationOwner userId={access.session.user.id}>
+    <AccountOwner userId={access.session.user.id}>
       <StudioShell
         email={access.session.user.email}
         apiOrigin={access.apiOrigin}
@@ -34,6 +34,6 @@ export default async function DashboardLayout({
       >
         {children}
       </StudioShell>
-    </InvestigationOwner>
+    </AccountOwner>
   )
 }

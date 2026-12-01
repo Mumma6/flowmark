@@ -7,6 +7,7 @@ import {
 import {
   ArtifactManifestSchema,
   RuntimeLessonSchema,
+  RuntimeQuestionEvidenceSchema,
   RuntimeProbeReferenceSchema,
   questionProbeIds,
   type RuntimeQuestionEvidence,
@@ -26,6 +27,12 @@ import type {
 const Uuid = Schema.String.check(Schema.isUUID())
 const CitationSelection = Schema.Struct({
   projectId: Uuid,
+  question: Schema.optional(
+    Schema.Struct({
+      version: Schema.Literal(1),
+      evidence: RuntimeQuestionEvidenceSchema,
+    }),
+  ),
   probe: RuntimeProbeReferenceSchema,
   relatedProbeIds: Schema.optional(
     Schema.Array(RuntimeProbeReferenceSchema.fields.probeId).check(
@@ -100,6 +107,13 @@ export function sealQuestionCaseCitation(
   const [firstProbe, secondProbe] = questionProbeIds(question)
   return sealRuntimeCitation(secret, {
     projectId,
+    question: {
+      version: 1,
+      // Seal only classification fields, never question text or caller labels.
+      evidence: Schema.decodeUnknownSync(RuntimeQuestionEvidenceSchema)(
+        question,
+      ),
+    },
     probe: {
       bindingId: deployment.bindingId,
       deploymentId: deployment.deploymentId,
@@ -232,6 +246,7 @@ export const readRuntimeCitation = Effect.fn("readRuntimeCitation")(function* (
   return {
     status: "exact" as const,
     projectId: selection.projectId,
+    ...(selection.question ? { question: selection.question } : {}),
     asOf: new Date(selection.asOf).toISOString(),
     revision: selection.revision,
     environment: selection.environment,

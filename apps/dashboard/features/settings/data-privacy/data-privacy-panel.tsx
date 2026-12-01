@@ -1,6 +1,6 @@
 "use client"
 
-import { useInvestigationOwner } from "../../investigations/investigation-owner"
+import { useAccountOwner } from "../../platform/account-owner"
 import { DataExportPanel } from "./data-export-panel"
 
 import { ProjectOwnerOnly } from "../../project-sharing/project-owner-only"
@@ -365,7 +365,7 @@ function ProjectErasure({
 }
 
 export function DataPrivacyPanel() {
-  const exportOwner = useInvestigationOwner()
+  const exportOwner = useAccountOwner()
   const { current } = useProject()
   return (
     <Card>

@@ -1,10 +1,9 @@
-import { and, eq } from "drizzle-orm"
+import { and, eq, ne } from "drizzle-orm"
 import { Effect } from "effect"
 import { repositoryInstallations } from "../../../schema/index.js"
-import { withActiveProject } from "../../data-lifecycle/with-active-project.js"
+import { withOwnerProject } from "../../project-access/with-owner-project.js"
 import { Database } from "../../database.js"
 import { DatabaseOperation } from "../../database-operation.js"
-import { ProjectReadSubject } from "../../project-access/read-subject.js"
 import { runQuery } from "../../run-query.js"
 import type {
   RecordInstallationPrInput,
@@ -13,7 +12,8 @@ import type {
 
 export const recordInstallationPr = Effect.fn("recordInstallationPr")(
   function* (input: RecordInstallationPrInput) {
-    return yield* withActiveProject(
+    return yield* withOwnerProject(
+      input.userId,
       input.projectId,
       Effect.gen(function* () {
         const db = yield* Database
@@ -33,13 +33,14 @@ export const recordInstallationPr = Effect.fn("recordInstallationPr")(
                 and(
                   eq(repositoryInstallations.projectId, input.projectId),
                   eq(repositoryInstallations.id, input.installationId),
+                  eq(repositoryInstallations.generation, input.generation),
+                  ne(repositoryInstallations.status, "revoked"),
                 ),
               )
               .returning(),
         )
         return (updated ?? null) as StoredRepositoryInstallation | null
       }),
-      "current",
-    ).pipe(Effect.provideService(ProjectReadSubject, undefined))
+    )
   },
 )

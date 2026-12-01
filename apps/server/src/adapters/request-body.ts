@@ -5,7 +5,7 @@ const maximumBodyBytes = 65536
 const JsonSchema = Schema.fromJsonString(Schema.Unknown)
 
 /** Web streams and their resource lifetime belong to the HTTP adapter. */
-export const readRawTextBody = Effect.fn("Http.readRawTextBody")(function* (
+export const readRawBodyBytes = Effect.fn("Http.readRawBodyBytes")(function* (
   request: Request,
 ) {
   if (Number(request.headers.get("content-length")) > maximumBodyBytes) {
@@ -22,18 +22,17 @@ export const readRawTextBody = Effect.fn("Http.readRawTextBody")(function* (
             new InvalidInput({ cause: "Request body is required" }),
           )
         }
-        const decoder = new TextDecoder()
+        const bytes = new Uint8Array(maximumBodyBytes)
         const readChunk = (
           size: number,
-          text: string,
-        ): Effect.Effect<string, InvalidInput> =>
+        ): Effect.Effect<Uint8Array, InvalidInput> =>
           Effect.gen(function* () {
             const { done, value } = yield* Effect.tryPromise({
               try: () => reader.read(),
               catch: (cause) => new InvalidInput({ cause }),
             })
             if (done) {
-              return text + decoder.decode()
+              return bytes.slice(0, size)
             }
             const nextSize = size + value.byteLength
             if (nextSize > maximumBodyBytes) {
@@ -41,12 +40,10 @@ export const readRawTextBody = Effect.fn("Http.readRawTextBody")(function* (
                 new InvalidInput({ cause: "Request body exceeds 64 KiB" }),
               )
             }
-            return yield* readChunk(
-              nextSize,
-              text + decoder.decode(value, { stream: true }),
-            )
+            bytes.set(value, size)
+            return yield* readChunk(nextSize)
           })
-        return yield* readChunk(0, "")
+        return yield* readChunk(0)
       }),
     (reader) =>
       reader
@@ -64,6 +61,12 @@ export const readRawTextBody = Effect.fn("Http.readRawTextBody")(function* (
           )
         : Effect.void,
   )
+})
+
+export const readRawTextBody = Effect.fn("Http.readRawTextBody")(function* (
+  request: Request,
+) {
+  return new TextDecoder().decode(yield* readRawBodyBytes(request))
 })
 
 export const readJsonBody = Effect.fn("Http.readJsonBody")(function* (

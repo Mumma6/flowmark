@@ -29,3 +29,9 @@ curl -s -X POST http://127.0.0.1:3099/payments \
 `provider` is `same`, `other`, `missing`, `none`, `late`, or `fail`. Amounts and provider responses are synthetic. There is no real payment provider.
 
 Leave `FLOWMARK_API_KEY` unset. The service still confirms payments, and `/health` reports `flowmarkBinding: "unconfigured"`. A complete local key plus `FLOWMARK_BINDING_ID`, `FLOWMARK_DEPLOYMENT_ID`, `FLOWMARK_ARTIFACT_DIGEST`, and `FLOWMARK_PROBE_ID` opts into the public SDK. Do not point those values at a hosted project from this sample.
+
+## Agent exercise
+
+Set `FLOWMARK_ENVIRONMENT` to the installation's environment when binding a
+run to a deployment. For the local two-revision setup and editor protocol,
+see [the payment confirmation exercise](./agent-exercise.md).

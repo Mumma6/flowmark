@@ -99,11 +99,13 @@ describe("repository installation core contract", () => {
     expect(plan.files.map((file) => file.path)).toEqual([
       ".flowmark/install.json",
       ".cursor/rules/flowmark-runtime-memory.mdc",
-      "AGENTS.md",
       "src/flowmark/runtime-memory.ts",
       "scripts/flowmark-manifest.mjs",
       "test/flowmark-bootstrap.test.ts",
     ])
+    expect(plan.agentEntry.operation).toBe("merge-marked-section")
+    expect(plan.agentEntry.preview).toBeNull()
+    expect(plan.body).toContain("preserve everything outside it")
     const combined = [
       plan.title,
       plan.body,

@@ -14,6 +14,7 @@ export const RepositoryInstallationRepositoryLive = Layer.effect(
       get: (...args) => persist(store.get(...args)),
       getForProject: (...args) => persist(store.getForProject(...args)),
       upsert: (...args) => persist(store.upsert(...args)),
+      recordDeliveries: (...args) => persist(store.recordDeliveries(...args)),
       recordDelivery: (...args) => persist(store.recordDelivery(...args)),
       recordPr: (...args) => persist(store.recordPr(...args)),
       recordVerification: (...args) =>

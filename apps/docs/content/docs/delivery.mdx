@@ -42,6 +42,13 @@ const flowmark = createFlowmark({
 })
 ```
 
+Enabled runtime observation emitters report invalid configuration (including a
+short or missing HMAC key), invalid supplied reference values and invalid loss counts as
+`FlowmarkObservationError`. These failures appear in delivery health and cause
+explicit drains to reject. A disabled emitter is intentionally silent. Generated
+service helpers report missing required configuration instead of presenting an
+empty observation as successful semantic capture.
+
 If this callback throws, the SDK contains it and logs a warning. Avoid recursively
 recording a workflow from inside the diagnostic callback.
 

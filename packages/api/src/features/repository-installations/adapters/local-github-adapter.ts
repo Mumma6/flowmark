@@ -1,10 +1,13 @@
+import { decodeGitHubInstallationDelivery } from "./github-installation-delivery.js"
 import { createHash, createHmac, timingSafeEqual } from "node:crypto"
 import {
   containsSecretMaterial,
+  mergeAgentEntryInstructionResult,
+  REPOSITORY_INSTRUCTION_PATH,
   evaluateWriterPermissions,
   type BootstrapPullRequestFile,
 } from "@flowmarkdev/core"
-import { Array, Effect, Layer } from "effect"
+import { Array, Effect, Layer, Result } from "effect"
 import { RepositoryInstallationRejected } from "../errors.js"
 import {
   RepositoryHostAdapter,
@@ -12,7 +15,10 @@ import {
   type UpsertBootstrapPullRequestResult,
 } from "../ports/repository-host-adapter.js"
 
-export function signGitHubWebhook(secret: string, rawBody: string): string {
+export function signGitHubWebhook(
+  secret: string,
+  rawBody: string | Uint8Array,
+): string {
   const digest = createHmac("sha256", secret).update(rawBody).digest("hex")
   return `sha256=${digest}`
 }
@@ -20,7 +26,7 @@ export function signGitHubWebhook(secret: string, rawBody: string): string {
 export function verifyGitHubWebhookSignature(
   secret: string,
   signatureHeader: string | null,
-  rawBody: string,
+  rawBody: string | Uint8Array,
 ): boolean {
   if (!signatureHeader || !signatureHeader.startsWith("sha256=")) {
     return false
@@ -52,6 +58,24 @@ export interface LocalGitHubFixtureOptions {
   readonly webhookSecret: string
   readonly authorizedRepositories?: ReadonlyMap<string, ReadonlySet<string>>
   readonly forbiddenSecretValues?: ReadonlyArray<string>
+  readonly repositoryFiles?: ReadonlyMap<string, ReadonlyMap<string, string>>
+  readonly failInstructionRead?: boolean
+  readonly afterBranchCreated?: Effect.Effect<
+    void,
+    RepositoryInstallationRejected
+  >
+  readonly afterFilesCommitted?: Effect.Effect<
+    void,
+    RepositoryInstallationRejected
+  >
+  readonly afterPullRequestCreated?: Effect.Effect<
+    void,
+    RepositoryInstallationRejected
+  >
+  readonly beforeInstructionWrite?: Effect.Effect<
+    void,
+    RepositoryInstallationRejected
+  >
 }
 
 /**
@@ -62,7 +86,42 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
   const pullRequests = new Map<string, LocalGitHubPullRequestRecord>()
   const nextNumberByRepo = new Map<string, number>()
 
+  const branches = new Map<
+    string,
+    {
+      readonly revision: number
+      readonly updates: number
+      readonly files: ReadonlyMap<string, string>
+    }
+  >()
+  const branchKey = (repository: string, branch: string) =>
+    `${repository}::${branch}`
+  const readBranch = (repository: string, branch: string) => {
+    const key = branchKey(repository, branch)
+    const snapshot = branches.get(key) ?? {
+      revision: 0,
+      updates: 0,
+      files: new Map(options.repositoryFiles?.get(repository)),
+    }
+    branches.set(key, snapshot)
+    return snapshot
+  }
+  const editFile = (
+    repository: string,
+    branch: string,
+    path: string,
+    content: string,
+  ) => {
+    const snapshot = readBranch(repository, branch)
+    branches.set(branchKey(repository, branch), {
+      ...snapshot,
+      revision: snapshot.revision + 1,
+      files: new Map(snapshot.files).set(path, content),
+    })
+  }
+
   const adapter = RepositoryHostAdapter.of({
+    decodeWebhookDelivery: decodeGitHubInstallationDelivery,
     verifyWebhookSignature: (signatureHeader, rawBody) =>
       verifyGitHubWebhookSignature(
         options.webhookSecret,
@@ -109,6 +168,7 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
         const combined = [
           request.title,
           request.body,
+          request.agentEntry.instruction,
           ...Array.map(request.files, (file) => file.content),
         ].join("\n")
         if (containsSecretMaterial(combined, options.forbiddenSecretValues)) {
@@ -119,48 +179,162 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
             }),
           )
         }
-        const key = `${request.externalInstallationId}::${request.repository}::${request.branch}`
-        const existing = pullRequests.get(key)
-        const updateCount = (existing?.updateCount ?? 0) + 1
-        const number =
-          existing?.number ??
-          (nextNumberByRepo.get(request.repository) ?? 0) + 1
-        nextNumberByRepo.set(
-          request.repository,
-          Math.max(nextNumberByRepo.get(request.repository) ?? 0, number),
-        )
-        const headSha = createHash("sha256")
-          .update(`${key}:${updateCount}:${combined}`)
-          .digest("hex")
-          .slice(0, 40)
-        const url = `https://github.com/${request.repository}/pull/${number}`
-        const record: LocalGitHubPullRequestRecord = {
-          externalInstallationId: request.externalInstallationId,
-          repository: request.repository,
-          branch: request.branch,
-          number,
-          url,
-          headSha,
-          title: request.title,
-          body: request.body,
-          files: request.files,
-          updateCount,
-          merged: false,
-        }
-        pullRequests.set(key, record)
-        return Effect.succeed({
-          action: existing ? "updated" : "created",
-          branch: record.branch,
-          number: record.number,
-          url: record.url,
-          headSha: record.headSha,
-        } satisfies UpsertBootstrapPullRequestResult)
+        return Effect.gen(function* () {
+          if (options.failInstructionRead) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "verification-failed",
+              detail:
+                "Repository instructions could not be read; no replacement was attempted.",
+            })
+          }
+          if (
+            Array.some(
+              request.files,
+              (file) => file.path === REPOSITORY_INSTRUCTION_PATH,
+            )
+          ) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "verification-failed",
+              detail:
+                "Repository instructions must be a marked merge, never a replacement file.",
+            })
+          }
+          yield* request.assertCurrent
+          const branchExisted = branches.has(
+            branchKey(request.repository, request.branch),
+          )
+          const snapshot = readBranch(request.repository, request.branch)
+          if (!branchExisted) {
+            yield* options.afterBranchCreated ?? Effect.void
+          }
+          yield* request.assertCurrent
+          const merged = yield* Result.match(
+            mergeAgentEntryInstructionResult(
+              snapshot.files.get(REPOSITORY_INSTRUCTION_PATH) ?? "",
+              request.agentEntry.instruction,
+            ),
+            {
+              onFailure: () =>
+                Effect.fail(
+                  new RepositoryInstallationRejected({
+                    reason: "verification-failed",
+                    detail:
+                      "Repository instruction markers require review; no replacement was attempted.",
+                  }),
+                ),
+              onSuccess: Effect.succeed,
+            },
+          )
+          const files = [
+            ...request.files,
+            { path: REPOSITORY_INSTRUCTION_PATH, content: merged },
+          ]
+          const content = [
+            request.title,
+            request.body,
+            ...Array.map(files, (file) => file.content),
+          ].join("\n")
+          if (containsSecretMaterial(content, options.forbiddenSecretValues)) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "secret-leak-blocked",
+              detail: "Bootstrap PR content must not contain secret values.",
+            })
+          }
+          const changed = Array.some(
+            files,
+            (file) => snapshot.files.get(file.path) !== file.content,
+          )
+          if (changed) {
+            yield* options.beforeInstructionWrite ?? Effect.void
+          }
+          yield* request.assertCurrent
+          if (
+            readBranch(request.repository, request.branch).revision !==
+            snapshot.revision
+          ) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "verification-failed",
+              detail:
+                "Repository revision changed during preparation; reread before retrying.",
+            })
+          }
+          const committed = changed
+            ? {
+                revision: snapshot.revision + 1,
+                updates: snapshot.updates + 1,
+                files: new Map([
+                  ...snapshot.files,
+                  ...Array.map(
+                    files,
+                    (file) => [file.path, file.content] as const,
+                  ),
+                ]),
+              }
+            : snapshot
+          branches.set(branchKey(request.repository, request.branch), committed)
+          if (changed) {
+            yield* options.afterFilesCommitted ?? Effect.void
+          }
+          yield* request.assertCurrent
+          if (
+            readBranch(request.repository, request.branch).revision !==
+            committed.revision
+          ) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "verification-failed",
+              detail:
+                "Repository changed before PR confirmation; reread before retrying.",
+            })
+          }
+          const key = `${request.externalInstallationId}::${request.repository}::${request.branch}`
+          const existing = pullRequests.get(key)
+          const number =
+            existing?.number ??
+            (nextNumberByRepo.get(request.repository) ?? 0) + 1
+          nextNumberByRepo.set(
+            request.repository,
+            Math.max(nextNumberByRepo.get(request.repository) ?? 0, number),
+          )
+          const headSha = createHash("sha256")
+            .update(`${key}:${committed.revision}`)
+            .digest("hex")
+            .slice(0, 40)
+          const record: LocalGitHubPullRequestRecord = {
+            externalInstallationId: request.externalInstallationId,
+            repository: request.repository,
+            branch: request.branch,
+            number,
+            url: `https://github.com/${request.repository}/pull/${number}`,
+            headSha,
+            title: request.title,
+            body: request.body,
+            files,
+            updateCount: committed.updates,
+            merged: false,
+          }
+          pullRequests.set(key, record)
+          if (!existing) {
+            yield* options.afterPullRequestCreated ?? Effect.void
+          }
+          yield* request.assertCurrent
+          return {
+            action: existing ? ("updated" as const) : ("created" as const),
+            branch: record.branch,
+            number: record.number,
+            url: record.url,
+            headSha: record.headSha,
+          } satisfies UpsertBootstrapPullRequestResult
+        })
       }),
   })
 
   return {
     adapter,
     layer: Layer.succeed(RepositoryHostAdapter, adapter),
+    editFile,
+    listBranches: () => Array.fromIterable(branches.keys()),
+    readFile: (repository: string, branch: string, path: string) =>
+      readBranch(repository, branch).files.get(path) ?? null,
     listPullRequests: () => Array.fromIterable(pullRequests.values()),
     sign: (rawBody: string) =>
       signGitHubWebhook(options.webhookSecret, rawBody),
@@ -175,6 +349,7 @@ export function createLocalGitHubAdapter(options: LocalGitHubFixtureOptions) {
 export const UnconfiguredRepositoryHostAdapterLive = Layer.succeed(
   RepositoryHostAdapter,
   RepositoryHostAdapter.of({
+    decodeWebhookDelivery: decodeGitHubInstallationDelivery,
     verifyWebhookSignature: (signatureHeader, rawBody) => {
       const secret = process.env.FLOWMARK_GITHUB_WEBHOOK_SECRET?.trim()
       if (!secret) {

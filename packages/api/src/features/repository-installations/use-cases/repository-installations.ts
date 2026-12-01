@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto"
 import {
   RepositoryInstallationBootstrapInputSchema,
   RepositoryInstallationCreateSchema,
@@ -25,7 +26,6 @@ import {
 } from "effect"
 import { InvalidInput } from "../../../errors.js"
 import { AuthorizeProject } from "../../project-access/use-cases/authorize-project.js"
-import { Deployments } from "../../runtime-deployment/use-cases/deployments.js"
 import {
   User,
   type ProjectReader,
@@ -129,7 +129,6 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
     make: Effect.gen(function* () {
       const repo = yield* RepositoryInstallationRepository
       const hostAdapter = yield* RepositoryHostAdapter
-      const deployments = yield* Deployments
       const authorization = yield* AuthorizeProject
       const workflowData = yield* GetProjectWorkflowData
 
@@ -138,6 +137,7 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
       )(function* (
         installation: StoredRepositoryInstallation,
         input: {
+          readonly userId: string
           readonly apiOrigin: string
           readonly mcpOrigin: string
           readonly permissions: (typeof RepositoryInstallationBootstrapInputSchema.Type)["permissions"]
@@ -162,6 +162,29 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
             detail: `Repository installation grant is missing required permissions: ${permissionCheck.missing.join(", ")}.`,
           })
         }
+        const assertCurrent = Effect.gen(function* () {
+          yield* authorization.authorizeOwner(
+            input.userId,
+            installation.projectId,
+          )
+          const current = yield* repo.get(
+            input.userId,
+            installation.projectId,
+            installation.id,
+          )
+          if (
+            !current ||
+            current.status === "revoked" ||
+            current.generation !== installation.generation
+          ) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "installation-revoked",
+              detail:
+                "Installation changed during bootstrap preparation. Start a fresh owner-authorized attempt.",
+            })
+          }
+        })
+        yield* assertCurrent
         const plan = buildNodeBootstrapPrPlan({
           projectId: installation.projectId,
           installationId: installation.id,
@@ -177,6 +200,7 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
         const combined = [
           plan.title,
           plan.body,
+          plan.agentEntry.instruction,
           ...Array.map(plan.files, (file) => file.content),
         ].join("\n")
         if (containsSecretMaterial(combined)) {
@@ -193,11 +217,14 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
             title: plan.title,
             body: plan.body,
             files: plan.files,
+            agentEntry: plan.agentEntry,
             permissions: input.permissions,
+            assertCurrent,
           })
           .pipe(Effect.result)
         return yield* Result.match(attempted, {
           onFailure: (error) =>
+            error instanceof RepositoryInstallationRejected &&
             error.reason === "host-unconfigured"
               ? Effect.succeed({
                   status: "pr-not-opened" as const,
@@ -209,17 +236,26 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
               : Effect.fail(error),
           onSuccess: (pullRequest) =>
             Effect.gen(function* () {
+              yield* assertCurrent
               const updated = yield* repo.recordPr({
+                userId: input.userId,
                 projectId: installation.projectId,
                 installationId: installation.id,
+                generation: installation.generation,
                 branch: pullRequest.branch,
                 number: pullRequest.number,
                 url: pullRequest.url,
                 headSha: pullRequest.headSha,
               })
+              if (!updated) {
+                return yield* new RepositoryInstallationRejected({
+                  reason: "installation-revoked",
+                  detail: "Installation changed during bootstrap preparation.",
+                })
+              }
               return {
                 status: "opened" as const,
-                installation: presentInstallation(updated ?? installation),
+                installation: presentInstallation(updated),
                 pullRequest,
                 plan,
               }
@@ -239,15 +275,12 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
             Effect.mapError((cause) => new InvalidInput({ cause })),
           )
           yield* authorization.authorizeOwner(userId, input.projectId)
-          const binding = yield* deployments.rotateBinding(userId, {
-            projectId: input.projectId,
-            repository: input.repository,
-            service: input.service,
-            environment: input.environment,
-          })
+          const token = `fmd_${randomBytes(32).toString("hex")}`
           const stored = yield* repo.upsert(userId, {
             projectId: input.projectId,
-            bindingId: binding.bindingId,
+            deploymentSecretHash: createHash("sha256")
+              .update(token)
+              .digest("hex"),
             host: input.host,
             runtime: input.runtime,
             repository: input.repository,
@@ -259,7 +292,7 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
           })
           return {
             installation: presentInstallation(stored),
-            deploymentToken: binding.token,
+            deploymentToken: token,
           }
         }),
 
@@ -404,6 +437,7 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
                   : null,
               },
               installation.bindingId,
+              installation.generation,
             )
             if (saved === "installation-unavailable") {
               return yield* new InvalidInput({
@@ -454,19 +488,55 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
           const mcpOrigin =
             input.mcpOrigin ?? new URL("/mcp", input.apiOrigin).href
           return yield* runBootstrapPr(installation, {
+            userId,
             apiOrigin: input.apiOrigin,
             mcpOrigin,
             permissions: input.permissions,
           })
         }),
 
+        handleNativeWebhookDelivery: Effect.fn(
+          "RepositoryInstallations.handleNativeWebhookDelivery",
+        )(function* (input: {
+          readonly signatureHeader: string | null
+          readonly eventHeader: string | null
+          readonly deliveryHeader: string | null
+          readonly rawBody: Uint8Array
+        }) {
+          yield* hostAdapter.verifyWebhookSignature(
+            input.signatureHeader,
+            input.rawBody,
+          )
+          const event = yield* hostAdapter.decodeWebhookDelivery(
+            input.eventHeader,
+            input.deliveryHeader,
+            input.rawBody,
+          )
+          const outcomes = yield* repo.recordDeliveries(event)
+          // Public webhook receipts expose counts, never protected installation records.
+          return {
+            disposition:
+              outcomes.length === 0
+                ? ("unmatched" as const)
+                : ("processed" as const),
+            affected: outcomes.length,
+            revoked: Array.filter(
+              outcomes,
+              (outcome) => outcome.status === "revoked-now",
+            ).length,
+            duplicates: Array.filter(
+              outcomes,
+              (outcome) => outcome.status === "duplicate",
+            ).length,
+          }
+        }),
+
+        /** Normalized internal fixture input: acknowledge lifecycle only, never bootstrap. */
         handleWebhookDelivery: Effect.fn(
           "RepositoryInstallations.handleWebhookDelivery",
         )(function* (input: {
           readonly signatureHeader: string | null
           readonly rawBody: string
-          readonly apiOrigin: string
-          readonly mcpOrigin?: string
         }) {
           yield* hostAdapter.verifyWebhookSignature(
             input.signatureHeader,
@@ -564,25 +634,10 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
               }),
             ),
             Match.when({ status: "accepted" }, ({ installation }) =>
-              Effect.gen(function* () {
-                const mcpOrigin =
-                  input.mcpOrigin ?? new URL("/mcp", input.apiOrigin).href
-                const prepared = yield* runBootstrapPr(installation, {
-                  apiOrigin: input.apiOrigin,
-                  mcpOrigin,
-                  permissions: event.permissions,
-                })
-                if (prepared.status === "pr-not-opened") {
-                  return yield* new RepositoryInstallationRejected({
-                    reason: prepared.reason,
-                    detail: prepared.detail,
-                  })
-                }
-                return {
-                  disposition: "processed" as const,
-                  installation: prepared.installation,
-                  pullRequest: prepared.pullRequest,
-                }
+              Effect.succeed({
+                disposition: "processed" as const,
+                installation: presentInstallation(installation),
+                pullRequest: null,
               }),
             ),
             Match.exhaustive,
@@ -719,15 +774,46 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
                 "Observation references exceeded the installation collection policy allowlist.",
             })
           }
+          const semanticMatches = Array.filter(
+            boundMatches,
+            ({ stored }) =>
+              stored.observation.kind === "observation" &&
+              Array.some(
+                stored.observation.references,
+                (reference) =>
+                  input.requiredReference === undefined ||
+                  (reference.kind === input.requiredReference.kind &&
+                    reference.namespace === input.requiredReference.namespace &&
+                    reference.digest === input.requiredReference.digest),
+              ),
+          )
+          if (semanticMatches.length === 0) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "verification-failed",
+              detail:
+                "Semantic verification requires an allowed reference matching the requested distinction. A deployment marker alone is insufficient.",
+            })
+          }
           const updated = yield* repo.recordVerification({
             projectId: installation.projectId,
             installationId: installation.id,
             runId: input.runId,
+            generation: installation.generation,
             coldStartStatus: "pending-eligible-traffic",
           })
+          if (!updated) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "verification-failed",
+              detail:
+                "Installation changed during verification. Start a fresh readback.",
+            })
+          }
           return {
-            installation: presentInstallation(updated ?? installation),
-            verifiedEventIds: Array.map(boundMatches, ({ eventId }) => eventId),
+            installation: presentInstallation(updated),
+            verifiedEventIds: Array.map(
+              semanticMatches,
+              ({ eventId }) => eventId,
+            ),
           }
         }),
 

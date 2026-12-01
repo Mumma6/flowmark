@@ -302,6 +302,27 @@
       "when": 1795961931802,
       "tag": "0042_repository_coverage_assessments",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796033778467,
+      "tag": "0043_installation-generation",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1796036129046,
+      "tag": "0044_installation-delivery-ordering",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1796106563252,
+      "tag": "0045_retire_legacy_evidence",
+      "breakpoints": true
     }
   ]
 }

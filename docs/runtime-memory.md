@@ -108,29 +108,153 @@ Connecting binds four authorities separately:
 Each installation declares explicit collection policy: allowed reference
 namespaces (`kind:namespace`), retention window (1–90 days), max event byte
 budget, overhead budget (1–100 ms), rate budget, and `allowRawPayloads: false`.
+
+Policy fields have different enforcement boundaries:
+
+| Field                     | Current behavior                                                                                                                                                                                                                  |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `allowedNamespaces`       | At acceptance, every reference on a server observation targeting an installed binding must match both kind and namespace. The SDK filters at origin too.                                                                          |
+| `maxEventBytes`           | Acceptance checks the UTF-8 JSON byte size of the decoded workflow event, including its ordinary fields, against the current installation limit. The existing global HTTP envelope limit also applies.                            |
+| `allowRawPayloads: false` | The emitter sends scoped HMAC digests, never raw reference values. Installed observations must match the closed observation shape. This is not a general redaction guarantee for application-owned ordinary telemetry properties. |
+| `maxOverheadMs`           | A declared measurement budget; no per-installation runtime limiter or latency guarantee. Measure emitter overhead in the application's fixture.                                                                                   |
+| `maxEventsPerMinute`      | A declared collection budget; no per-installation rate enforcement. Existing ingress and browser quotas retain their own scope.                                                                                                   |
+| `retentionDays`           | A declared intended window. Per-installation scheduled physical cleanup remains deferred; it is not an expiry or deletion guarantee. Existing read grants, citation expiry and explicit erasure retain their own boundaries.      |
+
+Pending-verification installations accept permitted observations so verification
+can run. Acceptance holds a shared installation lock through persistence;
+revocation refuses subsequent observations for that binding, and reconnect's
+current policy governs subsequent acceptance. Accepted historical evidence is
+not reclassified by a policy edit. A duplicate accepted envelope acknowledges
+its original outcome rather than admitting new data. Standalone deployment
+bindings without an installation policy and legacy unbound telemetry retain
+their existing behavior. Browser observations cannot attest bound evidence.
+Policy violations keep the existing invalid-input response class and persist no
+observation; rejected delivery must be inspected through SDK diagnostics.
+
+An enabled `createRuntimeObservationEmitter` with a short/missing key, invalid
+namespace configuration or an explicitly incomplete probe reports a bounded
+`FlowmarkObservationError` through the client's instrumentation callback,
+`deliveryHealth()` and explicit `flush()`/`shutdown()`. Invalid supplied reference values
+and invalid loss counts also produce diagnostics. An absent probe retains
+supported unbound emission; `enabled: false` is an intentional silent no-op.
+Generated service helpers keep missing required deployment configuration visible
+instead of silently disabling capture. Diagnostics contain no key or raw
+reference, and callback failure does not replace the application's result or
+original error.
+
+Valid reference-free observations remain recordable as counterexamples of a
+missing link; an empty reference list is not itself a capture failure.
+A reference-free deployment marker can bind an ordinary run, but cannot alone
+verify a semantic probe. Disposable readback requires a nonempty permitted
+reference and rejects reported capture loss. Supply `requiredReference` to
+`verifyDisposableReadback` to require the exact kind, namespace and digest from
+the reviewed fixture; a different reference cannot satisfy that check. Omitting
+it preserves existing callers that verify any permitted nonempty reference.
+The returned verified event IDs exclude reference-free markers.
+
+Reconnecting creates a new internal installation generation and atomically
+rotates the deployment attestation token. It clears current verification, PR
+references and coverage assessments, and revokes the previously linked delegated
+OAuth grant family. Independently issued credentials retain their authority;
+the prior agent may need fresh OAuth authorization. Historical deployment
+receipts, observations and webhook replay protection remain intact.
+Verification, PR and coverage writes captured before reconnect or revocation
+cannot publish results into the current installation state.
+
+The deployment token is returned only after commit and is revealed once. If a
+connect response is lost, reconnect again to obtain a fresh token and install
+that token in the application; each successful retry invalidates the previous
+deployment token. A failed transaction preserves the previous binding and
+installation state. The additive generation migration assigns existing
+installations a generation without changing their retained evidence.
+
 The deterministic bootstrap PR plan (`flowmark/connect-<service>-<env>`) adds
 `.flowmark/install.json`, a policy-checked Node helper, manifest script,
-disposable test, a Cursor planning/review rule and a marked section in
-`AGENTS.md`. Repeating the install replaces that section and leaves the rest
-of the file in place. Cursor is the host whose rule actually runs. Other hosts
+disposable test, a Cursor planning/review rule and a marked merge operation for `AGENTS.md`. `AGENTS.md` is deliberately
+absent from the replacement-file list. Read its current content at the reviewed
+target revision, then add or replace only the Flowmark markers; retain all other
+text, including whitespace. An absent file may be created. A read/decode failure
+or ambiguous markers must stop the write. Use a conditional revision check,
+reread after conflicts and skip unchanged content. A supplied instruction preview
+is not permission to replace the file. Repeating the install replaces only that
+section and leaves the rest of the file in place. Cursor is the host whose rule actually runs. Other hosts
 keep the instruction and record the read as unavailable.
 
-`repositoryInstallation.prepareBootstrapPr` returns `opened` when the
-repository host creates or updates that one branch, and the stored
-installation then carries the pull request. An unconfigured host returns
-`pr-not-opened` with the same files and stores no pull request. Studio shows
-a branch only for an opened result. The local adapter fixture proves that
-choice. Hosted GitHub App credentials are a separate approval and are not
-established by the fixture.
+`repositoryInstallation.prepareBootstrapPr` returns `pr-not-opened` and the
+bootstrap files for the team to review and apply in its normal repository workflow.
+Automatic GitHub writes are disabled until a verified association binds the
+Flowmark owner, project, GitHub installation and repository. App credentials,
+caller-supplied installation IDs, claimed permissions and signed webhooks cannot
+establish that association. The runtime mints no installation token and makes no
+outbound provider request. Existing stored installations have the same restriction.
+A future verified connection flow requires a separate reviewed design.
+
+The local fixture adapter can simulate `opened` and persist its synthetic pull
+request. Studio shows a branch only when an adapter actually returned an opened
+result. The normalized local fixture handler, like native webhooks, acknowledges
+lifecycle input only; neither accepting nor deduplicating a delivery starts
+bootstrap work or proves its completion. It is not the public HTTP webhook
+protocol. Retrieve files or explicitly repeat interrupted bootstrap work through
+owner-authorized `prepareBootstrapPr`.
+
+An explicit repeat captures the current installation generation, rechecks owner
+authority and reconciles the deterministic branch and existing provider PR.
+Provider adapters must revalidate current authority at safe mutation boundaries
+and before confirming completion. Final PR recording requires both the current owner and the captured
+non-revoked generation in its database transaction. Interrupted work cannot publish stale completion after
+revocation or reconnect. A provider-confirmed PR whose final recording failed can
+be reconciled on repeat without duplicate branches or unchanged commits; receipts
+are not a work queue. A failed attempt does not prove that provider resources
+are absent: accepted side effects are reconciled by an explicit repeat, not
+automatically rolled back. `opened` requires confirmation and final recording;
+an unconfigured host returns `pr-not-opened` with the safe file/merge plan.
+These phase-failure guarantees are exercised with the local
+provider fixture. Actual GitHub writes remain disabled under the authority
+boundary above. There is no automatic retry scheduler or background worker.
 
 Before eligible traffic arrives, cold-start status explicitly distinguishes
 `pending-deployment-receipt` (waiting for the first deployment attestation) from
 `pending-eligible-traffic` (bootstrap readback verified, waiting for live
-traffic). Webhook deliveries at `POST /v1/installations/github` verify the
-HMAC-SHA256 `x-hub-signature-256` signature, validate installation and
-repository ownership, deduplicate repeated delivery IDs, reject stale
-timestamps, and revoke only the installation's linked delegated grant family on
-uninstall while leaving independently issued credentials intact.
+traffic).
+
+`POST /v1/installations/github` authenticates the original body bytes (up to
+64 KiB) using HMAC-SHA256 `x-hub-signature-256`, before UTF-8 and JSON decoding.
+It requires `x-github-event` and `x-github-delivery`. The [GitHub payload contract](https://docs.github.com/en/webhooks/webhook-events-and-payloads#installation) supplies the native shapes. Supported events are
+`installation` (`created`, `deleted`, `suspend`) and
+`installation_repositories` (`added`, `removed`). Unsupported or malformed
+requests return 400 without mutation; invalid signatures return 401. Valid
+unmatched events return an acknowledgement with zero affected bindings.
+Responses contain receipt counts, never installation records or credentials.
+
+Created/added deliveries record receipts for existing matching bindings only.
+They never connect, reactivate, authorize or open a PR. Repository removal
+revokes all matching service/environment/project bindings for the explicitly
+removed repository names; GitHub name matching is case-insensitive. Uninstall
+and suspension revoke every stored binding for that provider installation.
+Only linked delegated grant families are revoked; independently issued
+credentials retain their authority. Each binding commits its receipt and
+revocation atomically. If a batch partially fails, retry completes the remaining
+bindings through per-binding delivery deduplication. Selection is rechecked
+against the captured generation so an in-flight event cannot overwrite an
+owner's replacement connection.
+
+Native lifecycle payloads have no common event-order timestamp. Their stored
+`sentAt` is null, and neither `installation.updated_at`, delivery IDs nor receipt
+time is treated as provider ordering. Revocation dominates later non-revoking
+deliveries until explicit owner reconnect. An unknown-order revocation not
+previously deduplicated may conservatively revoke a reconnected binding; it
+cannot silently restore access. Historical normalized fixture timestamps retain
+their original ordering checks.
+
+The verified owner/project/provider repository association remains deferred.
+Signed installation IDs and repository names only narrow existing revocation
+scope; native matching requires the canonical numeric GitHub installation ID
+already stored on the connection. Synthetic fixture identifiers are not provider
+identities. Numeric repository IDs in a webhook do not establish a trusted mapping.
+Repository renames require owner review/reconnect. An empty removed list (for
+example an unresolved all-to-selected transition) is rejected without inferring
+which repositories lost access. These cases require owner review and explicit
+revocation/reconnect rather than widening webhook authority.
 
 After a successful deployment, that system sends `POST /v1/deployments` with
 `Authorization: Bearer <token>` and a JSON body of up to 64 KiB:
@@ -426,10 +550,25 @@ come from stored installation records.
 `evaluate_release` requires `version: 2`, a reviewed question declaration, a
 binding and environment, one or two after deployment receipts, an optional
 before receipt, and their run-start windows. Pass the sealed fragment of a
-runtime citation URL as `citationHandle`, the ordinary regression test path,
+question-case citation URL as `citationHandle`, the ordinary regression test path,
 and the intended guarantee. The API reopens that citation under the caller's
 current project grant before selecting cases. A missing, invalid, expired or
 inaccessible citation yields no examples.
+
+New question-case citations seal a versioned evidence contract: question identity
+and revision, repository/service/workflow, predicate, behavior revision, change
+namespace and ordered probe roles. Release evaluation requires that contract to
+match the reviewed question and validates the cited emitting artifact against
+its stored receipt. Sharing one probe does not establish the same distinction.
+A mismatch returns `inconclusive` / `citation-unavailable` without selecting cases.
+Decision text and caller-supplied evidence labels are not sealed as authority.
+
+The encrypted `v1` handle and original 24-hour validity window are unchanged.
+Older question citations without this provenance, and ordinary run citations,
+remain readable in Studio under the current grant with the same redaction; they
+cannot unlock release case selection. Obtain a new question-case citation for
+release review. Question provenance remains internal and is not added to the
+Studio response. Expiry, erasure and revocation still govern every reopening.
 
 Supporting and contrary cases come from the stored predicate observations on
 each selected emitting artifact. A completed run can still contradict the
@@ -439,3 +578,35 @@ establish an independent compatible population. A window can also be waiting
 for maturity or use incompatible behavior revisions. The result makes no
 causal claim. Version 1 caller cases, business labels and citation states are
 unsupported.
+
+### Question scope for stored coverage
+
+Version 2 coverage accepts `evidenceScope` with the reviewed `question`,
+`bindingId` and `deploymentId`. The declaration must match the requested question
+identity and revision, behavior revision, repository, service and workflow. The
+accepted receipt must identify the selected artifact and environment. Studio
+assessment writes additionally require the scope to match their installation.
+Question maintenance supplies that scope from its selected receipt.
+
+The read classifies complete stored observation pages using the existing receipt
+or confirmation predicate. Both same-change and different-change cases establish
+answerability for the original request handle. A contrary case does not establish
+that the intended guarantee held. Attempt-only and unlinked cases remain
+unresolved. A single ordinary observation cannot resolve a question.
+
+Legacy requests without `evidenceScope` still check authorization and return
+`unsupported` with `unsupported-join` and no rate. They need the reviewed
+question and exact receipt to establish answerability. This additive input
+preserves the version 2 envelope and rejects caller-supplied verdicts.
+
+The bounded read examines up to 25 executions and 25 observation events per
+execution. Additional executions or incomplete event pages withhold the rate.
+The cohort uses the execution start window and requires qualifying observations
+inside that same half-open observation window. Loss remains explicit.
+
+Coverage validates real UTC dates and a nonempty window of at most 31 days.
+Timestamps with seconds or milliseconds denote the same instant. Cohorts include
+the start and exclude the end. The authorized read uses server time for maturity
+and support expiry. The version 2 `observedAt` field remains accepted for
+compatibility, while its caller-supplied value cannot advance maturity or extend
+support. Pure fixture evaluation takes its explicit test clock.

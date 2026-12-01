@@ -109,6 +109,7 @@ describe("repository connection UI model", () => {
     })
     expect(unavailable).toEqual({
       status: "pr-not-opened",
+      instructionMerge: null,
       detail:
         "GitHub repository PR adapter is not configured in this environment.",
       files: [{ path: ".flowmark/install.json", content: "{\n}\n" }],
@@ -116,4 +117,53 @@ describe("repository connection UI model", () => {
     expect(unavailable).not.toHaveProperty("branch")
     expect(unavailable).not.toHaveProperty("url")
   })
+})
+
+it("keeps instruction merges separate from replacement files in plan-only receipts", () => {
+  const result = installationBootstrapView({
+    status: "pr-not-opened",
+    plan: {
+      files: [{ path: ".flowmark/install.json", content: "{}" }],
+      agentEntry: {
+        instructionPath: "AGENTS.md",
+        operation: "merge-marked-section",
+        instruction: "Consult authorized runtime evidence.",
+        preview: null,
+      },
+    },
+  })
+  expect(result).toMatchObject({
+    status: "pr-not-opened",
+    files: [{ path: ".flowmark/install.json", content: "{}" }],
+    instructionMerge: {
+      path: "AGENTS.md",
+      section:
+        "<!-- flowmark:agent-entry -->\nConsult authorized runtime evidence.\n<!-- /flowmark:agent-entry -->\n",
+    },
+  })
+  expect(result).not.toHaveProperty("branch")
+})
+
+it("renders older instruction plans only as merges, never replacement files", () => {
+  const result = installationBootstrapView({
+    status: "pr-not-opened",
+    plan: {
+      files: [
+        { path: "AGENTS.md", content: "An unsafe complete replacement." },
+        { path: ".flowmark/install.json", content: "{}" },
+      ],
+      agentEntry: {
+        instructionPath: "AGENTS.md",
+        instruction: "Consult authorized runtime evidence.",
+      },
+    },
+  })
+  expect(result).toMatchObject({
+    files: [{ path: ".flowmark/install.json", content: "{}" }],
+    instructionMerge: {
+      path: "AGENTS.md",
+      section: expect.stringContaining("Consult authorized runtime evidence."),
+    },
+  })
+  expect(JSON.stringify(result)).not.toContain("unsafe complete replacement")
 })

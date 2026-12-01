@@ -1,29 +1,19 @@
 ---
 title: Share evidence
-description: Share a citation and understand the authority and lifetime of existing shared evidence.
+description: Share scoped citations under the recipient's current access.
 ---
 
 ## Share a cited case
 
 Include the Studio citation returned by `context_for_change` in a pull request.
 The recipient signs in and opens the scoped sample under their own current
-project access. To grant access, use [Project access](/docs/project-access).
+project access. Grant access through [Project access](/docs/project-access).
+A URL grants no membership or additional evidence depth.
 
-## Existing saved evidence
+Saved and shared investigations, business publication and captured evidence are
+removed. Their API procedures and stored objects are removed too; old object
+links are unavailable. Use a current run or citation instead.
 
-Existing live investigation links recompute their selection under current
-authority. Diagnostic links require diagnostic access. A business projection
-uses only currently published evidence. A shared link does not invite
-a recipient or grant access.
-
-A captured projection represents bounded supplied evidence and has its own
-expiry and access checks. Capture admission and cleanup depend on the
-deployment's operational settings. A downloaded
-[portable snapshot](/docs/portable-evidence) is a local copy outside those
-live access checks.
-
-## When evidence is unavailable
-
-Check the project, current access, source lifetime and, for a published
-projection, owner publication. An expired or revoked link gives no evidence.
-Refresh a failed read without widening the selection.
+An expired, erased or unauthorized citation yields no case. Missing evidence is
+not a successful verification. A downloaded [portable snapshot](/docs/portable-evidence)
+is a local copy outside subsequent access checks and cannot be recalled.

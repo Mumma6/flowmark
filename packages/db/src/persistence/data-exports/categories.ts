@@ -53,7 +53,6 @@ const category = (
 }
 
 export const exportCategories = (userId: string, projectId: string | null) => {
-  const own = sql`e.owner_id = ${userId}`
   if (projectId === null) {
     return [
       category(
@@ -91,11 +90,6 @@ export const exportCategories = (userId: string, projectId: string | null) => {
         sql`e.user_id = ${userId}`,
         "user_id",
         false,
-      ),
-      category(
-        "saved_investigations",
-        "id owner_id project_id title selection created_at",
-        own,
       ),
       category(
         "oauth_consent",
@@ -180,23 +174,6 @@ export const exportCategories = (userId: string, projectId: string | null) => {
     category(
       "project_browser_keys",
       "id project_id name allowed_origins created_at",
-      project,
-    ),
-    category(
-      "project_evidence_publications",
-      "project_id revision publication updated_at",
-      project,
-      "project_id",
-      false,
-    ),
-    category(
-      "saved_investigations",
-      "id owner_id project_id title selection created_at",
-      sql`${project} AND ${own}`,
-    ),
-    category(
-      "shared_investigations",
-      "id creator_id project_id title selection created_at meaning_proposal proposal_resolution proposal_resolved_by proposal_resolved_at",
       project,
     ),
   ]

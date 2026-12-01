@@ -110,6 +110,16 @@ test(
         page.events.map((event) => event.eventId).sort(),
         [duplicate, first].sort(),
       )
+      const sameInstantPage = await Effect.runPromise(
+        store.coverageObservations(projectId, {
+          environment: "production",
+          artifactDigest: release,
+          behaviorRevision: "receipt-v1",
+          startedAt: start.replace(".000Z", "Z"),
+          endedAt: end.replace(".000Z", "Z"),
+        }),
+      )
+      assert.deepEqual(sameInstantPage, page)
       const assessed = assessLiveCoverage({
         questionId: "booking.receipt-link",
         questionRevision: 1,

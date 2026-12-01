@@ -1,3 +1,4 @@
+import { acceptObservationPolicy } from "./accept-observation-policy.js"
 import { resolveRuntimeProbe } from "../queries/resolve-runtime-probe.js"
 import { lockActiveProjectOwners } from "../../account-lifecycle/active-account.js"
 import { runTransaction } from "../../run-transaction.js"
@@ -290,6 +291,9 @@ export const appendEvent = Effect.fn("appendEvent")(function* (
           event.type === "step" && credential?.kind !== "browser"
             ? event.observation
             : undefined
+        if (observation) {
+          yield* acceptObservationPolicy(tx, projectId, event)
+        }
         const runtimeObservation = observation
           ? {
               observation,

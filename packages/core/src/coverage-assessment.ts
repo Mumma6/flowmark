@@ -6,6 +6,14 @@ const Identifier = Schema.String.check(
 )
 const Instant = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/),
+  Schema.makeFilter((value) => {
+    const time = Date.parse(value)
+    return (
+      Number.isFinite(time) &&
+      new Date(time).toISOString() ===
+        (value.length === 20 ? value.replace("Z", ".000Z") : value)
+    )
+  }),
 )
 const Handle = Schema.String.check(
   Schema.isPattern(/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,79}$/),
@@ -94,7 +102,12 @@ export const CoverageAssessmentInputSchema = Schema.Struct({
       kind: Schema.Literal("outbox"),
     }),
   ),
-  window: Schema.Struct({ start: Instant, end: Instant }),
+  window: Schema.Struct({ start: Instant, end: Instant }).check(
+    Schema.makeFilter(({ start, end }) => {
+      const duration = Date.parse(end) - Date.parse(start)
+      return duration > 0 && duration <= 31 * 24 * 60 * 60 * 1000
+    }),
+  ),
   maturityDelayMs: Schema.Int.check(
     Schema.isBetween({ minimum: 0, maximum: 7 * 24 * 60 * 60 * 1000 }),
   ),
@@ -120,7 +133,8 @@ export const CoverageAssessmentInputSchema = Schema.Struct({
 export type CoverageAssessmentInput = typeof CoverageAssessmentInputSchema.Type
 
 const inWindow = (instant: string, start: string, end: string) =>
-  instant >= start && instant < end
+  Date.parse(instant) >= Date.parse(start) &&
+  Date.parse(instant) < Date.parse(end)
 
 const millis = (instant: string) => Date.parse(instant)
 
@@ -263,7 +277,7 @@ export const assessLiveCoverage = (input: CoverageAssessmentInput) => {
           })
         : Option.none(),
       input.supportExpiresAt !== null &&
-      input.supportExpiresAt <= input.observedAt
+      millis(input.supportExpiresAt) <= millis(input.observedAt)
         ? Option.some({
             status: "unsupported" as const,
             limitation: "expired-support" as const,

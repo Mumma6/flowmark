@@ -1,7 +1,15 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto"
-import { eq } from "drizzle-orm"
-import { Effect, Exit } from "effect"
-import { Key, maintainQuestionRepair, runApi } from "@flowmark/api"
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto"
+import { eq, sql } from "drizzle-orm"
+import { Deferred, Effect, Exit } from "effect"
+import {
+  Key,
+  maintainQuestionRepair,
+  runApi,
+  runApiWithHost,
+  RepositoryInstallations,
+  createLocalGitHubAdapter,
+  repositoryHostAdapterLayer,
+} from "@flowmark/api"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import {
   createDatabase,
@@ -212,6 +220,97 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         }),
       ).rejects.toThrow()
 
+      const requiredReference = {
+        kind: "change" as const,
+        namespace: "reschedule",
+        digest: `hmac-sha256:${createHmac("sha256", referenceKey)
+          .update(JSON.stringify(["change", "reschedule", "C-100"]))
+          .digest("hex")}`,
+      }
+      await expect(
+        readApi.repositoryInstallation.verifyDisposableReadback({
+          projectId,
+          installationId,
+          runId,
+          deploymentId,
+          artifactDigest,
+          probeId,
+          requiredReference: {
+            ...requiredReference,
+            digest: `hmac-sha256:${"0".repeat(64)}`,
+          },
+        }),
+      ).rejects.toThrow()
+      // A valid deployment marker binds the run but proves no semantic reference.
+      const markerClient = createFlowmark({
+        apiUrl: "http://localhost",
+        apiKey: writeKey,
+        environment,
+        deployment: { bindingId, deploymentId, artifactDigest, probeId },
+      })
+      const marker = markerClient.workflow("marker.only")
+      marker.done()
+      await markerClient.shutdown()
+      const markerRuns = await readApi.run.list({
+        workflow: "marker.only",
+        externalId: marker.runId,
+      })
+      const markerRunId = markerRuns.runs[0]!.id
+      await expect(
+        readApi.repositoryInstallation.verifyDisposableReadback({
+          projectId,
+          installationId,
+          runId: markerRunId,
+          deploymentId,
+          artifactDigest,
+          probeId,
+        }),
+      ).rejects.toThrow()
+      // Rejected observations must not leak into an authorized read of the run.
+      const invalidClient = createFlowmark({
+        apiUrl: "http://localhost",
+        apiKey: writeKey,
+        environment,
+      })
+      const invalidFlow = invalidClient.workflow("policy.rejection")
+      await invalidClient.flush()
+      const deniedEventId = randomUUID()
+      const response = await ingest(
+        new Request("http://localhost/v1/events", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${writeKey}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            eventId: deniedEventId,
+            event: {
+              type: "step",
+              workflow: "policy.rejection",
+              runId: invalidFlow.runId,
+              timestamp: new Date().toISOString(),
+              step: "runtime.observation",
+              observation: {
+                kind: "observation",
+                probe: { bindingId, deploymentId, artifactDigest, probeId },
+                references: [{ ...requiredReference, namespace: "private" }],
+              },
+            },
+          }),
+        }),
+      )
+      expect(response.status).toBe(400)
+      invalidFlow.done()
+      await invalidClient.shutdown()
+      const rejectedRun = await readApi.run.list({
+        workflow: "policy.rejection",
+        externalId: invalidFlow.runId,
+      })
+      const rejectedPage = await connection.db.query.workflowEvents.findFirst({
+        where: (events, { eq }) => eq(events.eventId, deniedEventId),
+      })
+      expect(rejectedPage).toBeUndefined()
+      expect(rejectedRun.runs).toHaveLength(1)
       // Authorized diagnostic read verifies the installation and updates cold-start state
       const verified =
         await readApi.repositoryInstallation.verifyDisposableReadback({
@@ -221,6 +320,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           deploymentId,
           artifactDigest,
           probeId,
+          requiredReference,
         })
       expect(verified.installation.status).toBe("active")
       expect(verified.installation.coldStartStatus).toBe(
@@ -449,6 +549,325 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       vi.unstubAllEnvs()
     })
 
+    const recoveryFixture = async (
+      options: Omit<
+        Parameters<typeof createLocalGitHubAdapter>[0],
+        "webhookSecret" | "authorizedRepositories"
+      > = {},
+    ) => {
+      const auth = await Effect.runPromise(getAuth())
+      const context = await auth.$context
+      const owner = await context.internalAdapter.createUser(
+        {
+          email: `bootstrap-recovery-${randomUUID()}@example.test`,
+          name: "Bootstrap recovery",
+          emailVerified: true,
+        },
+        { method: "email-password" },
+      )
+      const owned = await Effect.runPromise(
+        createOwnedProject(owner.id, {
+          workspace: "Bootstrap recovery",
+          project: "Bootstrap recovery",
+        }).pipe(Effect.provideService(Database, connection.db)),
+      )
+      const host = createLocalGitHubAdapter({
+        webhookSecret: "synthetic-bootstrap-secret",
+        authorizedRepositories: new Map([
+          ["42", new Set(["example/bookings"])],
+        ]),
+        repositoryFiles: new Map([
+          [
+            "example/bookings",
+            new Map([["AGENTS.md", "# Owner policy\nKeep this guidance.\n"]]),
+          ],
+        ]),
+        ...options,
+      })
+      const input = {
+        projectId: owned.projectId,
+        host: "github",
+        runtime: "node",
+        repository: "example/bookings",
+        service: "worker",
+        environment: "staging",
+        externalInstallationId: "42",
+        policy: {
+          allowedNamespaces: [{ kind: "change", namespace: "booking" }],
+          retentionDays: 30,
+          maxEventBytes: 16384,
+          maxOverheadMs: 10,
+          maxEventsPerMinute: 600,
+          allowRawPayloads: false,
+        },
+      }
+      const connected = await runApiWithHost(
+        RepositoryInstallations.use((service) =>
+          service.connect(owner.id, input),
+        ),
+        host.layer,
+      )
+      if (Exit.isFailure(connected)) {
+        throw new Error("Recovery fixture connection failed")
+      }
+      const id = connected.value.installation.id
+      const prepare = () =>
+        runApiWithHost(
+          RepositoryInstallations.use((service) =>
+            service.prepareBootstrapPr(owner.id, {
+              projectId: owned.projectId,
+              installationId: id,
+              apiOrigin: "https://api.flowmark.test",
+              permissions,
+            }),
+          ),
+          host.layer,
+        )
+      const stored = async () =>
+        (
+          await connection.db
+            .select()
+            .from(repositoryInstallations)
+            .where(eq(repositoryInstallations.id, id))
+        )[0]
+      return { owner, owned, host, input, id, prepare, stored }
+    }
+
+    it("reconciles a provider PR after an actual final persistence failure", async () => {
+      const fixture = await recoveryFixture()
+      const name = sql.identifier(
+        `reject_bootstrap_${randomUUID().replaceAll("-", "")}`,
+      )
+      await connection.db.execute(
+        sql`CREATE FUNCTION ${name}() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic bootstrap recording failure'; END; $$`,
+      )
+      let installed = false
+      try {
+        await connection.db.execute(
+          sql`CREATE TRIGGER ${name} BEFORE UPDATE ON repository_installations FOR EACH ROW WHEN (OLD.id = ${sql.raw(`'${fixture.id}'::uuid`)} AND NEW.pr_url IS NOT NULL) EXECUTE FUNCTION ${name}()`,
+        )
+        installed = true
+        expect(Exit.isFailure(await fixture.prepare())).toBe(true)
+        expect(fixture.host.listPullRequests()).toHaveLength(1)
+        expect((await fixture.stored()).prUrl).toBeNull()
+      } finally {
+        if (installed) {
+          await connection.db.execute(
+            sql`DROP TRIGGER ${name} ON repository_installations`,
+          )
+        }
+        await connection.db.execute(sql`DROP FUNCTION ${name}()`)
+      }
+      const provider = fixture.host.listPullRequests()[0]
+      const retried = await fixture.prepare()
+      expect(Exit.isSuccess(retried) && retried.value.status).toBe("opened")
+      expect((await fixture.stored()).prUrl).toBe(provider.url)
+      expect(fixture.host.listPullRequests()).toHaveLength(1)
+      expect(fixture.host.listPullRequests()[0].headSha).toBe(provider.headSha)
+      expect(fixture.host.listPullRequests()[0].updateCount).toBe(1)
+      expect(fixture.host.listBranches()).toHaveLength(1)
+      expect(
+        fixture.host
+          .readFile(
+            "example/bookings",
+            "flowmark/connect-worker-staging",
+            "AGENTS.md",
+          )
+          ?.startsWith("# Owner policy\nKeep this guidance.\n"),
+      ).toBe(true)
+    })
+
+    it.each(["revoke", "reconnect"] as const)(
+      "rejects a paused provider write after persisted %s",
+      async (action) => {
+        const entered = Deferred.makeUnsafe<void>()
+        const resume = Deferred.makeUnsafe<void>()
+        const fixture = await recoveryFixture({
+          beforeInstructionWrite: Deferred.succeed(entered, undefined).pipe(
+            Effect.andThen(Deferred.await(resume)),
+          ),
+        })
+        const initial = await fixture.stored()
+        const pending = fixture.prepare()
+        await Effect.runPromise(Deferred.await(entered))
+        const mutation = await runApiWithHost(
+          RepositoryInstallations.use((service) =>
+            action === "revoke"
+              ? service
+                  .revoke(fixture.owner.id, {
+                    projectId: fixture.owned.projectId,
+                    installationId: fixture.id,
+                  })
+                  .pipe(Effect.asVoid)
+              : service
+                  .connect(fixture.owner.id, fixture.input)
+                  .pipe(Effect.asVoid),
+          ),
+          fixture.host.layer,
+        )
+        expect(Exit.isSuccess(mutation)).toBe(true)
+        await Effect.runPromise(Deferred.succeed(resume, undefined))
+        expect(Exit.isFailure(await pending)).toBe(true)
+        const current = await fixture.stored()
+        expect(current.prUrl).toBeNull()
+        expect(fixture.host.listPullRequests()).toEqual([])
+        expect(
+          fixture.host.readFile(
+            "example/bookings",
+            "flowmark/connect-worker-staging",
+            "AGENTS.md",
+          ),
+        ).toBe("# Owner policy\nKeep this guidance.\n")
+        if (action === "reconnect") {
+          expect(current.generation).not.toBe(initial.generation)
+        } else {
+          expect(current.status).toBe("revoked")
+        }
+      },
+    )
+
+    it.each(["first", "second"])(
+      "returns files for the %s owner despite configured GitHub credentials",
+      async (label) => {
+        const auth = await Effect.runPromise(getAuth())
+        const context = await auth.$context
+        const user = await context.internalAdapter.createUser(
+          {
+            email: `${label}-${randomUUID()}@example.test`,
+            name: label,
+            emailVerified: true,
+          },
+          { method: "email-password" },
+        )
+        const owned = await Effect.runPromise(
+          createOwnedProject(user.id, {
+            workspace: label,
+            project: "Bootstrap authority",
+          }).pipe(Effect.provideService(Database, connection.db)),
+        )
+        const host = repositoryHostAdapterLayer({
+          FLOWMARK_GITHUB_APP_ID: "42",
+          FLOWMARK_GITHUB_APP_PRIVATE_KEY: "synthetic-key",
+          FLOWMARK_GITHUB_WEBHOOK_SECRET: "synthetic-webhook-secret",
+        })
+        const connected = await runApiWithHost(
+          Effect.flatMap(RepositoryInstallations, (service) =>
+            service.connect(user.id, {
+              projectId: owned.projectId,
+              host: "github",
+              runtime: "node",
+              repository: "example/bookings",
+              service: "worker",
+              environment: "staging",
+              externalInstallationId: "42",
+              policy: {
+                allowedNamespaces: [{ kind: "change", namespace: "booking" }],
+                retentionDays: 30,
+                maxEventBytes: 16384,
+                maxOverheadMs: 10,
+                maxEventsPerMinute: 600,
+                allowRawPayloads: false,
+              },
+            }),
+          ),
+          host,
+        )
+        expect(Exit.isSuccess(connected)).toBe(true)
+        if (Exit.isFailure(connected)) {
+          throw new Error("Fixture connect failed")
+        }
+        const fetch = vi.spyOn(globalThis, "fetch")
+        try {
+          const result = await runApiWithHost(
+            Effect.flatMap(RepositoryInstallations, (service) =>
+              service.prepareBootstrapPr(user.id, {
+                projectId: owned.projectId,
+                installationId: connected.value.installation.id,
+                apiOrigin: "https://api.flowmark.test",
+                permissions,
+              }),
+            ),
+            host,
+          )
+          expect(Exit.isSuccess(result)).toBe(true)
+          if (Exit.isFailure(result)) {
+            throw new Error("Fixture preparation failed")
+          }
+          expect(result.value.status).toBe("pr-not-opened")
+          expect(result.value.installation.bootstrapPr).toBeNull()
+          expect(result.value.plan.files.length).toBeGreaterThan(0)
+          const [stored] = await connection.db
+            .select()
+            .from(repositoryInstallations)
+            .where(
+              eq(repositoryInstallations.id, connected.value.installation.id),
+            )
+          expect(stored?.prUrl).toBeNull()
+          expect(
+            result.value.plan.files.some((file) => file.path === "AGENTS.md"),
+          ).toBe(false)
+          expect(result.value.plan.agentEntry.operation).toBe(
+            "merge-marked-section",
+          )
+          const prepare = Effect.flatMap(RepositoryInstallations, (service) =>
+            service.prepareBootstrapPr(user.id, {
+              projectId: owned.projectId,
+              installationId: connected.value.installation.id,
+              apiOrigin: "https://api.flowmark.test",
+              permissions,
+            }),
+          )
+          const failedRead = createLocalGitHubAdapter({
+            webhookSecret: "fixture-secret",
+            failInstructionRead: true,
+          })
+          expect(
+            Exit.isFailure(await runApiWithHost(prepare, failedRead.layer)),
+          ).toBe(true)
+          const [afterFailure] = await connection.db
+            .select()
+            .from(repositoryInstallations)
+            .where(
+              eq(repositoryInstallations.id, connected.value.installation.id),
+            )
+          expect(afterFailure.prUrl).toBeNull()
+          const original =
+            "# Owner policy\r\nPreserve this repository guidance.  \r\n"
+          const local = createLocalGitHubAdapter({
+            webhookSecret: "fixture-secret",
+            authorizedRepositories: new Map([
+              ["42", new Set(["example/bookings"])],
+            ]),
+            repositoryFiles: new Map([
+              ["example/bookings", new Map([["AGENTS.md", original]])],
+            ]),
+          })
+          const opened = await runApiWithHost(prepare, local.layer)
+          expect(Exit.isSuccess(opened) && opened.value.status).toBe("opened")
+          expect(
+            local
+              .listPullRequests()[0]
+              .files.find((file) => file.path === "AGENTS.md")
+              ?.content.startsWith(original),
+          ).toBe(true)
+          expect(
+            Exit.isSuccess(await runApiWithHost(prepare, local.layer)),
+          ).toBe(true)
+          expect(local.listPullRequests()[0].updateCount).toBe(1)
+          const [confirmed] = await connection.db
+            .select()
+            .from(repositoryInstallations)
+            .where(
+              eq(repositoryInstallations.id, connected.value.installation.id),
+            )
+          expect(confirmed.prUrl).toBe(local.listPullRequests()[0].url)
+          expect(fetch).not.toHaveBeenCalled()
+        } finally {
+          fetch.mockRestore()
+        }
+      },
+    )
+
     it("returns the file plan and stores no pull request when the host is unconfigured", async () => {
       const auth = await Effect.runPromise(getAuth())
       const context = await auth.$context
@@ -633,8 +1052,8 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
             assessments: [
               {
                 questionId: selection.question,
-                status: "waiting-for-eligible-traffic",
-                limitation: "none",
+                status: "unsupported",
+                limitation: "unsupported-join",
               },
             ],
           },

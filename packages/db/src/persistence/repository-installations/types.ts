@@ -8,6 +8,7 @@ import type {
 
 export type StoredRepositoryInstallation = Readonly<{
   readonly id: string
+  readonly generation: string
   readonly projectId: string
   readonly bindingId: string
   readonly host: RepositoryHost
@@ -36,7 +37,8 @@ export type StoredRepositoryInstallation = Readonly<{
 
 export type UpsertRepositoryInstallationInput = Readonly<{
   readonly projectId: string
-  readonly bindingId: string
+  readonly bindingId?: string
+  readonly deploymentSecretHash?: string
   readonly host: RepositoryHost
   readonly runtime: RepositoryRuntime
   readonly repository: string
@@ -51,6 +53,8 @@ export type UpsertRepositoryInstallationInput = Readonly<{
 }>
 
 export type RecordInstallationPrInput = Readonly<{
+  readonly userId: string
+  readonly generation: string
   readonly projectId: string
   readonly installationId: string
   readonly branch: string
@@ -65,7 +69,7 @@ export type RecordInstallationDeliveryInput = Readonly<{
   readonly repository: string
   readonly deliveryId: string
   readonly action: string
-  readonly sentAt: Date
+  readonly sentAt: Date | null
   readonly revoke: boolean
 }>
 
@@ -95,3 +99,9 @@ export type RecordInstallationDeliveryOutcome =
       readonly status: "revoked-now"
       readonly installation: StoredRepositoryInstallation
     }
+
+/** Native lifecycle scope: null repositories means the whole provider installation. */
+export type RecordInstallationDeliveriesInput = Omit<
+  RecordInstallationDeliveryInput,
+  "repository"
+> & { readonly repositories: readonly string[] | null }

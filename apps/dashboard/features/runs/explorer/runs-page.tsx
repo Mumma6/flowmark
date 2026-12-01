@@ -41,11 +41,6 @@ export function ProjectRuns() {
               </Link>
             </AlertDescription>
           </Alert>
-        ) : current?.role === "business" ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            This project requires diagnostic access to inspect execution
-            evidence.
-          </p>
         ) : current ? (
           <ProjectEvidence />
         ) : (

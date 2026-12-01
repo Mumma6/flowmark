@@ -1,3 +1,7 @@
+import {
+  diagnoseObservation,
+  type ObservationDiagnosticFlow,
+} from "../workflows/observation-diagnostics.js"
 import { ExpectationReferenceSchema } from "@flowmarkdev/core"
 import type { RuntimeProbeReference } from "@flowmarkdev/core"
 import type {
@@ -254,7 +258,17 @@ export function makeClient(
             : () => undefined,
         )
       }
-      return {
+      const flow: ObservationDiagnosticFlow = {
+        [diagnoseObservation]: (error) =>
+          runMarker(
+            queue.diagnose(error, {
+              type: "step",
+              workflow: nameOfWorkflow,
+              runId: handle.runId,
+              timestamp: new Date().toISOString(),
+              step: "runtime.observation",
+            }),
+          ),
         runId: handle.runId,
         expect: (expectationName, expectationOptions) => {
           const reference: ExpectationReference = {
@@ -320,6 +334,7 @@ export function makeClient(
         progress: (progress: WorkflowProgress) =>
           runMarker(handle.progress(progress)),
       }
+      return flow
     },
     flush() {
       return shutdownResult ?? runtime.runPromise(queue.flush)

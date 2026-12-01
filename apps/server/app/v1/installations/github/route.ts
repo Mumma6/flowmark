@@ -1,18 +1,18 @@
 import { RepositoryInstallations, logFailure, runApi } from "@flowmark/api"
 import { Effect, Exit, Match } from "effect"
-import { readRawTextBody } from "../../../../src/adapters/request-body"
+import { readRawBodyBytes } from "../../../../src/adapters/request-body"
 
 export const runtime = "nodejs"
 
 export async function POST(request: Request) {
-  const apiOrigin = new URL(request.url).origin
   const operation = Effect.gen(function* () {
-    const rawBody = yield* readRawTextBody(request)
+    const rawBody = yield* readRawBodyBytes(request)
     const installations = yield* RepositoryInstallations
-    const result = yield* installations.handleWebhookDelivery({
+    const result = yield* installations.handleNativeWebhookDelivery({
       signatureHeader: request.headers.get("x-hub-signature-256"),
       rawBody,
-      apiOrigin,
+      eventHeader: request.headers.get("x-github-event"),
+      deliveryHeader: request.headers.get("x-github-delivery"),
     })
     return Response.json(result, {
       headers: { "cache-control": "no-store" },

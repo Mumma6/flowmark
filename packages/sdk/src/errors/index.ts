@@ -47,8 +47,16 @@ export class FlowmarkExpectationError extends Data.TaggedError(
   "FlowmarkExpectationError",
 )<{ readonly reason: "invalid-input" | "run-closed" | "source-forbidden" }> {}
 
+/** Safe emitter diagnostics; never carries configuration, keys or raw references. */
+export class FlowmarkObservationError extends Data.TaggedError(
+  "FlowmarkObservationError",
+)<{
+  readonly reason: "configuration" | "reference" | "loss"
+}> {}
+
 /** Failures reported to onInstrumentationError or collected by flush()/shutdown(). */
 export type DeliveryFailure =
+  | FlowmarkObservationError
   | FlowmarkExpectationError
   | WorkflowTransportError
   | WorkflowEventValidationError

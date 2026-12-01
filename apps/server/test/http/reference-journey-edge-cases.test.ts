@@ -20,7 +20,6 @@ import {
   readJourneySelection,
   type JourneyPageParam,
 } from "../../../dashboard/features/journeys/journey-selection"
-import { journeyParentDescription } from "../../../dashboard/features/journeys/journey-presentation"
 import { runInvestigationPath } from "../../../dashboard/features/runs/investigation/investigation-navigation"
 import type { RouterOutputs } from "../../../dashboard/features/platform/api-types"
 import { expectationLabel } from "../../../dashboard/features/expectations/expectation-presentation"
@@ -315,9 +314,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       })
       const before = await read<ReferenceJourneyPage>("workflow.journey", query)
       expect(before.nodes).toHaveLength(1)
-      expect(
-        journeyParentDescription(before.nodes[0]!, before.edges),
-      ).toContain("missing from recorded evidence")
+      expect(before.edges).toEqual([])
       const [parent] = await insert([
         {
           workflow: "patient.match",
@@ -330,9 +327,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         child!.id,
         parent!.id,
       ])
-      expect(journeyParentDescription(after.nodes[0]!, after.edges)).toBe(
-        "Reported parent · linked journey execution",
-      )
+      expect(after.edges).toHaveLength(1)
     })
 
     it("keeps partial terminal results separate from real observed on-time, late, cancelled and unobserved confirmations", async () => {

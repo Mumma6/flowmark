@@ -4,10 +4,12 @@ import { test } from "node:test"
 import {
   createArtifactManifest,
   type RuntimeProbeReference,
+  type WorkflowEvent,
 } from "@flowmarkdev/core"
 import { eq } from "drizzle-orm"
 import { Effect } from "effect"
 import { createDatabase } from "../../src/client.js"
+import { RepositoryInstallationStore } from "../../src/persistence/repository-installations/repository-installation-store.js"
 import { Database } from "../../src/persistence/database.js"
 import { WorkflowStore } from "../../src/persistence/workflows/workflow-store.js"
 import { DeploymentStore } from "../../src/persistence/runtime-deployment/deployment-store.js"
@@ -17,6 +19,8 @@ import {
   user,
   workspaces,
   workflowEvents,
+  projectBrowserKeys,
+  repositoryInstallations,
 } from "../../src/schema/index.js"
 
 const url = process.env.TEST_DATABASE_URL
@@ -272,6 +276,147 @@ test(
       assert.deepEqual(
         (await stored(lossId))?.runtimeObservation?.observation,
         { kind: "loss", count: 1, probe },
+      )
+
+      // Installing policy does not reinterpret the accepted no-policy observations above.
+      const installationStore = await Effect.runPromise(
+        RepositoryInstallationStore.make.pipe(
+          Effect.provideService(Database, db),
+        ),
+      )
+      const policy = {
+        allowedNamespaces: [{ kind: "change" as const, namespace: "booking" }],
+        retentionDays: 30,
+        maxEventBytes: 1024,
+        maxOverheadMs: 10,
+        maxEventsPerMinute: 600,
+        allowRawPayloads: false as const,
+      }
+      const installation = await Effect.runPromise(
+        installationStore.upsert(owner, {
+          ...scope,
+          bindingId: first.id,
+          host: "github",
+          runtime: "node",
+          externalInstallationId: "test-installation",
+          policy,
+        }),
+      )
+      const permitted = {
+        kind: "change" as const,
+        namespace: "booking",
+        digest: `hmac-sha256:${"a".repeat(64)}`,
+      }
+      const observation = {
+        kind: "observation" as const,
+        probe,
+        references: [permitted],
+      }
+      const step = {
+        ...firstRun,
+        type: "step" as const,
+        step: "runtime.observation",
+        observation,
+      }
+      const allowedId = randomUUID()
+      assert.equal(
+        await Effect.runPromise(workflows.append(projectId, allowedId, step)),
+        "recorded",
+      )
+      assert.equal(
+        (await stored(allowedId))?.runtimeObservation?.binding.status,
+        "bound",
+      )
+      const rejected = async (event: WorkflowEvent) => {
+        const eventId = randomUUID()
+        await assert.rejects(
+          Effect.runPromise(workflows.append(projectId, eventId, event)),
+          /IngestionRejected/,
+        )
+        assert.equal(await stored(eventId), undefined)
+      }
+      await rejected({
+        ...step,
+        observation: {
+          ...observation,
+          references: [{ ...permitted, namespace: "private" }],
+        },
+      })
+      await rejected({ ...step, properties: { padding: "é".repeat(600) } })
+      await rejected({
+        ...step,
+        observation: { ...observation, references: undefined },
+      } as unknown as WorkflowEvent)
+      await rejected({
+        ...step,
+        observation: { ...observation, raw: "private" },
+      } as unknown as WorkflowEvent)
+      const markerId = randomUUID()
+      await observed(firstRun, markerId, probe)
+      assert.equal(
+        (await stored(markerId))?.runtimeObservation?.binding.status,
+        "bound",
+      )
+      // Current policy narrowing applies to new events, not duplicate acknowledgments.
+      await db
+        .update(repositoryInstallations)
+        .set({
+          policy: {
+            ...policy,
+            allowedNamespaces: [{ kind: "change", namespace: "replacement" }],
+          },
+        })
+        .where(eq(repositoryInstallations.id, installation.id))
+      assert.equal(
+        await Effect.runPromise(workflows.append(projectId, allowedId, step)),
+        "duplicate",
+      )
+      await rejected(step)
+      const browserHash = randomUUID()
+      await db.insert(projectBrowserKeys).values({
+        projectId,
+        name: "browser",
+        keyHash: browserHash,
+        keyPrefix: "browser",
+        allowedOrigins: ["http://localhost"],
+      })
+      const browserId = randomUUID()
+      assert.equal(
+        await Effect.runPromise(
+          workflows.append(
+            projectId,
+            browserId,
+            {
+              ...step,
+              observation: {
+                ...observation,
+                references: [{ ...permitted, namespace: "private" }],
+              },
+            },
+            { kind: "browser", keyHash: browserHash },
+          ),
+        ),
+        "recorded",
+      )
+      assert.equal((await stored(browserId))?.runtimeObservation, null)
+      await Effect.runPromise(
+        installationStore.revoke(owner, projectId, installation.id),
+      )
+      await rejected({
+        ...step,
+        observation: { ...observation, references: [] },
+      })
+      const legacyId = randomUUID()
+      await Effect.runPromise(
+        workflows.append(projectId, legacyId, {
+          ...step,
+          observation: undefined,
+        }),
+      )
+      assert.equal((await stored(legacyId))?.runtimeObservation, null)
+      assert.equal(
+        (await stored(allowedId))?.runtimeObservation?.binding.status,
+        "bound",
       )
     } finally {
       await client.close()

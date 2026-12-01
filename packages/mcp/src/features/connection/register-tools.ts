@@ -38,7 +38,7 @@ import {
 } from "../workflows/execution-reads.js"
 import { toJsonSchemaDocument } from "effect/Schema"
 import type { AuthorizeAgentRead } from "@flowmark/api"
-import { GetProjectWorkflowData, GetBusinessEvidence } from "@flowmark/api"
+import { GetProjectWorkflowData } from "@flowmark/api"
 import {
   createMcpHandler,
   fromJsonSchema,
@@ -88,7 +88,7 @@ const runWorkflowTool = async <A extends Record<string, unknown>>(
   }) => Effect.Effect<
     A,
     McpToolFailure,
-    GetProjectWorkflowData | GetBusinessEvidence | AuthorizeAgentRead
+    GetProjectWorkflowData | AuthorizeAgentRead
   >,
   signal?: AbortSignal,
 ) =>

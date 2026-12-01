@@ -4,6 +4,7 @@ import type {
 } from "@flowmarkdev/core"
 import type {
   RecordInstallationDeliveryInput,
+  RecordInstallationDeliveriesInput,
   RecordInstallationDeliveryOutcome,
   RecordInstallationPrInput,
   StoredRepositoryInstallation,
@@ -41,6 +42,7 @@ export class RepositoryInstallationRepository extends Context.Service<
         readonly supportExpiresAt: Date | null
       },
       bindingId: string,
+      generation: string,
     ) => Effect.Effect<
       "recorded" | "superseded" | "installation-unavailable",
       PersistenceError
@@ -65,6 +67,12 @@ export class RepositoryInstallationRepository extends Context.Service<
       userId: string,
       input: UpsertRepositoryInstallationInput,
     ) => Effect.Effect<StoredRepositoryInstallation, PersistenceError>
+    readonly recordDeliveries: (
+      input: RecordInstallationDeliveriesInput,
+    ) => Effect.Effect<
+      ReadonlyArray<RecordInstallationDeliveryOutcome>,
+      PersistenceError
+    >
     readonly recordDelivery: (
       input: RecordInstallationDeliveryInput,
     ) => Effect.Effect<RecordInstallationDeliveryOutcome, PersistenceError>
@@ -74,6 +82,7 @@ export class RepositoryInstallationRepository extends Context.Service<
     readonly recordVerification: (input: {
       readonly projectId: string
       readonly installationId: string
+      readonly generation: string
       readonly runId: string
       readonly coldStartStatus: RepositoryColdStartStatus
     }) => Effect.Effect<StoredRepositoryInstallation | null, PersistenceError>

@@ -10,8 +10,7 @@ Source inventory at staging `01cf413`, 21 November 2026. This is the baseline fo
 | Studio connections, evidence inspector, citations and coverage exceptions                                                         | `apps/dashboard/features`; [Studio](../apps/dashboard/README.md)                                                                                                    |
 | Reviewed code-owned result revisions and search-field imports                                                                     | API result-declarations feature; [definition imports](./definition-imports.md)                                                                                      |
 | Qualified reference journeys and linked execution comparisons                                                                     | API workflow use cases, DB query owners; [journeys](./reference-journeys.md), [comparisons](./linked-process-comparisons.md)                                        |
-| Private live investigations, authenticated sharing and bounded business evidence captures                                         | API/store features and Studio; [private selections](./saved-investigations.md), [shared evidence](./shared-investigations.md)                                       |
-| Fixed project owner, diagnostic viewers and owner-published business-reader evidence                                              | API project-sharing/business-evidence features; [sharing](./project-sharing.md), [projections](./business-evidence.md)                                              |
+| Fixed project owner and diagnostic viewers                                                                                        | API project-sharing feature; [sharing](./project-sharing.md)                                                                                                        |
 | Account recovery, optional email verification, password/session controls and verified email changes                               | `packages/auth`, API account features; [auth boundary](./auth-perimeter.md), [account security](./account-security.md), [email changes](./account-email-changes.md) |
 | Bounded account/project exports, erasure fencing and resumable deletion                                                           | API lifecycle/export features and DB stores; [exports](./data-exports.md), [lifecycle](./data-lifecycle.md)                                                         |
 | Delegated OAuth discovery, project grants, refresh/revocation and bounded read-only MCP tools                                     | `packages/auth`, `packages/mcp`, server adapters; [MCP](../packages/mcp/README.md), [security audit](./agent-access-security-audit.md)                              |
@@ -84,7 +83,7 @@ not read executions.
 
 Review carries the decision, the intended guarantee, the ordinary regression test, one citation, a contrary case and any missing evidence. Protected payloads and identifiers stay out of the pull request. A reviewer reopens a citation under that reviewer's own grant. An expired or denied citation states the limitation and includes no case. The booking reschedule fixture is synthetic: deduplicating by the logical change yields one suppression, two intents and two acceptances, and recipient delivery stays unknown. Deduplicating by the envelope or the booking reference fails that guarantee. Test expectations come from the application intent, including a test that asserts the opposite of an observed bug.
 
-[`evaluate_release` version 2](runtime-memory.md#stored-release-evaluation) reopens a sealed citation with the current grant and reads supporting and contrary predicate cases from selected deployment receipts. Cases retain their emitting artifact, including rollback and mixed traffic. A contrary case remains visible when the population is unknown. This read withholds a rate. A missing, expired or unauthorized citation yields no examples.
+[`evaluate_release` version 2](runtime-memory.md#stored-release-evaluation) reopens a sealed question-case citation with the current grant, matches its versioned question contract and emitting artifact, and reads supporting and contrary predicate cases from selected deployment receipts. Older handles and ordinary run citations remain inspectable in Studio but do not unlock release selection. Cases retain their emitting artifact, including rollback and mixed traffic. A contrary case remains visible when the population is unknown. This read withholds a rate. A missing, expired or unauthorized citation yields no examples.
 
 Connected repositories can check a versioned receipt question in CI against
 three persisted fixture executions. The API checks an authorized deployment
@@ -95,12 +94,12 @@ explicit field, retention and overhead policy via Studio and
 `repositoryInstallation` procedures, receive a scoped deployment token and
 deterministic bootstrap PR plan, handle signed installation webhooks at
 `POST /v1/installations/github`, and verify disposable readback with a separate
-diagnostic read identity. A configured host opens or updates one bootstrap
-branch and stores that pull request. An unconfigured host returns the files
-with `pr-not-opened` and stores no pull request. The bootstrap plan installs a
-Cursor planning and review rule plus a repository instruction that preserves
-unrelated guidance. Hosted GitHub App credentials are not verified by the
-local fixture.
+diagnostic read identity. The runtime returns bootstrap files with
+`pr-not-opened`, including when GitHub App credentials are present. Automatic
+repository writes await a verified association between the Flowmark owner and
+GitHub installation. The local adapter's opened PR remains synthetic fixture
+evidence. The returned plan includes the Cursor planning/review rule and a marked
+repository instruction for the team to apply through its review workflow.
 [Repository installation](runtime-memory.md#repository-and-environment-installation-under-policy)
 
 ## Persisted loop
@@ -111,4 +110,6 @@ The [warehouse rules unit](../packages/core/test/independent-lifecycle.test.ts) 
 
 A manual second coding-agent session against the [sample payments application](../apps/sample-payments/README.md) is recorded separately. It is not an automated pass and it is not production evidence.
 
-`discover_boundaries` is implemented. It reconciles supplied source registrations with stored receipts and an optional inventory. Studio exposes connections and policy, the evidence inspector, and coverage exceptions. Insights, overview, attention and shared investigation routes redirect to coverage. See [the product surfaces](product.md) and [coverage](runtime-memory.md).
+`discover_boundaries` is implemented. It reconciles supplied source registrations with stored receipts and an optional inventory. Studio exposes connections and policy, the evidence inspector, and coverage exceptions. Insights, overview and attention routes redirect to coverage. Retired saved/shared/capture object selectors return not found. See [the product surfaces](product.md) and [coverage](runtime-memory.md).
+
+The unused saved/shared investigation, captured-evidence and business-reader products, their API routers and database tables are removed by [ADR 0022](decisions/0022-retire-unused-evidence-products.md). Their former feature suites are replaced by retirement/migration regression tests; current authority and agent-loop suites remain.

@@ -46,6 +46,13 @@ These error classes are exported by the **Node entry**:
 | `WorkflowTransportError` | Failed event and Effect cause, potentially wrapping HTTP failure                       |
 | `FlowmarkQueueError`     | Event could not queue; `reason` is `capacity` or `closed`                              |
 
+`FlowmarkObservationError` is exported by the Node entry. Its bounded `reason`
+is `configuration`, `reference` or `loss`; it contains neither emitter keys nor
+raw reference values. Enabled emitters report unusable configuration or invalid supplied
+reference values through instrumentation diagnostics and explicit drains.
+Intentional `enabled: false` emitters remain silent. Reference-free deployment
+markers use the ordinary deployment option and do not verify a semantic probe.
+
 Diagnostics can also contain the core `WorkflowEventValidationError`.
 `onInstrumentationError` receives a `DeliveryFailure` union rather than
 always receiving a bare `FlowmarkHttpError`. Use `_tag` to distinguish cases;
