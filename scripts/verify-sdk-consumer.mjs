@@ -15,11 +15,17 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
+import { verifySdkPair } from "./sdk-artifacts.mjs"
 import { fileURLToPath } from "node:url"
 import { setTimeout as delay } from "node:timers/promises"
 import { runCaptureBenchmark } from "./benchmark-capture.mjs"
 
+const packOption = process.argv.indexOf("--packs")
+if (packOption >= 0 && !process.argv[packOption + 1])
+  throw new Error("--packs requires a directory")
+const suppliedPacks =
+  packOption < 0 ? undefined : resolve(process.argv[packOption + 1])
 const root = fileURLToPath(new URL("../", import.meta.url))
 const { instrumentationGuide } = await import(
   new URL("../apps/server/src/instrumentation-guide.ts", import.meta.url)
@@ -257,38 +263,29 @@ try {
     FLOWMARK_API_KEY: "synthetic-write-key",
     FLOWMARK_API_URL: `http://127.0.0.1:${port}`,
   }
-  await run("pnpm", ["--filter", "@flowmarkdev/core", "build"])
-  // This command owns SDK build outputs (watchers must be stopped). Pack a
-  // clean build so removed implementation files cannot survive in the tarball.
-  await rm(join(root, "packages/sdk/dist"), { recursive: true, force: true })
-  await run("pnpm", ["--filter", "@flowmarkdev/node", "build"])
-  await run("pnpm", [
-    "--filter",
-    "@flowmarkdev/core",
-    "pack",
-    "--pack-destination",
-    directory,
-  ])
-  await run("pnpm", [
-    "--filter",
-    "@flowmarkdev/node",
-    "pack",
-    "--pack-destination",
-    directory,
-  ])
-  const tarballs = await readdir(directory)
-  const core = join(
-    directory,
-    tarballs.find(
-      (name) => name.startsWith("flowmarkdev-core-") && name.endsWith(".tgz"),
-    ),
-  )
-  const sdk = join(
-    directory,
-    tarballs.find(
-      (name) => name.startsWith("flowmarkdev-node-") && name.endsWith(".tgz"),
-    ),
-  )
+  if (!suppliedPacks) {
+    // This command owns both package outputs (watchers must be stopped).
+    // Removed implementation files must not survive in either tarball.
+    await rm(join(root, "packages/core/dist"), { recursive: true, force: true })
+    await rm(join(root, "packages/sdk/dist"), { recursive: true, force: true })
+    await run("pnpm", ["--filter", "@flowmarkdev/core", "build"])
+    await run("pnpm", ["--filter", "@flowmarkdev/node", "build"])
+    await run("pnpm", [
+      "--filter",
+      "@flowmarkdev/core",
+      "pack",
+      "--pack-destination",
+      directory,
+    ])
+    await run("pnpm", [
+      "--filter",
+      "@flowmarkdev/node",
+      "pack",
+      "--pack-destination",
+      directory,
+    ])
+  }
+  const { core, node: sdk } = verifySdkPair(suppliedPacks ?? directory)
   await cp(join(root, "packages/sdk/fixtures/consumer"), consumer, {
     recursive: true,
   })

@@ -33,19 +33,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
         with:
           version: 10.18.1
 
-      # Match npm trusted-publishing docs: registry-url set, no token secret.
-      # Clear NODE_AUTH_TOKEN before publish so OIDC is used.
+      # Omit registry configuration to keep setup-node from injecting a token placeholder.
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version-file: .node-version
-          registry-url: https://registry.npmjs.org
           cache: pnpm
 
       - name: Install npm CLI for OIDC
@@ -61,50 +62,22 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build packages
-        run: pnpm --filter @flowmarkdev/core... --filter @flowmarkdev/node... build
-
-      - name: Test packages
-        run: |
-          pnpm --filter @flowmarkdev/core test
-          pnpm --filter @flowmarkdev/node test
-
-      - name: Resolve dist-tag
-        id: dist
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "tag=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
-          elif [[ "${GITHUB_REF_NAME}" == *alpha* || "${GITHUB_REF_NAME}" == *beta* || "${GITHUB_REF_NAME}" == *rc* ]]; then
-            echo "tag=alpha" >> "$GITHUB_OUTPUT"
-          else
-            echo "tag=latest" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Pack with pnpm (rewrite workspace:*)
-        run: |
-          mkdir -p "$RUNNER_TEMP/flowmark-packs"
-          pnpm --filter @flowmarkdev/core pack --pack-destination "$RUNNER_TEMP/flowmark-packs"
-          pnpm --filter @flowmarkdev/node pack --pack-destination "$RUNNER_TEMP/flowmark-packs"
+      - name: Verify the exact SDK artifact pair
+        id: artifacts
+        env:
+          SDK_DIST_TAG: ${{ inputs.tag }}
+        run: node scripts/release-verify.mjs --release --pack-destination "$RUNNER_TEMP/flowmark-packs"
 
       - name: Publish @flowmarkdev/core via OIDC
         env:
           NODE_AUTH_TOKEN: ""
-        run: |
-          rm -rf "$RUNNER_TEMP/flowmark-publish-core"
-          mkdir -p "$RUNNER_TEMP/flowmark-publish-core"
-          tar -xzf "$RUNNER_TEMP/flowmark-packs"/flowmarkdev-core-*.tgz \
-            -C "$RUNNER_TEMP/flowmark-publish-core" --strip-components=1
-          cd "$RUNNER_TEMP/flowmark-publish-core"
-          npm publish --access public --tag "${{ steps.dist.outputs.tag }}"
+          CORE_TARBALL: ${{ steps.artifacts.outputs.core }}
+          DIST_TAG: ${{ steps.artifacts.outputs.tag }}
+        run: npm publish "$CORE_TARBALL" --access public --tag "$DIST_TAG"
 
       - name: Publish @flowmarkdev/node via OIDC
         env:
           NODE_AUTH_TOKEN: ""
-        run: |
-          rm -rf "$RUNNER_TEMP/flowmark-publish-node"
-          mkdir -p "$RUNNER_TEMP/flowmark-publish-node"
-          tar -xzf "$RUNNER_TEMP/flowmark-packs"/flowmarkdev-node-*.tgz \
-            -C "$RUNNER_TEMP/flowmark-publish-node" --strip-components=1
-          cd "$RUNNER_TEMP/flowmark-publish-node"
-          node -e 'const d=require("./package.json").dependencies; if(JSON.stringify(d).includes("workspace:")) {console.error(d); process.exit(1)}'
-          npm publish --access public --tag "${{ steps.dist.outputs.tag }}"
+          NODE_TARBALL: ${{ steps.artifacts.outputs.node }}
+          DIST_TAG: ${{ steps.artifacts.outputs.tag }}
+        run: npm publish "$NODE_TARBALL" --access public --tag "$DIST_TAG"
