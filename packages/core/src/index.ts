@@ -63,14 +63,12 @@ export * from "./public-read.js"
 
 export * from "./public-period-read.js"
 
-export * from "./reference-journey.js"
 export * from "./definition-import.js"
 export * from "./definition-import-preview.js"
 export * from "./linked-comparison.js"
 
 export * from "./evidence-selection.js"
 
-export * from "./process-health.js"
 export * from "./runtime-question.js"
 export * from "./repository-installation.js"
 export * from "./agent-entry.js"

@@ -33,29 +33,17 @@ features (`auth`, `platform`, `runs` and `reporting`).
 
 ## Current routes and population contracts
 
-- **Explore (`/`):** the first Studio workspace. Its process rail uses the
-  existing project snapshot; execution evidence uses full, cursor-paginated
-  `run.list` through the existing explorer controller. Period analytics (summary,
-  reported results and failure groups) reuse Insights/Attention controllers;
-  on narrow viewports execution evidence appears first, analytics second. Analytics
-  tab state uses the `analytics` query key so it does not collide with run
-  `view` or history `view=runs`. Search/process/status filters stay in the URL; all applied conditions remain visible. All filters
-  opens the existing history with the exact same conditions. Process selection
-  becomes a compact selector on mobile. Run links preserve the return cohort.
-  A confirmed empty project shows one calm **No recorded executions** state and
-  a **Setup instructions** link, without empty analytics, filters or pagination.
-  Failed reads and empty filtered results remain distinct. When evidence arrives,
-  the existing polling restores the normal workspace with execution evidence
-  before period analytics; no completion gate or celebration is added.
+- **Evidence (`/` and `/runs`):** cursor-paginated `run.list`. Search, process
+  and status filters stay in the URL, and applied conditions remain visible.
+  Run links preserve the return cohort. A confirmed empty project shows **No
+  recorded executions** and a setup link. Failed reads and empty filtered
+  results remain distinct.
 - **Coverage (`/coverage`):** unavailable, waiting, stale, revoked and forbidden,
   using the same words as an agent read. A valid repair link opens the owning
   pull request. Revoked and forbidden access return to Connections and show no case.
-  `/insights`, `/issues`, `/overview` and `/investigations` redirect here.
-- **Workflows:** namespace/search/sort controls and name-prefix groups under one
-  table header; 12 workflow rows per page. Summary counts are all-recorded.
-- **Workflow detail:** all-recorded execution summary, full server-paginated run
-  history with reported results, explicitly scoped snapshot charts and diagnostic
-  evidence. `?search=` prefills history search.
+  `/insights`, `/issues`, `/overview`, `/investigations` and `/workflows` redirect
+  to Coverage or Evidence. A valid run or citation on those old links still opens
+  the inspector.
 - **Runs:** full history through `run.list`, 25 rows per page, filtered on the
   server by workflow, lifecycle, search, namespace, failure code, environment,
   release and dates. Advanced filters are disclosed and applied values stay
@@ -72,7 +60,7 @@ features (`auth`, `platform`, `runs` and `reporting`).
   reads before telemetry exists. Connection management, investigation examples and
   protocol details use progressive disclosure. SDK setup is linked separately.
   Copied configuration, authenticated connections and observed executions remain
-  distinct. Empty Explore links to the SDK setup guide.
+  distinct. An empty project links to the SDK setup guide.
 - **Settings:** project creation/rename, write/browser key management, Connect setup help
   and account controls. Project switching stays in the navigation.
 - **Search:** the navbar command palette opens with ⌘K / Ctrl+K. Pages and
@@ -142,7 +130,5 @@ contrast. Primary actions remain green; execution, outcome and error colors
 retain their semantic roles. Use the accent sparingly, not as a general panel fill.
 
 Studio surface hierarchy uses a dark canvas, opaque lighter cards and raised
-controls with visible neutral borders. Explore gives execution evidence a lime
-edge and analysis a lavender edge; spacing separates these independent sections.
-Inspector headers use lavender to retain orientation. Status colors keep their
-existing meanings.
+controls with visible neutral borders. Inspector headers use lavender to retain
+orientation. Status colors keep their existing meanings.

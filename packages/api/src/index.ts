@@ -148,12 +148,6 @@ export {
 /** Protocol adapters select the API read policy without importing persistence. */
 export { DatabaseReadBudget as ApiReadBudget } from "@flowmark/db/persistence"
 
-export {
-  ReferenceJourneyQuerySchema,
-  type ReferenceJourneyQuery,
-  type ReferenceJourneyPage,
-} from "@flowmarkdev/core"
-
 export { ManageDataLifecycle } from "./features/data-lifecycle/use-cases/manage-data-lifecycle.js"
 export { LifecycleReauthentication } from "./features/data-lifecycle/ports/data-lifecycle.js"
 export {

@@ -77,8 +77,7 @@ Buttons use intrinsic width by default, including inside grid forms. Opt into
 rows to grow for results and long identifiers. Mobile run summaries use a
 semantic list rather than hiding essential values in a wide table.
 
-Studio uses shared `StudioChrome`, `StudioWorkspace`, `StudioProcessPane` and
-`StudioEvidenceList` presentation primitives. The public landing uses independent
+Studio uses the shared `StudioChrome` presentation primitive. The public landing uses independent
 process diagrams rather than recreating Studio. Both consume shared controls and
 tokens. Keep synthetic disclosures visible and preserve actual Studio query/error states.
 
@@ -86,12 +85,12 @@ tokens. Keep synthetic disclosures visible and preserve actual Studio query/erro
 
 [Shared exports](../packages/ui/src/index.tsx) are authoritative. Import reusable
 controls from `@flowmark/ui`: Button, Card, Table, Badge, Select, Input,
-Breadcrumb, Tabs, Sheet, Dialog, Command, Accordion, Alert, Skeleton, Pagination and chart
+Tabs, Sheet, Dialog, Command, Accordion, Alert, Skeleton, Pagination and chart
 primitives. Keep `FlowmarkMark` and the wordmark accent dot.
 
 Use a Card for one coherent data panel. Open sections and metric strips can use
-semantic HTML and structural dividers. Workflow summaries, result highlights,
-run lists and Overview composition belong to `apps/dashboard`.
+semantic HTML and structural dividers. Workflow summaries, result highlights
+and run lists belong to `apps/dashboard`.
 `RunSnapshot` is a shared product presentation for identity/status, results,
 milestones and payload inspection. The dashboard owns the projection from recorded
 events. This component performs no fetching and owns no SDK, API, persistence or

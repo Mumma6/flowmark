@@ -6,9 +6,6 @@ import type {
   CoverageStoredEvent,
   DeployedArtifactMapping,
 } from "@flowmarkdev/core"
-import type { ProcessHealth, ProcessHealthQuery } from "@flowmarkdev/core"
-import type { ReferenceJourneyEvidence } from "../types.js"
-import type { ReferenceJourneyQuery } from "@flowmarkdev/core"
 import type {
   LinkedComparisonQuery,
   LinkedComparison,
@@ -49,7 +46,6 @@ import type {
   WorkflowMeaningPage,
   WorkflowMeaningQuery,
   RunTimelineEvent,
-  WorkflowIntelligence,
   WorkflowSummary,
   ProjectSearch,
 } from "../types.js"
@@ -140,17 +136,6 @@ export interface WorkflowRepositoryRuns {
 }
 
 export interface WorkflowRepositoryAnalytics {
-  readonly processHealth: (
-    projectId: string,
-    query: ProcessHealthQuery,
-  ) => Effect.Effect<
-    | Extract<ProcessHealth, { status: "unsupported-scope" }>
-    | Omit<
-        Extract<ProcessHealth, { status: "assessed" }>,
-        "attention" | "comparison"
-      >,
-    PersistenceError | InvalidInput
-  >
   readonly linkedComparison: (
     projectId: string,
     query: LinkedComparisonQuery,
@@ -167,10 +152,6 @@ export interface WorkflowRepositoryAnalytics {
     projectId: string,
     query: BusinessInsightsQuery,
   ) => Effect.Effect<BusinessInsights, PersistenceError | InvalidInput>
-  readonly intelligence: (
-    projectId: string,
-    query: IntelligenceQuery,
-  ) => Effect.Effect<WorkflowIntelligence, PersistenceError>
   readonly periodReport: (
     projectId: string,
     query: IntelligenceQuery,
@@ -178,10 +159,6 @@ export interface WorkflowRepositoryAnalytics {
 }
 
 export interface WorkflowRepositoryDiscovery {
-  readonly referenceJourney: (
-    projectId: string,
-    query: ReferenceJourneyQuery,
-  ) => Effect.Effect<ReferenceJourneyEvidence, PersistenceError | InvalidInput>
   readonly search: (
     projectId: string,
     query: string,

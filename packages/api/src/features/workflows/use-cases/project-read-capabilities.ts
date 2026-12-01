@@ -6,13 +6,7 @@ import type {
   CoverageStoredEvent,
   DeployedArtifactMapping,
 } from "@flowmarkdev/core"
-import type { ProcessHealth } from "@flowmarkdev/core"
-import type {
-  ReferenceJourneyQuery,
-  ReferenceJourneyPage,
-  LinkedComparison,
-  LinkedEvidencePage,
-} from "@flowmarkdev/core"
+import type { LinkedComparison, LinkedEvidencePage } from "@flowmarkdev/core"
 import type {
   RunExpectations,
   PeerSelection,
@@ -49,7 +43,6 @@ import type {
   WorkflowMeaningPage,
   WorkflowMeaningQuery,
   RunTimelineEvent,
-  WorkflowIntelligence,
   ProjectSearch,
 } from "../types.js"
 
@@ -160,13 +153,6 @@ export interface ProjectReadRuns {
 }
 
 export interface ProjectReadAnalytics {
-  readonly processHealth: (
-    reader: ProjectReader,
-    input: unknown,
-  ) => Effect.Effect<
-    ProcessHealth,
-    Unauthorized | PersistenceError | InvalidInput
-  >
   readonly linkedComparison: (
     reader: ProjectReader,
     input: unknown,
@@ -188,10 +174,6 @@ export interface ProjectReadAnalytics {
     BusinessInsights,
     Unauthorized | PersistenceError | InvalidInput
   >
-  readonly intelligence: (
-    reader: ProjectReader,
-    query: IntelligenceQuery,
-  ) => Effect.Effect<WorkflowIntelligence, Unauthorized | PersistenceError>
   readonly periodReport: (
     reader: ProjectReader,
     query: IntelligenceQuery,
@@ -202,13 +184,6 @@ export interface ProjectReadAnalytics {
 }
 
 export interface ProjectReadDiscovery {
-  readonly referenceJourney: (
-    reader: ProjectReader,
-    query: ReferenceJourneyQuery,
-  ) => Effect.Effect<
-    ReferenceJourneyPage,
-    Unauthorized | PersistenceError | InvalidInput | EngineError
-  >
   readonly search: (
     reader: ProjectReader,
     query: string,

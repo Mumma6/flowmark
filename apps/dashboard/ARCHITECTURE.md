@@ -13,20 +13,15 @@ slice changes the product experience; source/package/hosted names and domains
 retain their existing configuration. Their eventual rename is a separate change.
 
 `features/shell/studio-shell.tsx` replaces the global sidebar with two-level
-workspace chrome: brand/project/search/account, then focused product navigation.
-Project selection is owned by `features/projects/project-switcher.tsx`; its
-existing cache invalidation and server-enforced project membership remain intact.
+workspace chrome: brand/project/search/account, then Connections, Evidence and
+Coverage. Project selection is owned by `features/projects/project-switcher.tsx`;
+its cache invalidation and server-enforced project membership remain intact.
 Failures are explicit rather than presented as a project-free account.
 
-`features/explore` composes the existing `useRunExplorer` controller and
-`useSnapshot`, plus `ExploreAnalyticsContext` (period report, recorded changes,
-business outcomes and failure groups from the Insights/Attention controllers).
-It introduces no query transport or analytics population. Process
-counts describe the recorded summaries; the evidence list has its own full
-history/loading/error state. Project changes remount the Explore workspace to
-discard its old cursor. Applied filters and return links preserve exact cohorts.
-The existing history remains at `/runs`; Overview moves to `/overview`, while
-workflow/detail, insights, issues, settings and export paths remain reachable.
+Evidence reuses `features/runs`. `/` and `/runs` share the run list. Applied
+filters and return links preserve the evidence cohort. Retired overview,
+insights, issues, investigations and workflow URLs redirect to Coverage or
+Evidence without resolving a removed object.
 
 The new sign-in/onboarding presentation retains the existing operations and
 access gates. Setup instructions use `useApiOrigin`, never browser `origin`.
@@ -39,22 +34,12 @@ backend execution behavior is added by this slice. The [product definition](../.
 
 ## Responsibilities and dependency direction
 
-`features/journeys` owns the project-bound `journey` URL selection, explicit
-workflow/lookup mapping, bounded React Query pages and relationship presentation.
-Exact reference search and Explore lookup selections open this view. The existing
-inspector retains the journey URL and loaded pages; full-page return links retain
-the same reference mapping. Its project-scoped query cache never supplies another
-project's evidence. Parent context, retry attempts, terminal results and later
-confirmation evidence retain separate meanings. See
-[reference journeys](../../docs/reference-journeys.md) for the consumer contract.
-
 - `app/` owns Next route entries, layouts, metadata, global theme CSS and the
   three existing same-origin proxy routes. Pages compose feature views.
-- `features/overview`, `workflows`, `runs`, `insights`, `issues`, `expectations`,
-  `results`, `projects`, `settings`, `onboarding`, `journeys` and `search` own their views,
+- `features/runs`, `expectations`, `results`, `projects`, `settings`,
+  `onboarding`, `connect`, `coverage-exceptions` and `search` own their views,
   query/controller hooks and domain-specific projections. `features/auth` owns
-  the browser authentication operations and screen. `features/period` owns
-  the shared UTC period selection and evidence-navigation rules.
+  the browser authentication operations and screen.
 - `features/shared/` owns dashboard presentation primitives and small shared
   utilities. Application providers live beside transport/configuration in
   `features/platform`. `features/shell` composes navigation, search, projects and

@@ -2,7 +2,6 @@ import { withReadSubject } from "./with-read-subject.js"
 import { InvalidInput } from "../../../errors.js"
 import {
   PublicReadFailure,
-  isReadStatementTimeout,
   publicStorageFailure,
 } from "../../public-reads/errors.js"
 import { Effect, Layer, Match, Option, Redacted } from "effect"
@@ -22,27 +21,6 @@ export const WorkflowRepositoryLive = Layer.effect(
   Effect.gen(function* () {
     const store = yield* WorkflowStore
     return WorkflowRepository.of({
-      processHealth: (projectId, query) =>
-        withReadSubject(store.processHealth(projectId, query)).pipe(
-          Effect.catchTags({
-            InvalidResultQuery: toInvalidInput,
-            ProcessHealthBudgetExceeded: ({ budget }) =>
-              Effect.fail(
-                new InvalidInput({
-                  cause: `Process health exceeds its ${budget} budget. Choose a narrower window.`,
-                }),
-              ),
-            DatabaseError: (error) =>
-              Effect.fail(
-                isReadStatementTimeout(error)
-                  ? new InvalidInput({
-                      cause:
-                        "Process health exceeds its statement-time budget. Choose a narrower window.",
-                    })
-                  : toPersistenceError(error),
-              ),
-          }),
-        ),
       linkedComparison: (projectId, query) =>
         withReadSubject(store.linkedComparison(projectId, query)).pipe(
           Effect.catchTags({
@@ -57,15 +35,6 @@ export const WorkflowRepositoryLive = Layer.effect(
             InvalidResultQuery: toInvalidInput,
           }),
         ),
-      referenceJourney: Effect.fn("WorkflowRepositoryLive.referenceJourney")(
-        (projectId, query) =>
-          withReadSubject(store.referenceJourney(projectId, query)).pipe(
-            Effect.catchTags({
-              DatabaseError: toPersistenceError,
-              InvalidResultQuery: toInvalidInput,
-            }),
-          ),
-      ),
       periodRead: (projectId, input) =>
         withReadSubject(store.periodRead(projectId, input)).pipe(
           Effect.mapError(publicStorageFailure),
@@ -259,10 +228,6 @@ export const WorkflowRepositoryLive = Layer.effect(
             InvalidResultQuery: toInvalidInput,
           }),
         ),
-      ),
-      intelligence: Effect.fn("WorkflowRepositoryLive.intelligence")(
-        (projectId, query) =>
-          persist(withReadSubject(store.intelligence(projectId, query))),
       ),
       periodReport: Effect.fn("WorkflowRepositoryLive.periodReport")(
         (projectId, query) =>

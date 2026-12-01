@@ -65,7 +65,6 @@ in `packages/sdk/README.md`, `packages/core/README.md`, `packages/api/README.md`
 ## Evidence and access contracts in the current implementation
 
 - [Definition imports](./definition-imports.md): reviewed code-owned meaning.
-- [Reference journeys](./reference-journeys.md): qualified lookup and ambiguity.
 - [Linked comparisons](./linked-process-comparisons.md): populations and coverage.
 - [Project sharing](./project-sharing.md): fixed owner and project membership.
 - [Data exports](./data-exports.md): bounded account and owner-project downloads.

@@ -1,10 +1,6 @@
 import type { InferAPI } from "better-auth"
 import type { jwt } from "better-auth/plugins"
-import {
-  connectedFailureCalls,
-  connectedInsightCalls,
-  connectedRunCalls,
-} from "../../../dashboard/features/runs/investigation/connected-retrieval"
+import { connectedRunCalls } from "../../../dashboard/features/runs/investigation/connected-retrieval"
 import { handleAgentConsent } from "../../src/adapters/agent-consent"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import assert from "node:assert/strict"
@@ -2649,18 +2645,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           durationMs: 1000,
         },
       ])
-      const failureCalls = connectedFailureCalls({
+      const failureRunQuery = {
         projectId: project.projectId,
+        startedAfter: windows.currentStartedAfter,
+        startedBefore: windows.currentStartedBefore,
         workflow: "acceptance.investigation",
-        code: "HANDOFF_TIMEOUT",
-        ...windows,
-      })
-      expect(failureCalls).toHaveLength(2)
-      const failureRead = await callTool(
-        61,
-        failureCalls[1]!.tool,
-        failureCalls[1]!.input,
-      )
+        status: "Failed" as const,
+        failCode: "HANDOFF_TIMEOUT",
+      }
+      const failureRead = await callTool(61, "find_runs", failureRunQuery)
       expect(failureRead.result?.isError).toBeUndefined()
       const failureStudio = await studio.run.list({
         workflow: "acceptance.investigation",
@@ -2675,11 +2668,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           failureRead.result?.structuredContent?.page as typeof studioRuns,
         ),
       ).toEqual(omitObservationClock(failureStudio))
-      const failureInsights = await callTool(
-        62,
-        failureCalls[0]!.tool,
-        failureCalls[0]!.input,
-      )
+      const failureInsights = await callTool(62, "get_workflow_insights", {
+        projectId: project.projectId,
+        mode: "technical",
+        workflow: "acceptance.investigation",
+        ...windows,
+      })
       expect(failureInsights.result?.isError).toBeUndefined()
       expect(failureInsights.result?.structuredContent?.report).toEqual(
         await studio.project.periodReport({
@@ -2785,13 +2779,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         path: ["status"] as string[],
         ...windows,
       }
-      const [businessCall] = connectedInsightCalls({
+      const businessInput = {
         projectId: project.projectId,
-        validDates: true,
-        query: businessQuery,
-      })
-      assert.ok(businessCall)
-      const business = await callTool(9, businessCall.tool, businessCall.input)
+        mode: "business" as const,
+        ...businessQuery,
+      }
+      const business = await callTool(9, "get_workflow_insights", businessInput)
       expect(business.result?.isError).toBeUndefined()
       expect(business.result?.structuredContent?.report).toEqual(
         await studio.project.businessInsights(businessQuery),
@@ -2813,7 +2806,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         },
       })
       const foreignDeclaration = await callTool(57, "get_workflow_insights", {
-        ...businessCall.input,
+        ...businessInput,
         revision: "foreign-only-revision",
       })
       expect(foreignDeclaration.result?.isError).toBe(true)
