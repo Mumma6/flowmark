@@ -43,6 +43,14 @@ These are the current reads. The [source inventory](implementation-status.md) re
 
 A case can be `reported-current`, `historical`, `diff-affected`, `mapping-uncertain`, or a combination. `reported-current` is the latest accepted receipt for that binding and environment. It is not a serving interval. A mapping-uncertain case cannot be cited as current behavior.
 
+Stored coverage, question maintenance and release evaluation require version 2;
+version 1 is unsupported. Change context and execution inspection retain their
+advertised version-1 contracts. Without an exact question/receipt evidence scope,
+coverage can retain its authorized request shape but returns an unsupported join
+and no rate. Collection rate, overhead and retention declarations are budgets;
+namespace and decoded event-byte limits are enforced at installed-observation
+acceptance. [Current boundaries](runtime-memory.md)
+
 Supported distinctions are `receipt-for-same-change` and `confirmation-for-same-change`. A reviewed lesson is a repository file carried by an accepted artifact manifest. A proposal or a stale lesson is not an instruction.
 
 Repository connection returns bootstrap files and `pr-not-opened` for review in the team's normal repository workflow. Automatic GitHub writes require a verified association between the Flowmark owner and repository installation. Credentials alone cannot establish that association. The runtime therefore returns the plan even when GitHub App credentials are configured. The local test adapter can simulate an opened pull request.
