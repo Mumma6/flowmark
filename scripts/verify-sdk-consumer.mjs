@@ -370,9 +370,34 @@ try {
     }),
   )
   // Exercise bootstrap output against the packed public packages, not source aliases.
-  const { buildNodeBootstrapPrPlan, createArtifactManifest } = await import(
+  const packedCore = await import(
     join(consumer, "node_modules/@flowmarkdev/core/dist/index.js")
   )
+  const { buildNodeBootstrapPrPlan, createArtifactManifest } = packedCore
+  for (const name of [
+    "exerciseWarehouseLifecycle",
+    "evaluateRelease",
+    "ReleaseEvaluationInputSchema",
+  ]) {
+    assert.equal(
+      name in packedCore,
+      false,
+      `Retired fixture export ${name} leaked into core`,
+    )
+  }
+  for (const name of ["independent-lifecycle", "release-evaluation"]) {
+    for (const extension of ["js", "d.ts"]) {
+      await assert.rejects(
+        readFile(
+          join(
+            consumer,
+            `node_modules/@flowmarkdev/core/dist/${name}.${extension}`,
+          ),
+        ),
+        { code: "ENOENT" },
+      )
+    }
+  }
   const bootstrap = buildNodeBootstrapPrPlan({
     projectId: "00000000-0000-4000-8000-000000000001",
     installationId: "00000000-0000-4000-8000-000000000002",

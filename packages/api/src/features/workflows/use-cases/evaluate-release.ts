@@ -1,5 +1,4 @@
 import {
-  ReleaseEvaluationInputSchema,
   RuntimeProbeReferenceSchema,
   RuntimeQuestionSchema,
   RuntimeQuestionEvidenceSchema,
@@ -49,8 +48,15 @@ export const StoredReleaseEvaluationSchema = Schema.Struct({
   maturityDelayMs: Schema.Int.check(
     Schema.isBetween({ minimum: 0, maximum: 7 * 24 * hour }),
   ),
-  test: ReleaseEvaluationInputSchema.fields.test,
-  guarantee: ReleaseEvaluationInputSchema.fields.guarantee,
+  test: Schema.String.check(
+    Schema.isPattern(
+      /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))[^\\:\p{Cc}]+\.test\.ts$/u,
+    ),
+  ),
+  guarantee: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(200),
+  ),
   citationHandle: Schema.optional(
     Schema.String.check(Schema.isMaxLength(RUNTIME_CITATION_MAX_LENGTH)),
   ),
