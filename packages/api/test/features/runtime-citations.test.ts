@@ -353,10 +353,15 @@ describe("release citation provenance", () => {
       reason: "missing-compatible-population",
       rate: null,
       causalClaim: false,
-      counterexample: {
-        deploymentId: "after",
-        distinction: "different-change",
+      counterexample: null,
+      claim: {
+        verdict: "no-violation",
+        reason: "different-change",
+        challengedAssumption:
+          "A later confirmation identifies the original change.",
+        next: "investigate",
       },
+      nextAction: "investigate",
     })
   })
 

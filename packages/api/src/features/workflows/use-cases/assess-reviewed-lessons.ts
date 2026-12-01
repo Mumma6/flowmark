@@ -7,6 +7,7 @@ import { Cache, Effect, Option, Result } from "effect"
 import type { ProjectReader } from "../models/project-reader.js"
 import { reviewedLessons } from "../models/reviewed-lessons.js"
 import { classifyQuestionEvidence } from "../models/revision-class.js"
+import { relateClaim } from "../rules/claim-relation.js"
 import { sealQuestionCaseCitation } from "./runtime-citations.js"
 import { selectQuestionEvidence } from "./select-question-evidence.js"
 
@@ -71,30 +72,43 @@ export const assessReviewedLessons = Effect.fn("assessReviewedLessons")(
                 ),
               )
             : Option.none()
-        const contradictingEvidence = question
-          ? Option.match(contradiction, {
-              onNone: () => null,
-              onSome: ({ selection, observed }) => ({
+        const illustrated = Option.match(contradiction, {
+          onNone: () => null,
+          onSome: ({ selection, observed }) => ({ selection, observed }),
+        })
+        const claim =
+          question && illustrated
+            ? relateClaim({
+                predicate: question.predicate,
+                distinction: illustrated.observed.distinction,
+                runCompleted: illustrated.observed.status === "Completed",
+                prohibitedHandlingObserved: false,
+              })
+            : null
+        const illustratedCitation =
+          question && illustrated
+            ? {
                 kind: "citation" as const,
                 handle: sealQuestionCaseCitation(
                   input.citationSecret,
                   input.projectId,
                   question,
-                  selection,
+                  illustrated.selection,
                   evidenceWindow,
-                  observed,
+                  illustrated.observed,
                   classifyQuestionEvidence({
-                    deployment: selection.deployment,
+                    deployment: illustrated.selection.deployment,
                     mappings: input.mappings,
                     probeIds: questionProbeIds(question),
                   }),
                 ),
-              }),
-            })
-          : null
-        const staleReason = contradictingEvidence
-          ? ("contrary-case" as const)
-          : item.staleReason
+              }
+            : null
+        const relatedEvidence =
+          claim?.verdict === "no-violation" ? illustratedCitation : null
+        const contradictingEvidence =
+          claim?.verdict === "violated" ? illustratedCitation : null
+        const staleReason = item.staleReason
         const status = staleReason
           ? ("stale" as const)
           : item.status === "reviewed-constraint" &&
@@ -108,6 +122,8 @@ export const assessReviewedLessons = Effect.fn("assessReviewedLessons")(
           status,
           statement: status === "reviewed-constraint" ? lesson.statement : null,
           staleReason,
+          claim,
+          relatedEvidence,
           contradictingEvidence,
           test: lesson.test,
           questionId: lesson.questionId,

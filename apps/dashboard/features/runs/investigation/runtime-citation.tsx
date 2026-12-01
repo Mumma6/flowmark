@@ -62,6 +62,11 @@ export function RuntimeCitationContext({
                 {lesson.status === "reviewed-constraint" && (
                   <>
                     <p>{lesson.statement}</p>
+                    {lesson.challengedAssumption ? (
+                      <p className="text-muted-foreground">
+                        Challenged assumption: {lesson.challengedAssumption}
+                      </p>
+                    ) : null}
                     <p className="text-muted-foreground">
                       Regression test{" "}
                       <code className="break-all">{lesson.test}</code>

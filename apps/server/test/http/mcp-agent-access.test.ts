@@ -3243,7 +3243,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
             executionStatus: "Completed",
           }),
         ],
-        counterexample: { deploymentId: "release-after" },
+        counterexample: null,
+        claim: {
+          verdict: "no-violation",
+          reason: "different-change",
+          next: "investigate",
+        },
+        nextAction: "investigate",
       })
       expect(JSON.stringify(verifiedRelease)).not.toContain(nextChange.digest)
       const waitingNow = await callTool(916, "evaluate_release", {
@@ -3612,6 +3618,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
             statement: reviewed.statement,
             test: reviewed.test,
             staleReason: null,
+            challengedAssumption: null,
           },
         ]),
       })
@@ -3677,6 +3684,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           | Array<{
               id: string
               contradictingEvidence: { kind: "citation"; handle: string } | null
+              relatedEvidence: { kind: "citation"; handle: string } | null
             }>
           | undefined
         assert.ok(lessons, result.result?.content?.[0]?.text)
@@ -3730,17 +3738,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         timestamp: new Date(contraryStart + 3000).toISOString(),
         type: "completed",
       })
-      const contradicted = await lookupCarriedLesson(929, nextReview)
-      expect(contradicted).toMatchObject({
-        status: "stale",
-        staleReason: "contrary-case",
-        statement: null,
-        contradictingEvidence: { kind: "citation" },
+      const illustrated = await lookupCarriedLesson(929, nextReview)
+      expect(illustrated).toMatchObject({
+        status: "reviewed-constraint",
+        staleReason: null,
+        statement: reviewed.statement,
+        claim: {
+          verdict: "no-violation",
+          reason: "different-change",
+          challengedAssumption:
+            "A later confirmation identifies the original change.",
+          next: "investigate",
+        },
+        relatedEvidence: { kind: "citation" },
+        contradictingEvidence: null,
       })
-      expect(JSON.stringify(contradicted)).not.toContain(nextChange.digest)
-      assert.ok(contradicted?.contradictingEvidence)
+      expect(JSON.stringify(illustrated)).not.toContain(nextChange.digest)
+      assert.ok(illustrated?.relatedEvidence)
       const contraryCitation = await ownerStudio.run.citation({
-        handle: contradicted.contradictingEvidence.handle,
+        handle: illustrated.relatedEvidence.handle,
       })
       expect(contraryCitation).toMatchObject({
         status: "exact",
@@ -3755,10 +3771,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         lessons: expect.arrayContaining([
           {
             id: "confirm-a",
-            status: "stale",
-            staleReason: "contrary-case",
+            status: "historical",
+            staleReason: null,
             statement: null,
             test: reviewed.test,
+            challengedAssumption:
+              "A later confirmation identifies the original change.",
           },
         ]),
       })
@@ -3776,10 +3794,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         lessons: [
           {
             id: "confirm-a",
-            status: "stale",
-            staleReason: "contrary-case",
-            statement: null,
-            contradictingEvidence: { kind: "citation" },
+            status: "reviewed-constraint",
+            staleReason: null,
+            statement: reviewed.statement,
+            contradictingEvidence: null,
+            relatedEvidence: { kind: "citation" },
+            claim: {
+              verdict: "no-violation",
+              reason: "different-change",
+            },
           },
         ],
       })

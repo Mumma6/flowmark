@@ -82,13 +82,15 @@ export const resolveRuntimeCitation = Effect.fn("resolveRuntimeCitation")(
           symbols: candidates.map(({ probe }) => probe.location.symbol),
         },
       })
-      return assessed.items.map(
-        ({ id, status, staleReason, statement, test }) => ({
+      return Array.map(
+        assessed.items,
+        ({ id, status, staleReason, statement, test, claim }) => ({
           id,
           status,
           staleReason,
           statement,
           test,
+          challengedAssumption: claim?.challengedAssumption ?? null,
         }),
       )
     })

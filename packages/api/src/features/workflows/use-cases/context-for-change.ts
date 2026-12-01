@@ -14,6 +14,7 @@ import {
   revisionClassNote,
 } from "../models/revision-class.js"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
+import { relateClaim } from "../rules/claim-relation.js"
 import { assessReviewedLessons } from "./assess-reviewed-lessons.js"
 import {
   sealQuestionCaseCitation,
@@ -461,6 +462,12 @@ export const contextForChange = Effect.fn("ContextForChange.assemble")(
               : {
                   ...item,
                   ...questionClass,
+                  claim: relateClaim({
+                    predicate: question.predicate,
+                    distinction: item.distinction,
+                    runCompleted: item.status === "Completed",
+                    prohibitedHandlingObserved: false,
+                  }),
                   selection:
                     item.distinction === "same-change"
                       ? ("supporting" as const)
@@ -544,7 +551,7 @@ export const contextForChange = Effect.fn("ContextForChange.assemble")(
         description: [
           "Mappings identify candidates. Examples are a bounded sample of observed events and do not establish current traffic or the intended behavior.",
           revisionClassNote(truncated),
-          "Lesson contradiction checks sample retained evidence within receipt and execution scan limits, independently of the requested examples window.",
+          "A different-change case names the assumption it challenges and stays citable. It does not retire applicable lesson advice. The check samples retained evidence within receipt and execution scan limits, independently of the requested examples window.",
         ].join(" "),
       },
     }
