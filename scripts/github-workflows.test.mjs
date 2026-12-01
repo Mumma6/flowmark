@@ -337,11 +337,9 @@ test("Pulumi verification keeps independent pins and install-only credentials-fr
     job,
     /github.event.pull_request.base.sha \|\| github.event.before \|\| github.sha/,
   )
-  assert.match(
-    job,
-    /PULUMI_HOME: \$\{\{ runner.temp \}\}\/flowmark-pulumi-home/,
-  )
-  assert.match(job, /PULUMI_BACKEND_URL: file:\/\//)
+  assert.match(job, /PULUMI_HOME=\$RUNNER_TEMP\/flowmark-pulumi-home/)
+  assert.match(job, /PULUMI_BACKEND_URL=file:\/\/\$RUNNER_TEMP/)
+  assert.doesNotMatch(job.slice(0, job.indexOf("    steps:")), /runner\./)
   assert.match(job, /uses: pulumi\/actions@[a-f0-9]{40}/)
   assert.ok(
     job.includes(`pulumi-version: ${pkg.dependencies["@pulumi/pulumi"]}`),
@@ -362,4 +360,32 @@ test("Pulumi verification keeps independent pins and install-only credentials-fr
   )
   assert.doesNotMatch(job, /^\s+(?:command|stack-name):/m)
   assert.doesNotMatch(job.slice(0, job.indexOf("    steps:")), /^\s+if:/m)
+})
+
+test("SDK publishing consumes only the verified pair after consumer coverage", () => {
+  const yaml = readWorkflow("publish-sdk.yml")
+  const verification = yaml.indexOf(
+    'run: node scripts/release-verify.mjs --release --pack-destination "$RUNNER_TEMP/flowmark-packs"',
+  )
+  assert.ok(verification > 0)
+  assert.ok(verification < yaml.indexOf('run: npm publish "$CORE_TARBALL"'))
+  assert.ok(verification < yaml.indexOf('run: npm publish "$NODE_TARBALL"'))
+  assert.match(yaml, /CORE_TARBALL: \$\{\{ steps.artifacts.outputs.core \}\}/)
+  assert.match(yaml, /NODE_TARBALL: \$\{\{ steps.artifacts.outputs.node \}\}/)
+  assert.match(yaml, /DIST_TAG: \$\{\{ steps.artifacts.outputs.tag \}\}/)
+  assert.match(yaml, /fetch-depth: 0/)
+  assert.doesNotMatch(
+    yaml,
+    /registry-url:|continue-on-error|if: always|environment:|secrets\.|tar -x/,
+  )
+  const verifier = readFileSync(join(scriptsDir, "release-verify.mjs"), "utf8")
+  assert.ok(
+    verifier.indexOf("verifySdkPair(directory)") <
+      verifier.indexOf('"scripts/verify-sdk-consumer.mjs"'),
+  )
+  assert.ok(
+    verifier.indexOf('"scripts/verify-sdk-consumer.mjs"') <
+      verifier.indexOf("appendFileSync("),
+  )
+  assert.match(verifier, /"--packs",\s+directory/)
 })

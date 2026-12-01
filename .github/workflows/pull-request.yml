@@ -205,8 +205,6 @@ jobs:
       required: ${{ steps.changes.outputs.required }}
       verification: ${{ steps.verify.outcome }}
     env:
-      PULUMI_HOME: ${{ runner.temp }}/flowmark-pulumi-home
-      PULUMI_BACKEND_URL: file://${{ runner.temp }}/flowmark-pulumi-state
       PULUMI_SKIP_UPDATE_CHECK: "true"
     steps:
       - name: Checkout
@@ -234,6 +232,12 @@ jobs:
         with:
           version: 10.18.1
           run_install: false
+
+      - name: Isolate Pulumi state and plugins
+        if: steps.changes.outputs.required == 'true'
+        run: |
+          echo "PULUMI_HOME=$RUNNER_TEMP/flowmark-pulumi-home" >> "$GITHUB_ENV"
+          echo "PULUMI_BACKEND_URL=file://$RUNNER_TEMP/flowmark-pulumi-state" >> "$GITHUB_ENV"
 
       # Official action in install-only mode: no command, stack or login.
       - name: Install pinned Pulumi CLI

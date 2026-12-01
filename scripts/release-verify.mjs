@@ -1,108 +1,76 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process"
-import console from "node:console"
-import process from "node:process"
-import { mkdtempSync, readdirSync, rmSync } from "node:fs"
+import { appendFileSync, mkdtempSync, mkdirSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, dirname } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { releaseTag, verifySdkPair } from "./sdk-artifacts.mjs"
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..")
-
-function run(command, args) {
-  const result = spawnSync(command, args, {
-    cwd: repoRoot,
-    stdio: "inherit",
-  })
-  if (result.status !== 0) {
-    process.exit(result.status ?? 1)
-  }
+const args = process.argv.slice(2)
+const release = args.includes("--release")
+const supplied = args.includes("--packs")
+const option = supplied ? "--packs" : "--pack-destination"
+const index = args.indexOf(option)
+if (index >= 0 && (!args[index + 1] || args[index + 1].startsWith("--"))) {
+  throw new Error(`${option} requires a directory`)
+}
+const temporary = index < 0
+const directory = temporary
+  ? mkdtempSync(join(tmpdir(), "flowmark-release-verify-"))
+  : resolve(args[index + 1])
+function run(command, argv) {
+  const result = spawnSync(command, argv, { cwd: repoRoot, stdio: "inherit" })
+  if (result.status !== 0)
+    throw new Error(`${command} failed (${result.status ?? result.error})`)
 }
 
-function readPackedManifest(tarballPath) {
-  const listing = spawnSync(
-    "tar",
-    ["-xOf", tarballPath, "package/package.json"],
-    {
-      encoding: "utf8",
-    },
-  )
-  if (listing.status !== 0) {
-    console.error(`Failed to read package.json from ${tarballPath}.`)
-    process.exit(1)
-  }
-  return JSON.parse(listing.stdout)
-}
-
-function assertNoWorkspaceProtocol(manifest, label) {
-  const deps = { ...manifest.dependencies, ...manifest.peerDependencies }
-  for (const [name, version] of Object.entries(deps)) {
-    if (typeof version === "string" && version.startsWith("workspace:")) {
-      console.error(
-        `${label} tarball still contains workspace protocol for ${name}: ${version}`,
-      )
-      process.exit(1)
-    }
-  }
-  if (!manifest.main || !manifest.types) {
-    console.error(`${label} tarball is missing main/types in package.json.`)
-    process.exit(1)
-  }
-}
-
-console.log("Release verify: SDK tests…")
-run("pnpm", ["--filter", "@flowmarkdev/core", "test"])
-run("pnpm", ["--filter", "@flowmarkdev/node", "test"])
-
-console.log("Release verify: SDK builds…")
-run("pnpm", ["--filter", "@flowmarkdev/core", "build"])
-run("pnpm", ["--filter", "@flowmarkdev/node", "build"])
-
-const tempDir = mkdtempSync(join(tmpdir(), "flowmark-release-verify-"))
 try {
-  console.log("Release verify: pack tarballs…")
-  run("pnpm", [
-    "--filter",
-    "@flowmarkdev/core",
-    "pack",
-    "--pack-destination",
-    tempDir,
-  ])
-  run("pnpm", [
-    "--filter",
-    "@flowmarkdev/node",
-    "pack",
-    "--pack-destination",
-    tempDir,
-  ])
-
-  const tarballs = readdirSync(tempDir).filter((name) => name.endsWith(".tgz"))
-  const coreTar = tarballs.find((name) => name.startsWith("flowmarkdev-core-"))
-  const nodeTar = tarballs.find((name) => name.startsWith("flowmarkdev-node-"))
-  if (!coreTar || !nodeTar) {
-    console.error("Expected core and node pack tarballs in temp directory.")
-    process.exit(1)
-  }
-
-  const coreManifest = readPackedManifest(join(tempDir, coreTar))
-  const nodeManifest = readPackedManifest(join(tempDir, nodeTar))
-
-  assertNoWorkspaceProtocol(coreManifest, "@flowmarkdev/core")
-  assertNoWorkspaceProtocol(nodeManifest, "@flowmarkdev/node")
-
-  if (coreManifest.version !== nodeManifest.version) {
-    console.error(
-      `Version mismatch: core ${coreManifest.version} vs node ${nodeManifest.version}`,
+  if (!supplied) {
+    mkdirSync(directory, { recursive: true })
+    ;["@flowmarkdev/core", "@flowmarkdev/node"].forEach((name) =>
+      run("pnpm", ["--filter", name, "test"]),
     )
-    process.exit(1)
+    ;["core", "sdk"].forEach((name) =>
+      rmSync(join(repoRoot, "packages", name, "dist"), {
+        recursive: true,
+        force: true,
+      }),
+    )
+    ;["@flowmarkdev/core", "@flowmarkdev/node"].forEach((name) => {
+      run("pnpm", ["--filter", name, "build"])
+      run("pnpm", ["--filter", name, "pack", "--pack-destination", directory])
+    })
   }
-
+  const pair = verifySdkPair(directory)
+  const tag = release
+    ? releaseTag(
+        pair.version,
+        process.env,
+        spawnSync(
+          "git",
+          ["merge-base", "--is-ancestor", "HEAD", "origin/main"],
+          { cwd: repoRoot },
+        ).status === 0,
+      )
+    : undefined
+  // The consumer receives these artifacts; it must never rebuild or repack them.
+  run(process.execPath, [
+    "scripts/verify-sdk-consumer.mjs",
+    "--packs",
+    directory,
+  ])
+  if (release) {
+    if (!process.env.GITHUB_OUTPUT)
+      throw new Error("Missing release step output")
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `core=${pair.core}\nnode=${pair.node}\ntag=${tag}\n`,
+    )
+  }
   console.log(
-    `Release verify passed for @flowmarkdev/core and @flowmarkdev/node @ ${coreManifest.version}.`,
-  )
-  console.log(
-    "Publish deliberately via GitHub Actions (see private/docs/sdk-release.md).",
+    `Release verification passed for paired SDK ${pair.version}; nothing published.`,
   )
 } finally {
-  rmSync(tempDir, { recursive: true, force: true })
+  if (temporary) rmSync(directory, { recursive: true, force: true })
 }
