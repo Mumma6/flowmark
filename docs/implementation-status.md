@@ -1,6 +1,11 @@
 # Implementation status
 
-Source inventory at staging `01cf413`, 21 November 2026. This is the baseline for the [product contract](product.md). Hosted activation and client compatibility have separate verification records.
+Source inventory reviewed against staging `6479b7a94b14534f50a884a39d88819d5e0e7251`
+on 1 December 2026, plus the test/documentation changes in the accompanying PR.
+This describes the [implemented product contract](product.md), not a deployed
+revision or the contents of an already published SDK. The PR records the exact
+verification SHA and outcomes under the [hardening verification contract](hardening-verification.md).
+Hosted rollout, npm publication and historical client records remain separate.
 
 ## Implemented foundation
 
@@ -26,21 +31,21 @@ funnel, and release associations do not establish causality.
 
 ## Explicit deferrals and limitations
 
-- Cursor is the primary supported MCP client. The maintainer verified its
-  Staging connection with real MCP calls against application data (reported
-  17 November 2026). Full cross-version and cross-client lifecycle certification
-  and the client showcase remain deferred. Reference HTTP/Codex evidence is not
-  proof of compatibility with every commercial client. Use each compatibility
-  document's exact tested versions and limitations.
+- Historical client records describe only their stated versions and revisions.
+  They do not certify every current commercial client. Automated HTTP, OAuth,
+  SDK consumer and local host fixtures are the hardening acceptance path;
+  manual editor sessions or external pilots are not acceptance gates.
 - Broad whole-product accessibility, assistive-technology, reduced-motion and
   design acceptance is deferred. Targeted browser checks do not certify the
   entire product. Concrete functional/accessibility bugs remain actionable.
-- Hosted capture admission and cleanup are not enabled merely by source support.
-  Physical expiry needs approved cadence, monitoring, missed-run recovery and
-  environment-specific evidence. Exported copies cannot be recalled.
+- Installed bound-observation acceptance enforces namespace and decoded event-byte
+  limits. Collection rate, overhead and retention settings are declared budgets,
+  not per-installation runtime limiters or physical expiry guarantees. Scheduled
+  cleanup requires separate approved operations and environment evidence.
+  Exported copies cannot be recalled. [Enforcement boundaries](runtime-memory.md#repository-and-environment-installation-under-policy)
 - Source permission and lifecycle tests do not establish a completed hosted
   rollout, privacy/legal acceptance, backup restore or incident rehearsal.
-- Optional MFA and shorter retention controls are not required 1.0 capabilities.
+- Optional MFA is not part of this implemented foundation.
 
 ## Operational follow-ups
 
@@ -50,14 +55,14 @@ and [release](./releases.md) workflows. Preserve separate approval for hosted
 operations and every npm publish.
 
 Remaining records include email plan/quota/cost and bounce/complaint monitoring;
-operator/privacy disclosures and rights/incident/backup procedures; continued environment-specific
-Cursor sign-in checks after server changes; and capture/cleanup
-operating cadence. MCP itself is no longer behind an environment flag.
+operator/privacy disclosures and rights/incident/backup procedures; and approved
+physical retention operations. These are separate operational records, not new
+manual editor acceptance gates. MCP itself is not behind an environment flag.
 
 ## More recent implemented work
 
-- Agent-guided setup serves compiled SDK examples and reads the first stored run through the existing MCP connection. A loopback Codex client exercised delegated reads. Repository installation and stored-evidence repair are implemented as described below. [Served guide](../apps/server/src/instrumentation-guide.ts)
-- Reviewed process definitions and candidate review distinguish source suggestions from recorded examples. The Studio gap handoff can prepare an SDK patch brief. It needs a durable mapping to the artifact that ran. [Definitions](definition-imports.md)
+- Agent-guided setup preserves the quick ingestion check, then walks through a generated deployment callback and a versioned question with expected, look-alike and missing-link cases. The packed consumer compiles the generated helper; the persisted fixture verifies the first authorized change read. Successful disposable readback is fixture readiness. [Served guide](../apps/server/src/instrumentation-guide.ts)
+- Code-owned result definitions and artifact mappings distinguish source suggestions from recorded examples. Retired Studio analytics and handoff presentation are not current destinations. [Definitions](definition-imports.md)
 - A local compatibility probe compared explicit operation, selected dependency signals and trace references. The explicit operation already explained the primary provider failure. General automatic collection remains unshipped. [Probe results](sdk/capture-compatibility-probe.md)
 
 ## Runtime context for coding agents
@@ -103,12 +108,26 @@ repository instruction for the team to apply through its review workflow.
 
 ## Persisted loop
 
-The [two-session fixture](../apps/server/test/http/two-session-loop.test.ts) is the deterministic loop. It is a fixture, not production traffic. The first session gets `opened` from the local repository adapter, receives a repair for a missing confirmation link from stored evidence, and reads the linked, other-change and unlinked confirmations back from PostgreSQL. A second runtime, sharing only the stored project, retrieves the supporting case, the contrary case and the applicable reviewed lesson. The same read after the grant is revoked returns no case body, citation or lesson statement. Release evaluation and coverage in that test reject a caller-supplied resolution.
+The [two-session fixture](../apps/server/test/http/two-session-loop.test.ts) is the deterministic loop. It is a fixture, not production traffic. The first session gets `opened` from the local repository adapter, receives a repair for a missing confirmation link from stored evidence, and reads the linked, other-change and unlinked confirmations back from PostgreSQL. A second invocation receives a serialized scope/grant handoff and retrieves the supporting case, contrary case and applicable reviewed lesson from stored evidence, without a case transcript. Authorized pinned references become opaque synthetic inputs to the [ordinary payment regression](../apps/sample-payments/test/confirmation-link.test.ts). Both candidate implementations pass the happy path; the intended linked implementation passes the complete contract and the unsafe unlinked alternative fails on the recovered contrary case. Expected outcomes come from application intent, not the classifier or historical frequency. The same read after the grant is revoked returns no case body, citation or lesson statement. Release evaluation and coverage in that test reject a caller-supplied resolution.
 
 The [warehouse rules unit](../packages/core/test/independent-lifecycle.test.ts) checks pure coverage, maintenance, repair and review rules. Release assessment is tested through the API-owned stored-evidence path; the warehouse orchestration is test-only. It does not install a repository, persist a run or start a second session.
 
-A manual second coding-agent session against the [sample payments application](../apps/sample-payments/README.md) is recorded separately. It is not an automated pass and it is not production evidence.
+Historical manual sample-payment records remain separate. This acceptance uses no live traffic, external pilot or manual editor. Two fixture invocations are not a claim that two commercial coding clients were exercised.
 
 `discover_boundaries` is implemented. It reconciles supplied source registrations with stored receipts and an optional inventory. Studio exposes connections and policy, the evidence inspector, and coverage exceptions. Insights, overview and attention routes redirect to coverage. Retired saved/shared/capture object selectors return not found. See [the product surfaces](product.md) and [coverage](runtime-memory.md).
 
 The unused saved/shared investigation, captured-evidence and business-reader products, their API routers and database tables are removed by [ADR 0022](decisions/0022-retire-unused-evidence-products.md). Their former feature suites are replaced by retirement/migration regression tests; current authority and agent-loop suites remain.
+
+## Source and package cleanup
+
+Saved/shared investigations, captured-evidence objects, business-reader admission
+and their tables are retired; current run/citation reads still use the viewer's
+authority. Unused Studio analytics/journey/process-health surfaces are removed.
+Synthetic warehouse orchestration is test-only. The older caller-labelled pure
+release evaluator and auth dependency proposal metadata are removed.
+[Core export and next-release disposition](sdk/core-exports.md)
+
+Infrastructure has an independent credential-free typecheck/mock gate. The SDK
+publication workflow verifies the exact paired tarballs and automated consumer
+before either upload. Neither gate authorizes infrastructure mutation or npm
+publication. [Verification commands and evidence boundaries](hardening-verification.md)

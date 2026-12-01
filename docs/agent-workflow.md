@@ -41,11 +41,11 @@ For **self-service booking rescheduling**, the human specifies when the old slot
 
 ## Existing application onboarding
 
-1. The owner connects the repository and environment, selects read grants, approves field/retention/cost policy and binds secrets outside source and chat. The installation prepares a normal PR. Account consent and changes of collection authority are human decisions.
+1. The owner connects the repository and environment, selects read grants, approves field/retention/cost policy and binds secrets outside source and chat. The installation returns a deterministic bootstrap plan with `pr-not-opened`; the team applies it through a normal PR. Automatic GitHub writes remain disabled until repository authority is verified. Account consent and changes of collection authority are human decisions.
 2. The agent inventories routes, handlers, registries, cron jobs, workers, queue producers/consumers, tests, external integrations, domain events and existing hooks. It compares these with independent deployed inventory and artifact identity. Show unsupported languages, dynamic/generated routes and missing deployment metadata.
 3. Rank work by consequence of a wrong change, frequency of change, existing activity and unanswered questions. Exercise one vertical slice across a request, worker and downstream acknowledgment. Keep the remainder of the estate visible. Reuse authorized historical evidence only when source, semantics and population can be established.
 4. Use existing domain events first. Reuse permitted OpenTelemetry or framework metadata around HTTP, jobs, databases and external APIs when it adds useful context. An agent adds semantic observations at consequential boundaries that technical hooks cannot establish. Keep details such as raw SQL and request bodies outside the default policy.
-5. The installation PR includes a compact source manifest, allowlisted observation changes, an agent planning instruction, CI verification, delivery budgets and a representative case plus counterexample. A human reviews and merges once. A collector outage must preserve application results and error identity.
+5. Use the returned runtime helper, manifest builder, marked instructions and fixture-scope metadata as the starting point. The agent adds the reviewed source probes, question declaration, executable CI fixture and counterexample to the normal PR; plan-only output does not create that test. Review fields and declared budgets before merge. A collector outage must preserve application results and error identity.
 6. Read back evidence on a disposable test or staging run, then wait for matching deployed traffic. Flag unsupported integrations, ambiguous domain meaning and inaccessible sources explicitly. Move to the next consequential slice. Reconcile discovery and repair mappings whenever code or deployments change.
 
 **Available path today.** The repository bootstrap adds a Cursor rule for the
@@ -58,3 +58,15 @@ reopens the citation and checks stored cases for accepted deployment receipts
 and windows. A docs-only change, skipped or failed read, denied grant or
 unsupported host supplies no production fact.
 [Repository installation](runtime-memory.md#repository-and-environment-installation-under-policy)
+
+## Automated hardening evidence
+
+The two-session fixture recovers a supporting case, a contrary case and a reviewed
+lesson using only the serialized scope/grant handoff. Its pinned, authorized
+references provide opaque synthetic inputs to the sample payment application's
+ordinary regression contract. Intent fixes the expected outcomes: the original
+change may be confirmed; another change must remain pending. The unsafe
+happy-path-only implementation fails that same test. Revocation then hides both
+pinned cases and the lesson. This proves the Memory → Experience → Judgment
+handoff at a synthetic test boundary, not production behavior or vendor-client
+certification. [Verification contract](hardening-verification.md)

@@ -623,3 +623,16 @@ the start and exclude the end. The authorized read uses server time for maturity
 and support expiry. The version 2 `observedAt` field remains accepted for
 compatibility, while its caller-supplied value cannot advance maturity or extend
 support. Pure fixture evaluation takes its explicit test clock.
+
+## Hardening acceptance evidence
+
+The persisted loop links the question's ordinary regression path to the sample
+payment test. The next invocation reopens supporting and contrary citations under
+its current grant, uses their scoped references as opaque synthetic application
+IDs, and runs that same application contract against the intended implementation
+and an unsafe alternative. Both pass the happy path; only the intended one keeps
+the different change pending. The expected result comes from application intent.
+The reviewed lesson survives in the accepted manifest until the read grant is
+revoked; the same pinned handles then return no case or lesson. See
+[verification and evidence boundaries](hardening-verification.md). This is fixture
+readiness and regression evidence, not observed production answerability.

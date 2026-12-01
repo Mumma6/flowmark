@@ -59,6 +59,9 @@ import {
   createRuntimeObservationEmitter,
 } from "../../../../packages/sdk/src/index.js"
 import { confirmPayment } from "../../../sample-payments/src/confirm.js"
+import { decideLinked } from "../../../sample-payments/src/confirm-linked.js"
+import { decideUnlinked } from "../../../sample-payments/src/confirm-unlinked.js"
+import { assertConfirmationContract } from "../../../sample-payments/test/fixtures/confirmation-contract.js"
 import { createSampleFlowmark } from "../../../sample-payments/src/flowmark.js"
 import { createProvider } from "../../../sample-payments/src/provider.js"
 import { openStore } from "../../../sample-payments/src/store.js"
@@ -78,7 +81,7 @@ const resourceUrl = `${origin}/mcp`
 const symbol = "confirm"
 const sourcePath = "src/confirm.ts"
 const lessonId = "confirm-original-change"
-const lessonTest = "test/confirmation-link.test.ts"
+const lessonTest = "apps/sample-payments/test/confirmation-link.test.ts"
 const attemptValue = "fixture-attempt"
 const otherValue = "fixture-other-change"
 
@@ -165,7 +168,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           if (opened.status !== "exact") {
             throw new Error("Pinned fixture evidence must be exact")
           }
-          expect(opened.probe.deploymentId).toBe(handoff.reviewedDeploymentId)
+          expect(opened.probe).toMatchObject({
+            bindingId: handoff.bindingId,
+            deploymentId: handoff.reviewedDeploymentId,
+            artifactDigest: handoff.reviewedDigest,
+          })
+          expect(opened.revision).toBe(handoff.reviewedRevision)
           expect(opened.examples.length).toBeGreaterThan(0)
           expect(opened.examples[0]?.events.length).toBeGreaterThan(0)
           // The same handle reopens the same pinned event set before revocation.
@@ -178,6 +186,57 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           return opened
         }),
       )
+      // Recover case equality from authorized pinned evidence. The expected
+      // outcomes come from the application's intent, not from observed frequency.
+      // Opaque scoped digests become synthetic application IDs inside this test.
+      const recovered = Array.map(pinned, (opened) => {
+        const digestAt = (probeId: string) => {
+          const references = Array.flatMap(
+            opened.examples[0]!.events,
+            (event) => {
+              const observation = event.runtimeObservation.observation
+              return observation.kind === "observation" &&
+                observation.probe?.probeId === probeId
+                ? Array.filter(
+                    observation.references,
+                    (reference) =>
+                      reference.kind === "change" &&
+                      reference.namespace === confirmation.changeNamespace,
+                  )
+                : []
+            },
+          )
+          expect(references).toHaveLength(1)
+          return references[0]!.digest
+        }
+        return {
+          changeId: digestAt(confirmation.attemptProbe),
+          ack: {
+            kind: "acknowledged" as const,
+            changeId: digestAt(confirmation.confirmationProbe),
+          },
+        }
+      })
+      const regressionCases = {
+        sameChange: recovered[0]!,
+        differentChange: recovered[1]!,
+      }
+      expect(
+        decideUnlinked(
+          regressionCases.sameChange.changeId,
+          regressionCases.sameChange.ack,
+        ).status,
+      ).toBe("confirmed")
+      assertConfirmationContract(decideLinked, regressionCases)
+      expect(() =>
+        assertConfirmationContract(decideUnlinked, regressionCases),
+      ).toThrow("Another change cannot confirm the original")
+      expect(
+        await readFile(
+          new URL(`../../../../${lessonTest}`, import.meta.url),
+          "utf8",
+        ),
+      ).toContain("assertConfirmationContract")
       await rejectCallerResolutions(
         handoff,
         new URL(seen.supportingCitation).hash.slice(1),
