@@ -1199,10 +1199,13 @@ const rejectCallerResolutions = async (
           distinction: "different-change",
         }),
       ],
-      counterexample: expect.objectContaining({
-        deploymentId: handoff.reviewedDeploymentId,
-        distinction: "different-change",
+      counterexample: null,
+      claim: expect.objectContaining({
+        verdict: "no-violation",
+        reason: "different-change",
+        next: "investigate",
       }),
+      nextAction: "investigate",
       follow: {
         questionId: confirmation.id,
         questionRevision: confirmation.revision,

@@ -226,6 +226,7 @@ export {
   classifyQuestionDistinction,
   questionRecommendedAction,
 } from "./features/workflows/rules/assess-question-fixture.js"
+export type { ClaimAssessment } from "./features/workflows/rules/claim-relation.js"
 export {
   selectQuestionEvidence,
   type QuestionEvidenceSelection,

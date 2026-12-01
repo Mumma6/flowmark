@@ -103,9 +103,10 @@ describe("citation context", () => {
           {
             id: "confirmation",
             status: "stale",
-            staleReason: "contrary-case",
+            staleReason: "behavior-revision-changed",
             statement,
             test: "confirmation.test.ts",
+            challengedAssumption: null,
           },
         ],
       }),
@@ -113,8 +114,26 @@ describe("citation context", () => {
     expect(view).toContain("reported-current")
     expect(view).toContain("diff-affected")
     expect(view).toContain("The serving interval remains unknown.")
-    expect(view).toContain("contrary-case")
+    expect(view).toContain("behavior-revision-changed")
     expect(view).not.toContain(statement)
+    const assumption = "A later confirmation identifies the original change."
+    const applicable = renderToStaticMarkup(
+      createElement(RuntimeCitationContext, {
+        revisionClasses: ["reported-current"],
+        lessons: [
+          {
+            id: "confirmation",
+            status: "reviewed-constraint",
+            staleReason: null,
+            statement,
+            test: "confirmation.test.ts",
+            challengedAssumption: assumption,
+          },
+        ],
+      }),
+    )
+    expect(applicable).toContain(statement)
+    expect(applicable).toContain(assumption)
     expect(
       renderToStaticMarkup(
         createElement(RuntimeCitationContext, {

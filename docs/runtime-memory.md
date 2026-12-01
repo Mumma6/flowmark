@@ -409,11 +409,15 @@ revisions and uncertain source mappings carry no active statement. A case
 citation can carry the lesson ids without embedding the statements.
 
 An accepted receipt can make a lesson stale by declaring a different behavior
-or a higher revision of its question. Flowmark also checks newer receipts for a
-stored contrary case using the reviewed question. The check samples retained
+or a higher revision of its question. A later different-change case stays
+citable and names the assumption it challenges. It leaves the applicable
+matching-change instruction available. Existing probes attest whether two
+changes match. They do not record a retry or a settlement, so a mismatch can
+justify investigation and is not a violation. A completed run or missing
+handling evidence likewise yields no violation. The check samples retained
 evidence within receipt and execution scan limits, independently of the
-requested examples window. A stale response includes the reason and an authorized citation when a contrary
-case was found. Quiet traffic gives no new reason to change the reviewed state.
+requested examples window. Quiet traffic gives no new reason to change the
+reviewed state.
 An explicitly selected older receipt is historical. Cases and lesson citations
 keep their existing authorization and retention boundaries.
 
@@ -583,10 +587,13 @@ cannot unlock release case selection. Obtain a new question-case citation for
 release review. Question provenance remains internal and is not added to the
 Studio response. Expiry, erasure and revocation still govern every reopening.
 
-Supporting and contrary cases come from the stored predicate observations on
-each selected emitting artifact. A completed run can still contradict the
-guarantee. The result highlights a contrary after case even when the population
-is unknown. This read returns examples and withholds the rate because it cannot
+Supporting and different-change cases come from the stored predicate
+observations on each selected emitting artifact. A different-change case, a
+completed run, or missing handling evidence does not contradict the guarantee.
+An identity mismatch can ask for investigation. A violation requires a separate
+observation of the prohibited handling, which these probes do not record. The
+result keeps the different-change case visible even when the population is
+unknown. This read returns examples and withholds the rate because it cannot
 establish an independent compatible population. A window can also be waiting
 for maturity or use incompatible behavior revisions. The result makes no
 causal claim. Version 1 caller cases, business labels and citation states are
