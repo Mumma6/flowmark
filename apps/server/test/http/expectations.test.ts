@@ -910,7 +910,10 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           startedAfter: "2020-01-01T00:00:00Z",
         }),
       ).rejects.toMatchObject({ code: "BAD_REQUEST" })
-    }, 20000)
+      // This fixture makes 31 sequential authorized HTTP writes plus cohort reads.
+      // Its purpose is denominator correctness, not a 20-second latency budget
+      // on shared CI runners. Keep all requests/assertions and a finite timeout.
+    }, 60000)
 
     it("removes owned expectation identifiers with expired canonical evidence without touching the run terminal", async () => {
       await start("retention")
