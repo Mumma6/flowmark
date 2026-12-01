@@ -369,6 +369,86 @@ try {
       )
     }),
   )
+  // Exercise bootstrap output against the packed public packages, not source aliases.
+  const { buildNodeBootstrapPrPlan, createArtifactManifest } = await import(
+    join(consumer, "node_modules/@flowmarkdev/core/dist/index.js")
+  )
+  const bootstrap = buildNodeBootstrapPrPlan({
+    projectId: "00000000-0000-4000-8000-000000000001",
+    installationId: "00000000-0000-4000-8000-000000000002",
+    bindingId: "00000000-0000-4000-8000-000000000003",
+    repository: "example/payments",
+    service: "receipt-worker",
+    environment: "fixture",
+    policy: {
+      allowedNamespaces: [{ kind: "change", namespace: "payment.request" }],
+      retentionDays: 30,
+      maxEventBytes: 16_384,
+      maxOverheadMs: 10,
+      maxEventsPerMinute: 600,
+      allowRawPayloads: false,
+    },
+    coldStartStatus: "pending-deployment-receipt",
+    apiOrigin: runtimeEnv.FLOWMARK_API_URL,
+    mcpOrigin: `${runtimeEnv.FLOWMARK_API_URL}/mcp`,
+  })
+  for (const file of bootstrap.files) {
+    await mkdir(join(consumer, file.path, ".."), { recursive: true })
+    await writeFile(join(consumer, file.path), file.content)
+  }
+  await mkdir(join(consumer, ".flowmark/questions"), { recursive: true })
+  await cp(
+    join(root, "examples/questions/later-confirmation.json"),
+    join(consumer, ".flowmark/questions/confirmation.json"),
+  )
+  const bootstrapProbes = [
+    {
+      probeId: "payment.attempt",
+      behaviorId: "payment.receipt",
+      behaviorRevision: "1",
+      location: { kind: "source", path: "src/confirm.ts", symbol: "confirm" },
+    },
+  ]
+  await writeFile(
+    join(consumer, "probes.json"),
+    JSON.stringify(bootstrapProbes),
+  )
+  const manifestArgs = [
+    "scripts/flowmark-manifest.mjs",
+    "node-script.mjs",
+    "probes.json",
+    "a".repeat(40),
+  ]
+  await assert.rejects(
+    run(process.execPath, manifestArgs, consumer),
+    /deployment-id/,
+  )
+  const callback = JSON.parse(
+    await run(
+      process.execPath,
+      [...manifestArgs, "fixture-generated"],
+      consumer,
+    ),
+  )
+  assert.equal(callback.deploymentId, "fixture-generated")
+  assert.equal(callback.bindingId, "00000000-0000-4000-8000-000000000003")
+  assert.deepEqual(createArtifactManifest(callback.manifest), callback.manifest)
+  assert.deepEqual(callback.manifest.questionRevisions, [
+    { id: "payments.confirmation-for-attempt", revision: 1 },
+  ])
+  assert.equal(
+    JSON.parse(
+      await readFile(
+        join(consumer, ".flowmark/bootstrap-fixture.json"),
+        "utf8",
+      ),
+    ).label,
+    "fixture-readiness",
+  )
+  console.log(
+    "PASS generated bootstrap manifest requires deployment identity and validates packed declarations",
+  )
+
   // Compile the actual served guide with a stand-in for the existing job.
   const guideDirectory = "guide"
   await mkdir(join(consumer, guideDirectory))
@@ -409,6 +489,7 @@ return Response.json(result)
       "--target",
       "ES2022",
       "public-types.ts",
+      "src/flowmark/runtime-memory.ts",
       `${guideDirectory}/route.ts`,
       `${guideDirectory}/script.ts`,
     ],

@@ -67,6 +67,47 @@ Pass the server client's [`deployment` option](/docs/reference/create-flowmark#d
 when you have the project binding, accepted deployment receipt and matching
 artifact probe. Ordinary workflow starts can then report the emitting deployment.
 
+## Verify a first bound question
+
+Ingestion is the first check. It does not show that an agent can distinguish the
+cases a change needs to preserve. After repository installation, review one
+versioned question in `.flowmark/questions/` and map its probes to source.
+For a later payment confirmation, test the original change, a different change
+and a confirmation without a reference. Use the approved change namespace and
+an executable disposable fixture.
+
+The generated `.flowmark/bootstrap-fixture.json` records scope and pending work;
+it is not an automated test. First confirm that the installed SDK supports the
+generated observation and manifest APIs. Generate a complete deployment callback:
+
+```bash
+node scripts/flowmark-manifest.mjs <built-artifact> <probes.json> <git-sha> <deployment-id>
+```
+
+Send its `bindingId`, `deploymentId` and `manifest` to `POST /v1/deployments` with
+the deployment token. The script hashes the artifact as a stream and includes
+checked-in question revisions. Match the runtime deployment ID, artifact digest
+to the accepted receipt; the helper fixes the installation environment. Use the generated
+`createServiceObservationEmitter` at each declared probe; drain SDK delivery.
+
+A separate diagnostic reader calls the HTTP procedures
+`repositoryInstallation.verifyDisposableReadback` with the reviewed semantic
+reference, then `run.questionReadiness` with all three persisted cases. Require
+`verified`; missing bindings, wrong references or missing grants cannot pass.
+These procedures are not MCP tool names.
+
+Then use MCP `context_for_change` with version 1, the project, repository,
+environment, tested revision, source files or symbols, bounded UTC start/end
+and the same question declaration. Require same-change and different-change
+cases with citations. Report **fixture readiness**, not observed production
+behavior. The [question contract](https://github.com/Mumma6/flowmark/blob/staging/docs/runtime-memory.md#check-a-repository-owned-runtime-question)
+describes the complete declaration and readback inputs.
+
+When the repository writer is unconfigured, plan-only output creates no files,
+branch, PR, receipt or read grant. Apply the reviewed plan through the normal PR
+process and provision ingestion, attestation and delegated reading separately.
+Keep their credentials outside source and chat.
+
 ## Use a coding agent
 
 Choose **Set up with a coding agent** in Studio and copy the setup prompt into a

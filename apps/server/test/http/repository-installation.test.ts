@@ -942,6 +942,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         return
       }
       expect(prepared.installation.bootstrapPr).toBeNull()
+      expect(prepared.plan.body).toContain(
+        "plan-only output does not create files",
+      )
+      expect(prepared.plan.body).toContain(
+        "provision each credential separately",
+      )
       expect(prepared.plan.files.length).toBeGreaterThan(0)
       expect(
         prepared.plan.files
