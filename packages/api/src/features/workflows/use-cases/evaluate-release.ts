@@ -126,6 +126,13 @@ export const evaluateReleaseChange = Effect.fn("evaluateReleaseChange")(
       claim: null,
       rate: null,
       causalClaim: false as const,
+      experienceReassessment: {
+        status: "unsupported" as "unsupported" | "look-alike" | "investigate",
+        claim: question.predicate,
+        proposal: null,
+        missingEvidence:
+          "Observed prohibited handling or an independent application test is required to challenge the recommendation.",
+      },
       follow,
     }
     if (!input.citationHandle) {
@@ -313,6 +320,14 @@ export const evaluateReleaseChange = Effect.fn("evaluateReleaseChange")(
         Option.isSome(violated) || Option.isSome(challenged)
           ? ("investigate" as const)
           : ("none" as const),
+      experienceReassessment: {
+        ...empty.experienceReassessment,
+        status: Option.isSome(violated)
+          ? ("investigate" as const)
+          : Option.isSome(challenged)
+            ? ("look-alike" as const)
+            : ("unsupported" as const),
+      },
       receiptCohort,
       revisionClassNote: revisionClassNote(recent.truncated),
       selectionTruncated,
