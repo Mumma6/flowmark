@@ -322,3 +322,8 @@ export {
   type ChangeEvidenceInput,
   type ChangeEvidenceResult,
 } from "./features/workflows/use-cases/context-for-change.js"
+
+export {
+  reassessRepositoryExperience,
+  ExperienceReassessmentSchema,
+} from "./features/workflows/rules/reassess-experience.js"
