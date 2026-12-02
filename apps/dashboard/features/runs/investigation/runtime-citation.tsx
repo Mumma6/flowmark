@@ -10,6 +10,35 @@ import { DataState } from "../../shared/dashboard-components"
 import { authClient } from "../../auth/auth-client"
 import { isAuthorizationFailure } from "../../auth/session-recovery"
 
+export function CitationExampleSummary({
+  selection,
+  relationship,
+}: {
+  readonly selection: string
+  readonly relationship?: {
+    readonly basis: "pinned" | "fresh"
+    readonly explanation: string
+    readonly roles: readonly string[]
+  } | null
+}) {
+  return (
+    <div>
+      <h3>
+        {relationship ? "Pinned question case" : `${selection} execution`}
+      </h3>
+      {relationship?.basis === "fresh" ? (
+        <p>This is a fresh selection, not the original pinned sample.</p>
+      ) : null}
+      {relationship ? (
+        <>
+          <p>{relationship.explanation}</p>
+          <p>Probe roles: {relationship.roles.join(", ")}</p>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
 type ExactCitation = Extract<
   inferRouterOutputs<AppRouter>["run"]["citation"],
   { status: "exact" }
@@ -160,11 +189,19 @@ export function RuntimeCitation() {
             revisionClasses={result.revisionClasses}
             lessons={result.lessons}
           />
+          {result.limitations?.map((limitation) => (
+            <p key={limitation} className="text-sm text-muted-foreground">
+              {limitation}
+            </p>
+          ))}
           {result.examples.map((example) => (
             <Card key={example.runId}>
               <CardHeader>
-                <CardTitle className="capitalize">
-                  {example.selection} execution
+                <CardTitle className="text-base font-medium">
+                  <CitationExampleSummary
+                    selection={example.selection}
+                    relationship={example.relationship}
+                  />
                 </CardTitle>
               </CardHeader>
               <CardContent className="grid gap-3 text-sm">

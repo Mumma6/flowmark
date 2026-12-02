@@ -490,8 +490,102 @@ describe("release citation provenance", () => {
         expect(studio.status).toBe("exact")
         expect(studio).not.toHaveProperty("question")
         expect(JSON.stringify(studio)).not.toContain("hmac-sha256:")
+        expect(JSON.stringify(studio)).not.toContain(question.text)
+        if (handle === f.handle) {
+          expect(studio.status).toBe("exact")
+          if (studio.status !== "exact") {
+            return
+          }
+          expect(studio).toMatchObject({
+            limitations: [
+              "This is the original pinned selection, not a fresh sample.",
+            ],
+            examples: [
+              {
+                relationship: {
+                  basis: "pinned",
+                  distinction: "same-change",
+                  roles: ["attempt", "confirmation"],
+                },
+              },
+            ],
+          })
+          expect(studio.examples[0]?.relationship?.explanation).toContain(
+            "same change",
+          )
+          expect(studio.examples[0]?.relationship?.explanation).not.toContain(
+            question.text,
+          )
+        } else {
+          expect(studio.status).toBe("exact")
+          if (studio.status !== "exact") {
+            return
+          }
+          expect(studio.examples[0]?.relationship).toBeNull()
+          expect(studio).not.toHaveProperty("limitations")
+        }
       }),
     )
+    const different = f.runs.find(
+      (run) => run.distinction === "different-change",
+    )
+    expect(different).toBeTruthy()
+    const differentHandle = sealQuestionCaseCitation(
+      secret,
+      projectId,
+      question,
+      {
+        deployment: different!.mapping,
+        selection: {
+          eligibleRuns: 1,
+          examinedRuns: 1,
+          recentSampleSize: 4,
+          contraryBeyondRecentSample: false,
+          scanLimit: 100,
+          truncated: false,
+        },
+      },
+      window,
+      {
+        runId: different!.id,
+        startedAt: different!.startedAt,
+        status: "Completed",
+        outcome: null,
+        distinction: "different-change",
+        reason: "fixture",
+        eventIds: different!.events.map((event) => event.id),
+        examinedRank: 1,
+      },
+      { revisionClasses: ["reported-current"], behaviorClaim: null },
+    )
+    const contrasted = await f.run(
+      resolveRuntimeCitation("fixture-reader", secret, differentHandle),
+    )
+    expect(contrasted.status).toBe("exact")
+    if (contrasted.status !== "exact") {
+      return
+    }
+    expect(contrasted.examples[0]?.relationship).toMatchObject({
+      distinction: "different-change",
+      basis: "pinned",
+    })
+    expect(contrasted.examples[0]?.relationship?.explanation).toContain(
+      "different change",
+    )
+    expect(JSON.stringify(contrasted)).not.toContain(question.text)
+    const expired = await f.run(
+      resolveRuntimeCitation(
+        "fixture-reader",
+        secret,
+        sealRuntimeCitation(secret, {
+          ...f.selection,
+          asOf: Date.now() - 86_400_001,
+          question: { version: 1, evidence: question },
+        }),
+      ),
+    )
+    expect(expired).toEqual({ status: "expired-or-invalid" })
+    expect(JSON.stringify(expired)).not.toContain("pinned")
     await Promise.all(
       Array.map([legacy, ordinary], async (citationHandle) =>
         expect(await f.evaluate({ citationHandle })).toMatchObject({

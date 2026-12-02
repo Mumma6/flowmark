@@ -6,7 +6,10 @@ import {
   storedPullRequest,
 } from "../features/coverage-exceptions/coverage-destination"
 import { CoverageRows } from "../features/coverage-exceptions/coverage-page"
-import { RuntimeCitationContext } from "../features/runs/investigation/runtime-citation"
+import {
+  CitationExampleSummary,
+  RuntimeCitationContext,
+} from "../features/runs/investigation/runtime-citation"
 
 const pullRequest = {
   url: "https://github.com/example/bookings/pull/14",
@@ -141,5 +144,64 @@ describe("citation context", () => {
         }),
       ),
     ).not.toContain("Reviewed lessons")
+  })
+})
+
+describe("citation relationship", () => {
+  const render = (
+    relationship: {
+      basis: "pinned" | "fresh"
+      explanation: string
+      roles: readonly string[]
+    } | null,
+    selection = "contrasting",
+  ) =>
+    renderToStaticMarkup(
+      createElement(CitationExampleSummary, { selection, relationship }),
+    )
+
+  it("renders different truthful explanations and keeps a generic run ordinary", () => {
+    const matching = render(
+      {
+        basis: "pinned",
+        explanation:
+          "The pinned attempt and confirmation refer to the same change. This is the original pinned selection, not a fresh sample.",
+        roles: ["attempt", "confirmation"],
+      },
+      "representative",
+    )
+    const different = render({
+      basis: "pinned",
+      explanation:
+        "The pinned confirmation refers to a different change than the attempt. This is the original pinned selection, not a fresh sample.",
+      roles: ["attempt", "confirmation"],
+    })
+    expect(matching).toContain("same change")
+    expect(different).toContain("different change")
+    expect(matching).not.toContain("different change")
+    expect(render(null)).toBe(
+      renderToStaticMarkup(
+        createElement(CitationExampleSummary, {
+          selection: "contrasting",
+          relationship: null,
+        }),
+      ),
+    )
+    expect(render(null)).toContain("contrasting execution")
+    expect(render(null)).not.toContain("Pinned question case")
+  })
+
+  it("labels a fresh selection separately and hides nothing protected in the copy", () => {
+    const fresh = render({
+      basis: "fresh",
+      explanation:
+        "The pinned confirmation refers to a different change than the attempt.",
+      roles: ["attempt", "confirmation"],
+    })
+    expect(fresh).toContain(
+      "This is a fresh selection, not the original pinned sample.",
+    )
+    expect(fresh).not.toContain("hmac-sha256:")
+    expect(fresh).not.toContain("Did the later")
   })
 })
