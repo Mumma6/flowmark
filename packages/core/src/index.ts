@@ -153,3 +153,9 @@ export {
   evaluateExperienceApplicability,
   type ExperienceApplicabilityInput,
 } from "./experience-applicability.js"
+
+export {
+  rankDecisionMatches,
+  type DecisionChangeAnchors,
+  type DecisionMatchCandidate,
+} from "./decision-matching.js"

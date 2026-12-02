@@ -62,6 +62,12 @@ The API's `readDeployedExperiences` checks the current project reader and select
 
 The response carries up to 32 logical experience revisions with the deployment ID, artifact and manifest digests, source revision and receipt time for each carrier. Repeated deployments of the same revision share an entry. Split deployments and rollbacks keep their receipt identities. A receipt with no experience, a requested receipt that could not be joined, either bound being reached, and conflicting content for one logical revision are reported as limitations. Conflicting revisions are omitted. Receipt time orders the read and gives no serving interval. The response carries only manifest projection and receipt provenance. Applicability, advice and drilldowns are separate from this read.
 
+## Decision matching
+
+Core ranks reviewed decision cues against the current repository, affected behavior, alternatives and known provider or contract. The same candidate shape accepts cues from repository and authorized hosted projections. A receipt that supplies only an identity and digest cannot supply decision cues. In the API, a resolved path, rename or symbol can establish the affected behavior without requiring that the current patch touch the original experience file.
+
+A shared choice requires an exact decision anchor or independent cues for two alternatives and the same affected behavior. Missing scope or a single shared alternative can produce a qualified lead. An incompatible contract or lexical similarity alone produces no candidate. Results are capped at five and ties are reported. Matching supplies candidates for an applicability check.
+
 ## Verification and maintenance
 
 The Core applicability evaluator checks a reviewed experience lineage against the revisions selected for a checkout or exact artifacts. Provider, behavior, contract and declared conditions must be established when required. An unknown condition leaves an investigation lead. A challenge to an assumption is reported separately from a finding that contradicts the advice's named interpretation. Verified support is supplied by the owning test, fixture, or authorized evidence read. Expiry and missing fresh traffic remain explicit.
