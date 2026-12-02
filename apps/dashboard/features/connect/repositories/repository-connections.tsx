@@ -19,8 +19,8 @@ import {
   DialogTitle,
   Input,
 } from "@flowmark/ui"
+import { describeCollectionPolicy } from "@flowmarkdev/core"
 import {
-  formatAllowedNamespaces,
   installationColdStartSummary,
   installationStatusBadgeVariant,
   installationStatusLabel,
@@ -254,7 +254,7 @@ export function RepositoryConnections() {
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="grid gap-1">
                 <span className="font-medium text-foreground">
-                  Retention (days, 1–90)
+                  Retention days (declared, not physical cleanup)
                 </span>
                 <Input
                   name="retentionDays"
@@ -270,7 +270,7 @@ export function RepositoryConnections() {
               </label>
               <label className="grid gap-1">
                 <span className="font-medium text-foreground">
-                  Max overhead (ms, 1–100)
+                  Overhead estimate ms (declared, not enforced)
                 </span>
                 <Input
                   name="maxOverheadMs"
@@ -286,7 +286,7 @@ export function RepositoryConnections() {
               </label>
               <label className="grid gap-1">
                 <span className="font-medium text-foreground">
-                  Rate budget (events/min)
+                  Rate budget per minute (declared, not enforced)
                 </span>
                 <Input
                   name="maxEventsPerMinute"
@@ -405,17 +405,9 @@ export function RepositoryConnections() {
                   {installationColdStartSummary(installation.coldStartStatus)}
                 </p>
                 <p className="text-muted-foreground">
-                  Policy:{" "}
-                  <span className="text-foreground">
-                    {formatAllowedNamespaces(
-                      installation.policy.allowedNamespaces,
-                    )}
-                  </span>
-                  {" · "}
-                  {installation.policy.retentionDays}d retention{" · "}≤
-                  {installation.policy.maxOverheadMs}ms overhead{" · "}≤
-                  {installation.policy.maxEventsPerMinute}/min · raw payloads
-                  blocked
+                  {describeCollectionPolicy(installation.policy).enforced}{" "}
+                  {describeCollectionPolicy(installation.policy).declared} Raw
+                  payloads blocked.
                 </p>
                 {installation.bootstrapPr ? (
                   <p className="text-muted-foreground">

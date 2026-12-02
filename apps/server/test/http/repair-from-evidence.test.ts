@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { eq } from "drizzle-orm"
 import { Exit } from "effect"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import { Key, proposeObservationRepair, runApi } from "@flowmark/api"
@@ -6,6 +7,7 @@ import confirmation from "../../../../examples/questions/later-confirmation.json
 import {
   createDatabase,
   deploymentBindings,
+  repositoryInstallations,
   projectApiKeys,
   projects,
   workspaces,
@@ -28,6 +30,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
     const readKey = randomUUID()
     const referenceKey = randomUUID()
     const token = "fmd_" + randomBytes(32).toString("hex")
+    const installationId = randomUUID()
     const deploymentId = "repair-" + randomUUID()
     const artifactDigest = "sha256:" + "e".repeat(64)
     const reader = Key({ header: `Bearer ${readKey}` })
@@ -55,6 +58,26 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         service: confirmation.scope.service,
         environment: "fixture",
         secretHash: createHash("sha256").update(token).digest("hex"),
+      })
+      await db.insert(repositoryInstallations).values({
+        id: installationId,
+        projectId,
+        bindingId,
+        host: "github",
+        runtime: "node",
+        repository: confirmation.scope.repository,
+        service: confirmation.scope.service,
+        environment: "fixture",
+        externalInstallationId: "repair-install",
+        policy: {
+          allowedNamespaces: [{ kind: "change", namespace: "payment.request" }],
+          retentionDays: 30,
+          maxEventBytes: 16_384,
+          maxOverheadMs: 10,
+          maxEventsPerMinute: 600,
+          allowRawPayloads: false,
+        },
+        status: "active",
       })
       const registered = await deployment(
         new Request("http://localhost/v1/deployments", {
@@ -131,7 +154,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
 
     it("reads the stored missing link and proposes the confirmation site", async () => {
       const result = await runApi(
-        proposeObservationRepair(reader, {
+        proposeObservationRepair(reader, projectId, {
           question: confirmation,
           repository: confirmation.scope.repository,
           branch: "feature/confirm-link",
@@ -157,6 +180,74 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           "src/confirm.ts",
           "test/flowmark-payments.confirmation-for-attempt.test.ts",
         ])
+        expect(result.value.explanation).toContain(
+          "Estimated overhead is not an enforced limit",
+        )
+      }
+    })
+
+    it("refuses capture after the owner narrows the namespace and for a foreign binding", async () => {
+      const request = {
+        question: confirmation,
+        repository: confirmation.scope.repository,
+        branch: "feature/confirm-link",
+        access: "authorized" as const,
+        traffic: "fixture-ready" as const,
+        approvedNamespaces: ["payment.request"],
+        reportingSites: ["src/confirm.ts"],
+        maxOverheadMs: 10,
+        attempt: 2,
+        startedAfter: new Date(Date.now() - 60_000).toISOString(),
+        startedBefore: new Date(Date.now() + 60_000).toISOString(),
+        environment: "fixture",
+      }
+      await connection.db
+        .update(repositoryInstallations)
+        .set({
+          policy: {
+            allowedNamespaces: [{ kind: "entity", namespace: "account" }],
+            retentionDays: 30,
+            maxEventBytes: 16_384,
+            maxOverheadMs: 1,
+            maxEventsPerMinute: 10,
+            allowRawPayloads: false,
+          },
+        })
+        .where(eq(repositoryInstallations.id, installationId))
+      const narrowed = await runApi(
+        proposeObservationRepair(reader, projectId, request),
+      )
+      expect(Exit.isSuccess(narrowed)).toBe(true)
+      if (Exit.isSuccess(narrowed)) {
+        expect(narrowed.value).toMatchObject({ remedy: "none", fields: [] })
+      }
+      const foreignBinding = randomUUID()
+      await connection.db.insert(deploymentBindings).values({
+        id: foreignBinding,
+        projectId,
+        repository: confirmation.scope.repository,
+        service: confirmation.scope.service,
+        environment: "foreign",
+        secretHash: createHash("sha256")
+          .update(token + "foreign")
+          .digest("hex"),
+      })
+      await connection.db
+        .update(repositoryInstallations)
+        .set({ bindingId: foreignBinding, environment: "foreign" })
+        .where(eq(repositoryInstallations.id, installationId))
+      const foreign = await runApi(
+        proposeObservationRepair(reader, projectId, {
+          ...request,
+          installationId,
+        }),
+      )
+      expect(Exit.isSuccess(foreign)).toBe(true)
+      if (Exit.isSuccess(foreign)) {
+        expect(foreign.value.explanation).toContain(
+          "does not match the installation",
+        )
+        expect(foreign.value.fields).toEqual([])
       }
     })
   },

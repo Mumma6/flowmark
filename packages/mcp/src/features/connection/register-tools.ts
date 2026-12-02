@@ -12,6 +12,7 @@ import {
 } from "../workflows/discover-boundaries.js"
 import {
   ProposeObservationRepairSchema,
+  proposeObservationRepairDescription,
   proposeObservationRepairForMcp,
 } from "../workflows/propose-observation-repair.js"
 import {
@@ -432,8 +433,7 @@ export const registerFlowmarkTools = (
     "propose_observation_repair",
     {
       title: "Propose observation repair",
-      description:
-        "Version 1. Choose the smallest in-policy repair from the question's stored evidence. A caller-supplied gap is rejected. Denied reads, immature traffic and policy exclusions add no capture. The proposal stays on the caller's branch and never merges itself. Production evidence stays pending.",
+      description: proposeObservationRepairDescription,
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(ProposeObservationRepairSchema)
           .schema as Parameters<typeof fromJsonSchema>[0],

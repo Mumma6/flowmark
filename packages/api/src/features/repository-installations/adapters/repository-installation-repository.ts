@@ -9,6 +9,7 @@ export const RepositoryInstallationRepositoryLive = Layer.effect(
     const store = yield* RepositoryInstallationStore
     return RepositoryInstallationRepository.of({
       list: (...args) => persist(store.list(...args)),
+      listForBinding: (...args) => persist(store.listForBinding(...args)),
       listCoverage: (...args) => persist(store.listCoverage(...args)),
       recordCoverage: (...args) => persist(store.recordCoverage(...args)),
       get: (...args) => persist(store.get(...args)),
