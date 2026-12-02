@@ -58,7 +58,7 @@ or introduce another config/secret system.
 
 ## Install and validate
 
-Requirements: Node.js 22 or newer, pnpm 10.18.1, and Pulumi CLI 3.273.0.
+Requirements: Node.js 22.12 or newer, pnpm 10.18.1, and Pulumi CLI 3.273.0.
 This directory has its own small pnpm workspace and lockfile, outside the
 application workspace and Turbo graph. Generate the local SDK from the exact
 provider versions in `Pulumi.yaml`, then install its separate lockfile:
@@ -79,9 +79,12 @@ pnpm exec eslint infrastructure/*.ts infrastructure/test
 pnpm exec prettier --check infrastructure
 ```
 
-The Pulumi program is a declarative SDK entry point. Resource declarations and
-their dependency graph belong to Pulumi's runtime; they do not run through the
-application's Effect runtime or import application packages.
+The Pulumi program owns resource declarations, `Input`/`Output` dependencies
+and encrypted stack configuration. Use Effect's synchronous modules for configuration
+validation, scope selection and provider data transformations. Vercel environment
+bindings share these rules in `vercel-binding.ts`, and Resend DNS validation runs
+when Pulumi resolves the provider output. Keep secret values in Pulumi
+`Output`s so resource dependencies and secret metadata carry through.
 
 ## Credential-free CI
 

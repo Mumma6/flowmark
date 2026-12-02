@@ -5,7 +5,7 @@
   "main": "index.ts",
   "packageManager": "pnpm@10.18.1",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -15,7 +15,8 @@
     "@pulumi/neon": "file:sdks/neon",
     "@pulumi/pulumi": "3.273.0",
     "@pulumi/resend": "file:sdks/resend",
-    "@pulumiverse/vercel": "5.21.1"
+    "@pulumiverse/vercel": "5.21.1",
+    "effect": "4.1.0"
   },
   "devDependencies": {
     "@types/node": "22.20.5",

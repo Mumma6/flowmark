@@ -1,5 +1,7 @@
 import * as pulumi from "@pulumi/pulumi"
-import * as vercel from "@pulumiverse/vercel"
+import type * as vercel from "@pulumiverse/vercel"
+import { Array } from "effect"
+import { bindingName, registerVercelBinding } from "./vercel-binding"
 
 export const importProductionVercelBindings = (provider: vercel.Provider) => {
   const config = new pulumi.Config()
@@ -35,41 +37,38 @@ export const importProductionVercelBindings = (provider: vercel.Provider) => {
     { app: "Web", key: "NEXT_PUBLIC_FLOWMARK_APP_URL", shared: true },
     { app: "Web", key: "NEXT_PUBLIC_FLOWMARK_DOCS_URL", shared: true },
   ] as const
-  for (const binding of bindings) {
-    if (binding.key === "BETTER_AUTH_SECRET" && !includeAuth) {
-      continue
-    }
-    if (binding.key === "DATABASE_URL" && !includeDatabase) {
-      continue
-    }
-    const name = `${binding.app.toLowerCase()}-production-${binding.key.toLowerCase().replaceAll("_", "-")}`
-    const projectId = config.require(`vercel${binding.app}ProjectId`, {
-      pattern: /^prj_/,
-    })
-    const envId = config.require(`${name}-id`, { minLength: 1 })
-    const sensitive = "secretConfig" in binding
-    const value = sensitive
-      ? config.requireSecret(binding.secretConfig)
-      : config.require(`${name}-value`, { minLength: 1 })
-    const id = `${teamId}/${projectId}/${envId}`
-    new vercel.ProjectEnvironmentVariable(
+  const enabled = Array.filter(
+    bindings,
+    ({ key }) =>
+      (key !== "BETTER_AUTH_SECRET" || includeAuth) &&
+      (key !== "DATABASE_URL" || includeDatabase),
+  )
+  Array.forEach(enabled, (binding) => {
+    const scope = "shared" in binding ? "shared" : "production"
+    const name = bindingName(binding.app, scope, binding.key)
+    const target = {
       name,
-      {
-        projectId,
-        teamId,
-        key: binding.key,
-        targets:
-          "shared" in binding ? ["production", "preview"] : ["production"],
-        sensitive,
-        visibility: sensitive ? "secret" : "config",
-        ...(sensitive ? { valueWo: value } : { value }),
-      },
-      {
-        provider,
-        import: sensitive ? `write-only:${id}` : id,
-        protect: true,
-        additionalSecretOutputs: ["value", "valueWo"],
-      },
+      key: binding.key,
+      scope,
+      teamId,
+      projectId: config.require(`vercel${binding.app}ProjectId`, {
+        pattern: /^prj_/,
+      }),
+      envId: config.require(`${name}-id`, { minLength: 1 }),
+    } as const
+    registerVercelBinding(
+      provider,
+      "secretConfig" in binding
+        ? {
+            ...target,
+            sensitive: true,
+            value: config.requireSecret(binding.secretConfig),
+          }
+        : {
+            ...target,
+            sensitive: false,
+            value: config.require(`${name}-value`, { minLength: 1 }),
+          },
     )
-  }
+  })
 }
