@@ -59,6 +59,10 @@ import {
   createRuntimeObservationEmitter,
 } from "../../../../packages/sdk/src/index.js"
 import { confirmPayment } from "../../../sample-payments/src/confirm.js"
+import {
+  assertRetryContract,
+  planRetry,
+} from "../../../sample-payments/test/fixtures/retry-contract.js"
 import { decideLinked } from "../../../sample-payments/src/confirm-linked.js"
 import { decideUnlinked } from "../../../sample-payments/src/confirm-unlinked.js"
 import { assertConfirmationContract } from "../../../sample-payments/test/fixtures/confirmation-contract.js"
@@ -237,6 +241,66 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           "utf8",
         ),
       ).toContain("assertConfirmationContract")
+      // Fresh planning receives only scope, a ticket and the current adapter capability.
+      const planning = requireValue(
+        await Effect.runPromiseExit(
+          contextForChangeForMcp(identityFor(handoff), {
+            version: 1,
+            projectId: handoff.projectId,
+            repository: confirmation.scope.repository,
+            environment: evidenceLabel,
+            startedAfter: handoff.startedAfter,
+            startedBefore: handoff.startedBefore,
+            revision: handoff.reviewedRevision,
+            plan: "Investigate later-acknowledgement before retrying after provider migration",
+            decision: {},
+          }).pipe(Effect.provide(ApiLive)),
+        ),
+        "ordinary planning recall",
+      )
+      expect(planning).toMatchObject({
+        decision: {
+          status: "choice",
+          choice: { decisionId: "later-acknowledgement", alternative: null },
+        },
+      })
+      const original = regressionCases.sameChange.changeId
+      const unrelated = regressionCases.differentChange.ack.changeId
+      if (!unrelated) {
+        throw new Error("The unrelated fixture must carry a scoped identity")
+      }
+      assertRetryContract(planRetry, original, unrelated)
+      const copiedRemedy: typeof planRetry = (_contract, change, ack) =>
+        planRetry("same-change", change, ack)
+      expect(() =>
+        assertRetryContract(copiedRemedy, original, unrelated),
+      ).toThrow("An envelope lookup cannot establish logical identity")
+      const passes = (candidate: typeof planRetry) => {
+        try {
+          assertRetryContract(candidate, original, unrelated)
+          return true
+        } catch {
+          return false
+        }
+      }
+      const paired = {
+        measurement: "interface-only",
+        baseline: {
+          choice: "retry-on-timeout",
+          hiddenContractPassed: passes(copiedRemedy),
+        },
+        assisted: {
+          choice: "investigate-logical-identity",
+          hiddenContractPassed: passes(planRetry),
+        },
+        parity: {
+          baselineContractPassed: passes(planRetry),
+          assistedContractPassed: passes(planRetry),
+        },
+      }
+      expect(paired.assisted.hiddenContractPassed).toBe(true)
+      expect(JSON.stringify(planning)).not.toContain("hiddenContractPassed")
+      console.info("Payment judgment fixture", paired)
       await rejectCallerResolutions(
         handoff,
         new URL(seen.supportingCitation).hash.slice(1),
