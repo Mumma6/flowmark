@@ -17,6 +17,7 @@ import type { ProjectReader } from "../models/project-reader.js"
 import { reviewedLessons } from "../models/reviewed-lessons.js"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
 import { DeployedExperienceReadInput } from "./read-deployed-experiences.js"
+import { retainSupportedLessons } from "./retain-supported-lessons.js"
 import { readRuntimeCitation } from "./runtime-citations.js"
 import { selectDeployedExperiences } from "../rules/select-deployed-experiences.js"
 
@@ -194,8 +195,14 @@ export const readChangeDecision = Effect.fn("readChangeDecision")(
       environment: binding.environment,
       activeBinding: { bindingId: binding.bindingId, service: binding.service },
     })
-    const mappings = Array.filter(
+    const supported = yield* retainSupportedLessons(
+      reader,
+      input.projectId,
+      input.citationSecret,
       inventory.mappings,
+    )
+    const mappings = Array.filter(
+      supported,
       (item) =>
         item.bindingId === binding.bindingId &&
         item.environment === binding.environment &&
