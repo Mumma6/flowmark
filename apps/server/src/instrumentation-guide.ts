@@ -1,3 +1,5 @@
+import { sdkCapabilityGuidance } from "@flowmarkdev/core"
+
 /** Public setup instructions for the verified first-run SDK path. */
 export function instrumentationGuide(apiOrigin: string): string {
   const urlEnvironment =
@@ -18,12 +20,13 @@ or editing. Start with one approved process, before its first relevant I/O.
 
 ## 2. Pick the documented runtime path
 
-These examples use \`@flowmarkdev/node\` 0.4.x and Node.js 20.19 or newer. The
-Next adapter requires Next.js 16 or newer, App Router and the Node.js runtime.
+${sdkCapabilityGuidance()}
+
+These examples are the basic ingestion path. They use Node.js 20.19 or newer.
+The Next adapter requires Next.js 16 or newer, App Router and the Node.js runtime.
 On a new install, use \`npm i @flowmarkdev/node@0.4\` or the equivalent for the
-repository. If a different version is installed, check that version's package
-README and types and use its supported path. If support is unclear, say what
-you cannot verify. A supported Node.js worker or CLI can use the base SDK.
+repository, then select the path from the installed entry points above. A
+supported Node.js worker or CLI can use the base SDK.
 Check the [manual quickstart](https://docs.flowmark.dev/docs/sdk) and
 [Node.js guide](https://docs.flowmark.dev/docs/nodejs) if setup needs a fallback.
 
@@ -112,9 +115,9 @@ window or grant as appropriate, and use Studio if MCP is unavailable.
 
 A run arriving proves ingestion. For change evidence, follow the repository
 installation plan and the [question readback contract](https://github.com/Mumma6/flowmark/blob/staging/docs/runtime-memory.md#check-a-repository-owned-runtime-question).
-Confirm the installed SDK exports createRuntimeObservationEmitter and core's
-createArtifactManifest before applying generated helpers. Missing APIs leave
-this step pending; the basic capture path above remains usable.
+Apply this section only when the selection above chose the bound question path.
+A pending or blocked selection keeps the basic capture path and does not use
+the generated helpers.
 
 For example, review the question "Did the later payment confirmation name the
 original change?" Version the declaration in \`.flowmark/questions/\` with

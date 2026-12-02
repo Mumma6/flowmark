@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@flowmark/api": "workspace:*",
+    "@flowmarkdev/core": "workspace:*",
     "@flowmark/auth": "workspace:*",
     "@flowmark/db": "workspace:*",
     "@flowmark/mcp": "workspace:*",

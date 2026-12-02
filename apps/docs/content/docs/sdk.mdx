@@ -4,11 +4,24 @@ description: Give a repository agent a supported capture path and verify what th
 ---
 
 Use this guide in the application repository. The agent traces the change to
-an observation the application can report within the team's policy. Supply the
-server credential through the environment and review the patch. Studio
-Connections can prepare bootstrap files and open a pull request when the
-repository writer is configured. [Connect a reader](/docs/mcp) to verify what
-reached Flowmark.
+an observation the application can report within the team's policy. Select the
+installed path before supplying a credential. Studio Connections can prepare
+bootstrap files and open a pull request when the repository writer is
+configured. [Connect a reader](/docs/mcp) to verify what reached Flowmark.
+
+## Select the path the installed SDK supports
+
+Inspect the runtime, the repository lockfile, and the installed package entry points. Do not choose a path from matching version strings. Do not query a registry or install a package to discover an API.
+
+Unsupported runtime. This SDK requires Node.js 20.19 or newer. Stop before setting credentials.
+
+Mismatched SDK pair. The lockfile must resolve @flowmarkdev/node and @flowmarkdev/core to one paired release. Stop before setting credentials.
+
+Missing SDK export. The bound path needs createRuntimeObservationEmitter from @flowmarkdev/node and createArtifactManifest from @flowmarkdev/core. Stop before setting credentials.
+
+Bound question pending. The installed SDK can ingest workflows and does not provide the observation emitter and manifest builder.
+
+When both bound exports are present, the lockfile pair matches, and the runtime is supported, use the bound question path.
 
 ## Record an invoice import in Next.js
 
