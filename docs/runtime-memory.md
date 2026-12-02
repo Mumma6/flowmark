@@ -36,7 +36,7 @@ A reviewed engineering experience is a versioned repository declaration. It reco
 
 A hypothesis may explain an observation, including a Git revert whose motivation is not independently supported. Advice can cite only an interpretation established by a test, a verified fixture, or a citation. Repository history alone remains unverified. Two interpretations may read the same observation differently. The declaration rejects an unknown role, overlapping applicability, an unsafe or incident path, a revision identity that disagrees with the declaration, and an established finding without that support.
 
-The declaration is not yet read by manifests, MCP, or Studio. A hosted projection contains identifiers, decision cues, applicability, support classes, interpretation status, and the advice alternative. It omits source paths, citation handles, interpretation accounts, and investigation procedures. Those stay with the repository copy. A citation handle is omitted from both projections.
+Build manifests can carry a digest and identity for the declaration. Reading experiences through MCP and Studio is pending. A hosted projection contains identifiers, decision cues, applicability, support classes, interpretation status, and the advice alternative. It omits source paths, citation handles, interpretation accounts, and investigation procedures. Those stay with the repository copy. A citation handle is omitted from both projections.
 
 ## Judgment comparison
 
@@ -52,7 +52,7 @@ A local checkout can attribute a reverted change, the revert's stated subject, a
 
 ## Experience proposal
 
-A repository agent can draft one experience from those attributed sources. A failed approach together with a test becomes a local, unreviewed proposal that names both sources, keeps the unsupported cause as a hypothesis, and recommends the other alternative. An unsupported cause stays a hypothesis and adds no advice. A note that changes no decision is not admitted. The same draft produces the same entry, so a second review does not create a duplicate. An investigation can stop without promotion. Customer approval of collection policy is not inferred, and the proposal stays unreviewed until the repository accepts it.
+A repository agent can draft one experience from those attributed sources. To include advice, the author reports which alternative failed and which passed the same test. The result must match the decision, the reverted source, and the test source at its recorded path and revision. The proposal names both sources and recommends the reported passing alternative. With only a test file or a mismatched report, the draft keeps the cause as a hypothesis and omits advice. A note that changes no decision is not admitted. The same draft produces the same entry, so a second review does not create a duplicate. An investigation can stop without promotion. Customer approval of collection policy is not inferred, and the proposal stays unreviewed until the repository accepts it.
 
 ## Experience in a manifest
 

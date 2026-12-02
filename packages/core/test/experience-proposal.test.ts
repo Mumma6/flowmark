@@ -88,6 +88,16 @@ const decision = {
   ],
 }
 
+const verifiedTest = {
+  decisionId: decision.id,
+  revertedSourceId: digest("c"),
+  testSourceId: digest("d"),
+  testRevision: head,
+  testPath: "test/account-order.test.ts",
+  failedAlternative: decision.failed,
+  passingAlternative: "order-within-account",
+}
+
 const proposalInput = {
   repository: "example/ledger",
   decision,
@@ -98,6 +108,7 @@ const proposalInput = {
     excludes: ["unrelated-copy"],
   },
   sources: reverted,
+  verifiedTest,
 }
 
 describe("experience proposal", () => {
@@ -146,6 +157,61 @@ describe("experience proposal", () => {
       expect(reviewed.success.id).toBe(first.success.id)
       expect(reviewed.success.experience).toEqual(first.success.experience)
     }
+  })
+
+  it.each([
+    ["test file alone", undefined],
+    ["another decision", { ...verifiedTest, decisionId: "unrelated" }],
+    ["another revert", { ...verifiedTest, revertedSourceId: digest("e") }],
+    ["another test revision", { ...verifiedTest, testRevision: bad }],
+    [
+      "unrelated test path",
+      { ...verifiedTest, testPath: "test/unrelated.test.ts" },
+    ],
+    [
+      "wrong failing alternative",
+      { ...verifiedTest, failedAlternative: "unrelated" },
+    ],
+    [
+      "same passing and failing alternative",
+      { ...verifiedTest, passingAlternative: decision.failed },
+    ],
+  ])("keeps advice out of a draft with %s", (_description, verification) => {
+    const result = draftExperience({
+      ...proposalInput,
+      verifiedTest: verification,
+    })
+    expect(result).toMatchObject({
+      success: {
+        status: "hypothesis",
+        durable: false,
+        experience: { interpretations: [{ status: "hypothesis" }] },
+      },
+    })
+    if (Result.isSuccess(result) && result.success.status === "hypothesis") {
+      expect(result.success.experience.advice).toBeUndefined()
+    }
+  })
+
+  it("recommends the reported passing alternative even when it is listed last", () => {
+    const result = draftExperience({
+      ...proposalInput,
+      decision: {
+        ...decision,
+        alternatives: [
+          { id: "untested", cue: "untested" },
+          ...decision.alternatives,
+        ],
+      },
+    })
+    expect(result).toMatchObject({
+      success: {
+        status: "proposal",
+        experience: {
+          advice: { alternativeId: verifiedTest.passingAlternative },
+        },
+      },
+    })
   })
 
   it("keeps an unsupported cause as a hypothesis and admits neither a note nor an unpromoted investigation", () => {

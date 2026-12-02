@@ -83,13 +83,13 @@ not read executions.
 
 `assess_coverage` accepts an application-owned population and reads stored observations for one question, release, environment and window. Caller discovery, readiness and delivery claims are rejected. Discovery and fixture readiness stay `unknown` because those checks are not persisted on the coverage read. The read returns a sealed Studio handoff of scope and time only. That handoff is computed, not saved, and recording stays a separate owner action. The join counts each logical case once and withholds a rate when the counter, sampling, support or join cannot support one. Eligible production traffic is not a CI gate.
 
-An [engineering experience](runtime-memory.md#engineering-experience) is a repository declaration for one reviewed decision. It keeps observations, interpretations, intent, and advice separate, and it does not extend the receipt or confirmation predicates. Hosted projection omits paths, citation handles, and unpublished accounts. The declaration is not yet joined to manifests or change reads.
+An [engineering experience](runtime-memory.md#engineering-experience) is a repository declaration for one reviewed decision. It keeps observations, interpretations, intent, and advice separate, and it does not extend the receipt or confirmation predicates. Hosted projection omits paths, citation handles, and unpublished accounts. Manifests carry an experience identity and digest. Integration with change reads is pending.
 
 The [judgment comparison](runtime-memory.md#judgment-comparison) is a test oracle for payments, ledger ordering and search. Both arms see the same ticket and repository. Gold labels stay out of that inquiry. A correct baseline counts as parity, and recalling every offered experience does not count as a better decision. It does not measure a model.
 
 [Repository evidence](runtime-memory.md#repository-evidence) reads a local checkout. A revert, its subject, a test, and an uncorroborated note stay distinct, and copied account files share one origin. Incident text is cited testimony. It is not fetched from a host and it does not set collection policy.
 
-An [experience proposal](runtime-memory.md#experience-proposal) drafts one local, unreviewed declaration from those sources. A tested failure can recommend the other alternative. An unsupported cause stays a hypothesis, and a note that changes no decision is not admitted. Policy approval is not inferred.
+An [experience proposal](runtime-memory.md#experience-proposal) drafts one local, unreviewed declaration from those sources. Advice requires an author-reported test result that ties the failed and passing alternatives to the same decision and source records. An unsupported cause stays a hypothesis, and a note that changes no decision is not admitted. Policy approval is not inferred.
 
 A [manifest experience](runtime-memory.md#experience-in-a-manifest) carries only the reviewed id, revision, logical id and content digest. Old manifests stay verifiable. A draft is not deployment guidance, and a receipt cannot turn a mismatched digest or revision into a reviewed claim.
 
