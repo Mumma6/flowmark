@@ -58,6 +58,18 @@ export const ExperienceDraftInputSchema = Schema.Struct({
     }),
   ),
   sources: Schema.Array(SourceSchema).check(Schema.isMaxLength(8)),
+  // The author reports the outcome of running the same test against both alternatives.
+  verifiedTest: Schema.optional(
+    Schema.Struct({
+      decisionId: Identifier,
+      revertedSourceId: SourceSchema.fields.id,
+      testSourceId: SourceSchema.fields.id,
+      testRevision: Sha,
+      testPath: Identifier,
+      failedAlternative: Identifier,
+      passingAlternative: Identifier,
+    }),
+  ),
   existingIds: Schema.optional(
     Schema.Array(ExperienceId).check(Schema.isMaxLength(32)),
   ),
@@ -84,19 +96,6 @@ const intentCue = (
     { readonly unknown: true } | { readonly required: string } | undefined,
 ) => (intent && "required" in intent ? intent.required : "unknown")
 
-const firstOf = <
-  A extends { readonly provenance: string; readonly corroborated: boolean },
->(
-  sources: readonly A[],
-  provenance: A["provenance"],
-  corroborated: boolean,
-) =>
-  Array.findFirst(
-    sources,
-    (source) =>
-      source.provenance === provenance && source.corroborated === corroborated,
-  )
-
 export const draftExperience = (raw: unknown) =>
   Schema.decodeUnknownResult(ExperienceDraftInputSchema, {
     onExcessProperty: "error",
@@ -109,14 +108,10 @@ export const draftExperience = (raw: unknown) =>
           alternatives.length &&
         new Set(Array.map(alternatives, (item) => item.cue)).size ===
           alternatives.length
-      const preferred = decision
-        ? Option.getOrUndefined(
-            Array.findFirst(
-              alternatives,
-              (item) => item.id !== decision.failed,
-            ),
-          )
-        : undefined
+      const verifiedTest = input.verifiedTest
+      const preferred = Option.getOrUndefined(
+        Array.findFirst(alternatives, (item) => item.id !== decision?.failed),
+      )
       const actionable =
         input.changesDecision !== false &&
         decision !== undefined &&
@@ -128,16 +123,26 @@ export const draftExperience = (raw: unknown) =>
       if (!actionable || decision === undefined || preferred === undefined) {
         return notAdmitted
       }
-      const reverted = Option.match(
-        firstOf(input.sources, "reverted-change", true),
-        {
-          onNone: () => undefined,
-          onSome: (source) => source,
-        },
+      const reverted = Option.getOrUndefined(
+        Array.findFirst(
+          input.sources,
+          (source) =>
+            source.id === verifiedTest?.revertedSourceId &&
+            source.provenance === "reverted-change" &&
+            source.corroborated,
+        ),
       )
-      const reproduction = Option.match(
-        firstOf(input.sources, "executable-reproduction", true),
-        { onNone: () => undefined, onSome: (source) => source },
+      const reproduction = Option.getOrUndefined(
+        Array.findFirst(
+          input.sources,
+          (source) =>
+            verifiedTest !== undefined &&
+            source.id === verifiedTest.testSourceId &&
+            source.revision === verifiedTest.testRevision &&
+            source.paths.includes(verifiedTest.testPath) &&
+            source.provenance === "executable-reproduction" &&
+            source.corroborated,
+        ),
       )
       const unsupported = Option.match(
         Array.findFirst(
@@ -149,13 +154,36 @@ export const draftExperience = (raw: unknown) =>
         ),
         { onNone: () => undefined, onSome: (source) => source },
       )
-      const testPath = reproduction?.paths[0]
+      const passing = Option.getOrUndefined(
+        Array.findFirst(
+          alternatives,
+          (item) => item.id === verifiedTest?.passingAlternative,
+        ),
+      )
       const tested =
-        reverted !== undefined &&
-        testPath !== undefined &&
-        testPath.endsWith(".test.ts")
+        verifiedTest &&
+        reverted &&
+        reproduction &&
+        passing &&
+        verifiedTest.decisionId === decision.id &&
+        verifiedTest.failedAlternative === decision.failed &&
+        passing.id !== decision.failed &&
+        verifiedTest.testPath.endsWith(".test.ts")
+          ? { reverted, reproduction, path: verifiedTest.testPath, passing }
+          : undefined
+      const hypothesisSource =
+        unsupported ??
+        Option.getOrUndefined(
+          Array.findFirst(
+            input.sources,
+            (source) =>
+              source.provenance === "reverted-change" && source.corroborated,
+          ),
+        )
       const id = experienceIdFor(decision.id)
-      const includes = input.applicability?.includes ?? [preferred.cue]
+      const includes = input.applicability?.includes ?? [
+        tested?.passing.cue ?? preferred.cue,
+      ]
       const required = intentCue(input.intent)
       const base = {
         version: 1 as const,
@@ -184,8 +212,7 @@ export const draftExperience = (raw: unknown) =>
                 id: "local-investigation",
                 support: {
                   _tag: "RepositoryHistory" as const,
-                  revision:
-                    (reverted ?? unsupported)?.revision ?? "a".repeat(40),
+                  revision: hypothesisSource?.revision ?? "a".repeat(40),
                 },
               },
             ],
@@ -203,7 +230,7 @@ export const draftExperience = (raw: unknown) =>
               procedure: input.procedure ?? "local-investigation",
             },
           }
-        : tested && reverted && testPath
+        : tested
           ? {
               ...base,
               observations: [
@@ -212,7 +239,7 @@ export const draftExperience = (raw: unknown) =>
                   id: "reverted-change",
                   support: {
                     _tag: "RepositoryHistory" as const,
-                    revision: reverted.revision,
+                    revision: tested.reverted.revision,
                   },
                 },
                 {
@@ -220,7 +247,7 @@ export const draftExperience = (raw: unknown) =>
                   id: "tested-condition",
                   support: {
                     _tag: "Test" as const,
-                    path: testPath,
+                    path: tested.path,
                   },
                 },
               ],
@@ -243,15 +270,15 @@ export const draftExperience = (raw: unknown) =>
               advice: {
                 _tag: "Advice" as const,
                 interpretationId: "tested-condition",
-                alternativeId: preferred.id,
-                scope: includes[0] ?? preferred.cue,
+                alternativeId: tested.passing.id,
+                scope: includes[0] ?? tested.passing.cue,
               },
               verification: {
                 _tag: "Test" as const,
-                path: testPath,
+                path: tested.path,
               },
             }
-          : unsupported
+          : hypothesisSource
             ? {
                 ...base,
                 observations: [
@@ -260,7 +287,7 @@ export const draftExperience = (raw: unknown) =>
                     id: "unsupported-cause",
                     support: {
                       _tag: "RepositoryHistory" as const,
-                      revision: unsupported.revision,
+                      revision: hypothesisSource.revision,
                     },
                   },
                 ],
@@ -301,10 +328,10 @@ export const draftExperience = (raw: unknown) =>
         reused: (input.existingIds ?? []).includes(id),
         id,
         sources:
-          status === "proposal" && reverted
-            ? [reverted.id, reproduction?.id ?? ""]
-            : unsupported
-              ? [unsupported.id]
+          status === "proposal" && tested
+            ? [tested.reverted.id, tested.reproduction.id]
+            : hypothesisSource
+              ? [hypothesisSource.id]
               : [],
         experience: experience.success,
       }
