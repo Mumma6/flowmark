@@ -317,6 +317,7 @@ export { explainExecutionContext } from "./features/workflows/use-cases/explain-
 export {
   contextForChange,
   ContextForChangeSchema,
+  ContextForChangeWithDecisionSchema,
   ChangeEvidenceReadError,
   type ChangeEvidenceInput,
   type ChangeEvidenceResult,

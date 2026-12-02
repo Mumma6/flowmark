@@ -385,6 +385,10 @@ also remain visible in SDK delivery health.
 
 ### Context for a code change
 
+The API also exposes `ContextForChangeWithDecisionSchema`. An optional `decision` request adds at most one decision to the ordinary response. It can name a deployment binding with its service and environment, supply decision cues, and attach up to five declaration JSON strings. A supplied declaration contributes only when its exact UTF-8 bytes match the SHA-256 digest and identity in an authorized accepted manifest. A plan or declaration can suggest an investigation. Scoped, reviewed lesson support can justify an alternative for a mapped change. Fixture support and observed support remain distinct.
+
+The decision read checks the active binding again. Mixed experience revisions or conflicting copies withhold a choice. Truncation withholds the alternative. An observed citation is reopened under the current grant and links to the original bounded evidence. An expired or unavailable citation withholds both the link and its alternative. The existing change response and citation fields remain available. MCP uses the existing version 1 input until the decision contract is exposed there.
+
 `context_for_change` version 1 accepts an authorized project ID, repository,
 a run-start window of up to 31 days, and a ticket, plan, diff, relative file
 path or symbol. An optional environment narrows the deployment scope. Pass

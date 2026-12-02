@@ -14,6 +14,10 @@ import {
   revisionClassNote,
 } from "../models/revision-class.js"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
+import {
+  ChangeDecisionInputSchema,
+  readChangeDecision,
+} from "./read-change-decision.js"
 import { relateClaim } from "../rules/claim-relation.js"
 import { assessReviewedLessons } from "./assess-reviewed-lessons.js"
 import {
@@ -66,7 +70,16 @@ export const ContextForChangeSchema = Schema.Struct({
   ),
 )
 
-export type ChangeEvidenceInput = typeof ContextForChangeSchema.Type
+export const ContextForChangeWithDecisionSchema =
+  ContextForChangeSchema.mapFields(
+    (fields) => ({
+      ...fields,
+      decision: Schema.optional(ChangeDecisionInputSchema),
+    }),
+    { unsafePreserveChecks: true },
+  )
+
+export type ChangeEvidenceInput = typeof ContextForChangeWithDecisionSchema.Type
 
 type Candidate = ReturnType<typeof rankChangeMappings>["candidates"][number]
 
@@ -519,6 +532,20 @@ export const contextForChange = Effect.fn("ContextForChange.assemble")(
         }
       }
     }
+    const decision =
+      input.decision &&
+      (yield* readChangeDecision({
+        reader,
+        projectId: input.projectId,
+        repository: input.repository,
+        environment: input.environment,
+        change: input,
+        request: input.decision,
+        mappings,
+        truncated,
+        citationSecret,
+        citationHref: dependencies.citationHref,
+      }))
     return {
       tool: "context_for_change",
       version: input.version,
@@ -539,6 +566,7 @@ export const contextForChange = Effect.fn("ContextForChange.assemble")(
       lessons: lessons.items,
       lessonsTruncated: lessons.truncated,
       questionEvidence: resolvedQuestionEvidence,
+      ...(decision && { decision }),
       uncertainty: {
         deploymentScanTruncated: truncated,
         candidateListTruncated: ranked.truncated,

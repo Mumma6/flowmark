@@ -1,7 +1,9 @@
-import { randomUUID } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import {
   Deployments,
   Key,
+  User,
+  contextForChange,
   ManageProject,
   RepositoryInstallations,
   readDeployedExperiences,
@@ -18,12 +20,19 @@ import {
 import { Array, Effect, Exit } from "effect"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
+import orderedImport from "../../../../examples/experience/ordered-import.json"
+
+const declaration = JSON.stringify({
+  ...orderedImport,
+  id: "preserve-order",
+  repository: "example/payments",
+})
 const digest = (digit: string) => `sha256:${digit.repeat(64)}`
 const experience = {
   id: "preserve-order",
   logicalId: "ordering",
   revision: 1,
-  contentDigest: digest("d"),
+  contentDigest: `sha256:${createHash("sha256").update(declaration).digest("hex")}`,
   provenance: "reviewed-source" as const,
 }
 const scope = {
@@ -258,6 +267,76 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         ),
       ).toMatchObject({ _tag: "Unauthorized" })
 
+      const readDecision = (
+        declarations: readonly string[],
+        activeProject = projectId,
+      ) =>
+        api(
+          contextForChange(
+            User({ userId, projectId: activeProject }),
+            {
+              version: 1,
+              projectId: activeProject,
+              repository: scope.repository,
+              environment: scope.environment,
+              startedAfter: "2026-11-01T00:00:00.000Z",
+              startedBefore: "2026-11-02T00:00:00.000Z",
+              plan: "Investigate import-concurrency",
+              decision: {
+                binding: {
+                  bindingId: binding.bindingId,
+                  service: scope.service,
+                  environment: scope.environment,
+                },
+                declarations,
+              },
+            },
+            {
+              citationSecret: Effect.succeed("fixture-secret"),
+              citationHref: (handle) => `citation:${handle}`,
+            },
+          ),
+        )
+      expect(await readDecision([declaration, declaration])).toMatchObject({
+        decision: {
+          status: "choice",
+          choice: {
+            id: experience.logicalId,
+            source: "accepted-manifest",
+            alternative: null,
+            observedSupport: "unavailable",
+          },
+        },
+      })
+      expect(await readDecision([declaration + " "])).toMatchObject({
+        decision: { status: "silent", choice: null },
+      })
+      expect(await readDecision([declaration], otherProjectId)).toMatchObject({
+        decision: { status: "unavailable", choice: null },
+      })
+      await api(
+        Effect.flatMap(Deployments, (deployments) =>
+          deployments.record(
+            `Bearer ${binding.token}`,
+            Effect.succeed({
+              bindingId: binding.bindingId,
+              deploymentId: "conflicting-copy",
+              manifest: {
+                version: 1,
+                repository: scope.repository,
+                artifactDigest: digest("f"),
+                revision: "f".repeat(40),
+                experiences: [{ ...experience, contentDigest: digest("d") }],
+                probes: [],
+              },
+            }),
+          ),
+        ),
+      )
+      expect(await readDecision([declaration])).toMatchObject({
+        decision: { status: "conflicting-experience", choice: null },
+      })
+
       const installationId = randomUUID()
       await connection.db.insert(repositoryInstallations).values({
         id: installationId,
@@ -281,6 +360,9 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           installations.revoke(userId, { projectId, installationId }),
         ),
       )
+      expect(await readDecision([declaration])).toMatchObject({
+        decision: { status: "unavailable", choice: null },
+      })
       expect(await api(readDeployedExperiences(reader, handoff))).toMatchObject(
         {
           status: "unavailable",
