@@ -46,6 +46,10 @@ The inquiry given to both arms is only the ticket and repository. Gold ids, the 
 
 The report records parity, an improved decision, valid silence, a miss, a regression or false confidence, plus inaccurate recall, missed relevant experiences, added disclosure and preparation cost. A reader that recalls a distractor fails even when it chooses the expected alternative. A reader that always chooses the historically successful patch fails when that patch is no longer the expected outcome. A baseline that already chooses the expected outcome is parity, not an improvement. These fixtures show what the interface can distinguish. They do not measure a model.
 
+## Repository evidence
+
+A local checkout can attribute a reverted change, the revert's stated subject, a test file, and an unresolved note as different kinds of evidence. Identical copies of one account share one content origin. A supplied incident or pull-request excerpt is cited testimony and stays uncorroborated. The resolver does not fetch remotes, does not run commands found in repository prose, and does not turn that prose into collection policy. A missing revision, a deleted or renamed path, a path that escapes the checkout, or an inaccessible incident is reported and is not filled in.
+
 ## Verification and maintenance
 
 1. **PR.** Diff the inventory, question contracts, mappings and field policy. Exercise the actual emitter, delivery and authorized read path on a local fixture. Test an expected case and a discriminating counterexample, including rollback, redelivery or late confirmation where relevant. A critical applicable question with failed or stale readiness can fail CI. Production traffic is never a pre-merge requirement.
