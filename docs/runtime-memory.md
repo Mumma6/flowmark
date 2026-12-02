@@ -30,6 +30,14 @@ Count each eligible logical case once. Compute the numerator by joining resolved
 
 `assess_coverage` returns discovery, fixture readiness and observed answerability separately for one question. It joins an independent population of at most 200 cases to project-scoped evidence and counts each logical case once. A missing counter, changed sample, expired question or unsupported join does not become a rate. Production traffic is not a merge gate.
 
+## Engineering experience
+
+A reviewed engineering experience is a versioned repository declaration. It records one decision, its alternatives, where it applies, and four separate roles: an observation, an interpretation, the required intent, and optional advice. Existing receipt and confirmation predicates stay exact validators for those relations. An experience does not add a domain predicate. A runtime lesson can be mapped onto the declaration; the mapping keeps the lesson statement out of the new record.
+
+A hypothesis may explain an observation, including a Git revert whose motivation is not independently supported. Advice can cite only an interpretation established by a test, a verified fixture, or a citation. Repository history alone remains unverified. Two interpretations may read the same observation differently. The declaration rejects an unknown role, overlapping applicability, an unsafe or incident path, a revision identity that disagrees with the declaration, and an established finding without that support.
+
+The declaration is not yet read by manifests, MCP, or Studio. A hosted projection contains identifiers, decision cues, applicability, support classes, interpretation status, and the advice alternative. It omits source paths, citation handles, interpretation accounts, and investigation procedures. Those stay with the repository copy. A citation handle is omitted from both projections.
+
 ## Verification and maintenance
 
 1. **PR.** Diff the inventory, question contracts, mappings and field policy. Exercise the actual emitter, delivery and authorized read path on a local fixture. Test an expected case and a discriminating counterexample, including rollback, redelivery or late confirmation where relevant. A critical applicable question with failed or stale readiness can fail CI. Production traffic is never a pre-merge requirement.

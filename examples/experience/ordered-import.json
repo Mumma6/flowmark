@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "id": "ledger.order-within-account",
+  "revision": 1,
+  "repository": "example/ledger",
+  "decision": {
+    "id": "import-concurrency",
+    "alternatives": [
+      { "id": "parallelize-globally", "cue": "parallelize-globally" },
+      { "id": "order-within-account", "cue": "order-within-account" }
+    ]
+  },
+  "applicability": {
+    "includes": ["shared-account-ledger"],
+    "excludes": ["unrelated-copy"]
+  },
+  "observations": [
+    {
+      "_tag": "Observation",
+      "id": "reverted-parallel-import",
+      "support": {
+        "_tag": "RepositoryHistory",
+        "revision": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "_tag": "Observation",
+      "id": "same-account-reversal",
+      "support": {
+        "_tag": "Test",
+        "path": "test/ordering/account-order.test.ts"
+      }
+    }
+  ],
+  "interpretations": [
+    {
+      "_tag": "Interpretation",
+      "id": "revert-motivation",
+      "observationId": "reverted-parallel-import",
+      "account": "history-does-not-explain-why",
+      "status": "hypothesis"
+    },
+    {
+      "_tag": "Interpretation",
+      "id": "order-within-account",
+      "observationId": "same-account-reversal",
+      "account": "same-account-reversal",
+      "status": "established"
+    },
+    {
+      "_tag": "Interpretation",
+      "id": "serialize-every-account",
+      "observationId": "same-account-reversal",
+      "account": "serialize-every-account",
+      "status": "hypothesis"
+    }
+  ],
+  "intent": {
+    "_tag": "Intent",
+    "id": "preserve-same-account-order",
+    "required": "preserve-same-account-order"
+  },
+  "advice": {
+    "_tag": "Advice",
+    "interpretationId": "order-within-account",
+    "alternativeId": "order-within-account",
+    "scope": "shared-account-ledger"
+  },
+  "challenge": { "condition": "commutative-successor-ledger" },
+  "verification": {
+    "_tag": "Test",
+    "path": "test/ordering/account-order.test.ts"
+  }
+}
