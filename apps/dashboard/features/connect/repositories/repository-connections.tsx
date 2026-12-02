@@ -24,6 +24,7 @@ import {
   installationColdStartSummary,
   installationStatusBadgeVariant,
   installationStatusLabel,
+  recoveredSetupHandoff,
 } from "./repository-connection-model"
 import { useRepositoryConnections } from "./use-repository-connections"
 
@@ -47,7 +48,13 @@ export function RepositoryConnections() {
     revokePending,
     revokeError,
     confirmRevoke,
+    openSetupPlan,
+    setupPlan,
+    retryPreparation,
   } = useRepositoryConnections()
+  const recovered = setupPlan.data
+    ? recoveredSetupHandoff(setupPlan.data)
+    : null
 
   return (
     <Card>
@@ -152,6 +159,29 @@ export function RepositoryConnections() {
                   ) : null}
                 </div>
               ) : null}
+              {receipt.bootstrap.status === "pr-not-opened" &&
+              receipt.bootstrap.body ? (
+                <pre className="max-h-48 overflow-auto rounded border border-border bg-muted p-2 text-[11px] text-foreground">
+                  {receipt.bootstrap.body}
+                </pre>
+              ) : null}
+              {receipt.bootstrap.status === "opened" &&
+              receipt.bootstrap.plan ? (
+                <pre className="max-h-48 overflow-auto rounded border border-border bg-muted p-2 text-[11px] text-foreground">
+                  {receipt.bootstrap.plan.body}
+                </pre>
+              ) : null}
+              {receipt.bootstrap.status === "not-prepared" ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="justify-self-start"
+                  onClick={() => void retryPreparation()}
+                >
+                  Retry preparation
+                </Button>
+              ) : null}
               <Button
                 type="button"
                 size="sm"
@@ -163,6 +193,38 @@ export function RepositoryConnections() {
               </Button>
             </AlertDescription>
           </Alert>
+        ) : null}
+
+        {recovered ? (
+          <section className="grid gap-3 rounded-lg border border-border p-4">
+            <h3 className="font-medium text-foreground">
+              Setup instructions for {recovered.repository}
+            </h3>
+            <p className="text-muted-foreground">{recovered.detail}</p>
+            <pre className="max-h-48 overflow-auto rounded border border-border bg-muted p-2 text-[11px] text-foreground">
+              {recovered.body}
+            </pre>
+            <ul className="grid gap-3">
+              {recovered.files.map((file) => (
+                <li key={file.path} className="grid gap-1">
+                  <p className="font-medium text-foreground">{file.path}</p>
+                  <pre className="max-h-48 overflow-auto rounded border border-border bg-muted p-2 text-[11px] text-foreground">
+                    {file.content}
+                  </pre>
+                </li>
+              ))}
+            </ul>
+            {recovered.instructionMerge ? (
+              <section className="grid gap-2">
+                <p className="font-medium text-foreground">
+                  {recovered.instructionMerge.path} (merge only)
+                </p>
+                <pre className="max-h-48 overflow-auto rounded border border-border bg-muted p-2 text-[11px] text-foreground">
+                  {recovered.instructionMerge.section}
+                </pre>
+              </section>
+            ) : null}
+          </section>
         ) : null}
 
         {showForm ? (
@@ -391,14 +453,29 @@ export function RepositoryConnections() {
                     </Badge>
                   </div>
                   {installation.status !== "revoked" ? (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setConfirmingRevokeId(installation.id)}
-                    >
-                      Revoke
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          openSetupPlan(
+                            installation.id,
+                            installation.generation,
+                          )
+                        }
+                      >
+                        Setup instructions
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setConfirmingRevokeId(installation.id)}
+                      >
+                        Revoke
+                      </Button>
+                    </div>
                   ) : null}
                 </div>
                 <p className="text-muted-foreground">
