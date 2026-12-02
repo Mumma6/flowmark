@@ -197,7 +197,10 @@ export {
 export { ExecutionSelectorSchema } from "@flowmarkdev/core"
 
 export type { DeployedArtifactMapping } from "@flowmarkdev/core"
-export { rankChangeMappings } from "./features/workflows/models/change-matching.js"
+export {
+  rankChangeMappings,
+  rankExperienceChange,
+} from "./features/workflows/models/change-matching.js"
 export {
   classifyObservedCase,
   classifyQuestionEvidence,

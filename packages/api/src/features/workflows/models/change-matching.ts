@@ -1,4 +1,9 @@
-import type { DeployedArtifactMapping } from "@flowmarkdev/core"
+import {
+  rankDecisionMatches,
+  type DecisionChangeAnchors,
+  type DecisionMatchCandidate,
+  type DeployedArtifactMapping,
+} from "@flowmarkdev/core"
 import { Array } from "effect"
 
 export type ChangeContext = {
@@ -202,4 +207,39 @@ export function rankChangeMappings(
     })),
     truncated: candidates.length > 4,
   }
+}
+
+/** Only resolved source sites can contribute behavior; ticket prose stays untrusted. */
+export const rankExperienceChange = (
+  change: ChangeContext,
+  anchors: DecisionChangeAnchors,
+  sites: readonly {
+    readonly behavior: string
+    readonly path: string
+    readonly symbol?: string
+  }[],
+  candidates: readonly DecisionMatchCandidate[],
+) => {
+  const paths = diffPaths(change.diff ?? "")
+  const files = new Set([
+    ...(change.files ?? []),
+    ...paths.files,
+    ...paths.renamed,
+  ])
+  const affected = Array.filter(
+    sites,
+    ({ path, symbol }) =>
+      files.has(path) ||
+      (symbol !== undefined && change.symbols?.includes(symbol) === true),
+  )
+  return rankDecisionMatches(
+    {
+      ...anchors,
+      affectedBehaviors: [
+        ...(anchors.affectedBehaviors ?? []),
+        ...Array.map(affected, ({ behavior }) => behavior),
+      ],
+    },
+    candidates,
+  )
 }
