@@ -111,3 +111,5 @@ success into fixture readiness.
 
 No new feature roadmap, live traffic, external pilot, manual editor acceptance,
 provider mutation, hosted migration or publication is part of this verification.
+
+The Core ordering-session fixture creates an offline importer Git history and reads a reviewed declaration from the successor checkout. Deterministic execution waves represent barriers. Its application oracle rejects both same-account reordering and global serialization, then permits full concurrency under a commutative successor contract. Repeated incident accounts remain one source, and unrelated ordering work receives no match. The paired outcomes demonstrate synthetic repository recall and applicability, without measuring model behavior or elapsed performance.
