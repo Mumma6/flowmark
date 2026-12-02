@@ -91,6 +91,20 @@ export const RepositoryCollectionPolicySchema = Schema.Struct({
 export type RepositoryCollectionPolicy =
   typeof RepositoryCollectionPolicySchema.Type
 
+/** Namespaces and event bytes are enforced. Retention, overhead and rate are not. */
+export const describeCollectionPolicy = (
+  policy: RepositoryCollectionPolicy,
+) => {
+  const namespaces = Array.map(
+    policy.allowedNamespaces,
+    (entry) => `${entry.kind}:${entry.namespace}`,
+  ).join(", ")
+  return {
+    enforced: `Enforced: namespaces ${namespaces} and max decoded event bytes ${policy.maxEventBytes}.`,
+    declared: `Declared budgets, not enforced and not physical cleanup: retention ${policy.retentionDays} days, overhead estimate ${policy.maxOverheadMs} ms, rate ${policy.maxEventsPerMinute}/min.`,
+  }
+}
+
 export const RepositoryInstallationStatusSchema = Schema.Literals([
   "pending-verification",
   "active",
@@ -478,8 +492,8 @@ console.log(JSON.stringify({ bindingId: ${JSON.stringify(input.bindingId)}, depl
       input.policy.allowedNamespaces,
       (item) => `\`${item.kind}:${item.namespace}\``,
     ).join(", ")}`,
-    `- Enforced for installed observations: allowed namespaces and max decoded event bytes (${input.policy.maxEventBytes}); raw reference values are excluded by the emitter.`,
-    `- Declared budgets: retention ${input.policy.retentionDays} days (scheduled cleanup deferred), overhead ${input.policy.maxOverheadMs} ms (measure in fixtures), rate ${input.policy.maxEventsPerMinute}/minute (no per-installation limiter).`,
+    `- ${describeCollectionPolicy(input.policy).enforced} Raw reference values are excluded by the emitter.`,
+    `- ${describeCollectionPolicy(input.policy).declared}`,
     ``,
     `### Authority separation`,
     `- **Repository PR writer**: branches and PRs only; cannot merge, read protected runtime payloads, or escalate collection policy.`,

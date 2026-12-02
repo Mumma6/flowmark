@@ -103,6 +103,13 @@ function makeHarness(options?: {
           (row) => row.projectId === projectId,
         ),
       ),
+    listForBinding: (projectId, bindingId) =>
+      Effect.succeed(
+        Array.filter(
+          Array.fromIterable(rows.values()),
+          (row) => row.projectId === projectId && row.bindingId === bindingId,
+        ),
+      ),
     get: (_userId, projectId, installationId) => {
       const row = rows.get(installationId)
       return Effect.succeed(row && row.projectId === projectId ? row : null)

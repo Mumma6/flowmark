@@ -24,7 +24,7 @@ import {
   Result,
   Schema,
 } from "effect"
-import { InvalidInput } from "../../../errors.js"
+import { InvalidInput, Unauthorized } from "../../../errors.js"
 import { AuthorizeProject } from "../../project-access/use-cases/authorize-project.js"
 import {
   User,
@@ -37,6 +37,10 @@ import {
 import { GetProjectWorkflowData } from "../../workflows/use-cases/get-project-workflow-data.js"
 import { RepositoryInstallationRejected } from "../errors.js"
 import { RepositoryHostAdapter } from "../ports/repository-host-adapter.js"
+import {
+  policyFromInstallation,
+  policyFromRows,
+} from "../models/effective-policy.js"
 import { RepositoryInstallationRepository } from "../ports/repository-installation-repository.js"
 
 const presentInstallation = (row: StoredRepositoryInstallation) => ({
@@ -815,6 +819,49 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
               ({ eventId }) => eventId,
             ),
           }
+        }),
+
+        effectiveCollectionPolicy: Effect.fn(
+          "RepositoryInstallations.effectiveCollectionPolicy",
+        )(function* (
+          reader: ProjectReader,
+          projectId: string,
+          scope: {
+            readonly installationId?: string
+            readonly bindingId: string
+            readonly repository: string
+            readonly service: string
+            readonly environment: string
+          },
+        ) {
+          const authorizedProject = yield* Match.value(reader).pipe(
+            Match.tag("Key", ({ header }) =>
+              authorization.authorize(header, "read"),
+            ),
+            Match.tag("User", ({ userId, projectId: scoped }) =>
+              authorization.authorizeDiagnosticUser(
+                userId,
+                scoped ?? projectId,
+              ),
+            ),
+            Match.tag("DelegatedUser", (delegated) =>
+              authorization.authorizeDelegatedReader(delegated),
+            ),
+            Match.exhaustive,
+          )
+          if (authorizedProject !== projectId) {
+            return yield* new Unauthorized({ permission: "read" })
+          }
+          if (scope.installationId) {
+            return policyFromInstallation(
+              yield* repo.getForProject(projectId, scope.installationId),
+              scope,
+            )
+          }
+          return policyFromRows(
+            yield* repo.listForBinding(projectId, scope.bindingId),
+            scope,
+          )
         }),
 
         revoke: Effect.fn("RepositoryInstallations.revoke")(function* (

@@ -4,11 +4,14 @@ import {
   questionProbeIds,
   type DeployedArtifactMapping,
   type RepairGap,
+  type RepositoryCollectionPolicy,
   type RuntimeQuestion,
   type StoredObservationRepair,
 } from "@flowmarkdev/core"
 import { Array, Effect, Option, Schema } from "effect"
-import { InvalidInput } from "../../../errors.js"
+import { InvalidInput, Unauthorized } from "../../../errors.js"
+import { policyExplanation } from "../../repository-installations/models/effective-policy.js"
+import { RepositoryInstallations } from "../../repository-installations/use-cases/repository-installations.js"
 import type { ProjectReader } from "../models/project-reader.js"
 import { selectQuestionEvidence } from "./select-question-evidence.js"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
@@ -61,8 +64,15 @@ const confirmationPath = (
   )
 }
 
+const changeNamespaces = (policy: RepositoryCollectionPolicy) =>
+  Array.getSomes(
+    Array.map(policy.allowedNamespaces, (entry) =>
+      entry.kind === "change" ? Option.some(entry.namespace) : Option.none(),
+    ),
+  )
+
 export const proposeObservationRepair = Effect.fn("proposeObservationRepair")(
-  function* (reader: ProjectReader, raw: unknown) {
+  function* (reader: ProjectReader, projectId: string, raw: unknown) {
     if (callerSuppliedGap(raw)) {
       return yield* new InvalidInput({
         cause: "A caller-supplied diagnosis is not accepted.",
@@ -85,7 +95,25 @@ export const proposeObservationRepair = Effect.fn("proposeObservationRepair")(
         cause: "The question repository must match the requested repository.",
       })
     }
-    const planned = (gap: RepairGap, reportingSite?: string) => ({
+    const noCapture = (explanation: string) => ({
+      status: "refused" as const,
+      remedy: "none" as const,
+      branch: request.branch,
+      attempt: request.attempt,
+      merged: false as const,
+      questionRevision: request.question.revision,
+      files: [],
+      fields: [],
+      overheadMs: 0,
+      test: null,
+      production: "pending" as const,
+      explanation,
+    })
+    const planned = (
+      gap: RepairGap,
+      policy: RepositoryCollectionPolicy,
+      reportingSite?: string,
+    ) => ({
       ...planObservationRepair({
         questionId: request.question.id,
         questionRevision: request.question.revision,
@@ -93,10 +121,10 @@ export const proposeObservationRepair = Effect.fn("proposeObservationRepair")(
         gap,
         access: request.access,
         traffic: request.traffic,
-        approvedNamespaces: request.approvedNamespaces,
+        approvedNamespaces: changeNamespaces(policy),
         requestedNamespace: request.question.changeNamespace,
         reportingSite,
-        maxOverheadMs: request.maxOverheadMs,
+        maxOverheadMs: policy.maxOverheadMs,
         attempt: request.attempt,
       }),
       branch: request.branch,
@@ -109,6 +137,14 @@ export const proposeObservationRepair = Effect.fn("proposeObservationRepair")(
         request.question.excludedReason === undefined
           ? "missing-observation"
           : "restricted-field",
+        {
+          allowedNamespaces: [{ kind: "change", namespace: "unused" }],
+          retentionDays: 30,
+          maxEventBytes: 16_384,
+          maxOverheadMs: 5,
+          maxEventsPerMinute: 600,
+          allowRawPayloads: false,
+        },
       )
     }
     const reads = yield* GetProjectWorkflowData
@@ -142,6 +178,23 @@ export const proposeObservationRepair = Effect.fn("proposeObservationRepair")(
     if (Option.isNone(deployment)) {
       return yield* unavailable()
     }
+    const installations = yield* RepositoryInstallations
+    const decision = yield* installations
+      .effectiveCollectionPolicy(reader, projectId, {
+        installationId: request.installationId,
+        bindingId: deployment.value.bindingId,
+        repository: deployment.value.manifest.repository,
+        service: deployment.value.service,
+        environment: deployment.value.environment,
+      })
+      .pipe(
+        Effect.mapError((error) =>
+          error instanceof Unauthorized ? error : unavailable(),
+        ),
+      )
+    if (decision.kind !== "effective") {
+      return noCapture(policyExplanation(decision))
+    }
     const selected = yield* selectQuestionEvidence(
       reader,
       {
@@ -160,8 +213,19 @@ export const proposeObservationRepair = Effect.fn("proposeObservationRepair")(
         cause: "The stored gap has no supported repair.",
       })
     }
+    const namespaces = changeNamespaces(decision.policy)
+    if (
+      namespaces.length === 0 &&
+      gap !== "already-answered" &&
+      gap !== "mapping-stale"
+    ) {
+      return noCapture(
+        "The installation policy allows no change namespace. No capture is proposed.",
+      )
+    }
     return planned(
       gap,
+      decision.policy,
       confirmationPath(
         request.question,
         request.reportingSites,

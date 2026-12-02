@@ -599,7 +599,7 @@ const firstSession = async (
   await client.shutdown()
   const repair = requireValue(
     await runApi(
-      proposeObservationRepair(reader, {
+      proposeObservationRepair(reader, owned.projectId, {
         question: confirmation,
         repository: confirmation.scope.repository,
         branch: "fixture/confirm-link",
