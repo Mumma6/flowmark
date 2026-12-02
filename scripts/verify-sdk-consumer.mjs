@@ -373,7 +373,83 @@ try {
   const packedCore = await import(
     join(consumer, "node_modules/@flowmarkdev/core/dist/index.js")
   )
-  const { buildNodeBootstrapPrPlan, createArtifactManifest } = packedCore
+  const {
+    buildNodeBootstrapPrPlan,
+    createArtifactManifest,
+    selectSdkCapability,
+    sdkCapabilityGuidance,
+  } = packedCore
+  const guidance = sdkCapabilityGuidance()
+  const [nodeEntry, coreEntry, consumerLockfile] = await Promise.all([
+    readFile(
+      join(consumer, "node_modules/@flowmarkdev/node/dist/index.d.ts"),
+      "utf8",
+    ),
+    readFile(
+      join(consumer, "node_modules/@flowmarkdev/core/dist/index.d.ts"),
+      "utf8",
+    ),
+    readFile(join(consumer, "pnpm-lock.yaml"), "utf8"),
+  ])
+  const packedCapability = selectSdkCapability({
+    runtime: process.version,
+    lockfile: consumerLockfile,
+    node: { version: manifest.version, entry: nodeEntry },
+    core: { version: installedCore.version, entry: coreEntry },
+  })
+  assert.equal(
+    packedCapability.path,
+    "bound",
+    `${JSON.stringify(packedCapability)}\n${consumerLockfile.slice(0, 4000)}`,
+  )
+  assert.equal(packedCapability.explanation, null)
+  const localCapability = (entry, otherEntry, nodeVersion, coreVersion) =>
+    selectSdkCapability({
+      runtime: process.version,
+      lockfile: `importers:\n  .:\n    dependencies:\n      "@flowmarkdev/node":\n        specifier: ${nodeVersion}\n        version: ${nodeVersion}\n      "@flowmarkdev/core":\n        specifier: ${coreVersion}\n        version: ${coreVersion}\n`,
+      node: { version: nodeVersion, entry },
+      core: { version: coreVersion, entry: otherEntry },
+    })
+  assert.equal(
+    localCapability(
+      "export { createFlowmark }",
+      "export { WorkflowNameSchema }",
+      "0.4.1",
+      "0.4.1",
+    ).path,
+    "ingestion",
+  )
+  for (const blocked of [
+    localCapability(
+      "export { createFlowmark, createRuntimeObservationEmitter }",
+      "export { WorkflowNameSchema }",
+      "0.4.1",
+      "0.4.1",
+    ),
+    localCapability(
+      "export { createFlowmark, createRuntimeObservationEmitter }",
+      "export { createArtifactManifest }",
+      "0.4.1",
+      "0.4.0",
+    ),
+    selectSdkCapability({
+      runtime: "v18.20.4",
+      lockfile: consumerLockfile,
+      node: { version: manifest.version, entry: nodeEntry },
+      core: { version: installedCore.version, entry: coreEntry },
+    }),
+  ]) {
+    assert.equal(blocked.path, "blocked")
+    assert.match(blocked.explanation, /Stop before setting credentials/)
+  }
+  assert.ok(
+    instrumentationGuide(runtimeEnv.FLOWMARK_API_URL).includes(guidance),
+  )
+  assert.ok(
+    (
+      await readFile(join(root, "apps/docs/content/docs/sdk.mdx"), "utf8")
+    ).includes(guidance),
+  )
   for (const name of [
     "exerciseWarehouseLifecycle",
     "evaluateRelease",
@@ -417,6 +493,11 @@ try {
     apiOrigin: runtimeEnv.FLOWMARK_API_URL,
     mcpOrigin: `${runtimeEnv.FLOWMARK_API_URL}/mcp`,
   })
+  assert.ok(bootstrap.body.includes(guidance))
+  assert.ok(
+    bootstrap.body.indexOf(guidance) <
+      bootstrap.body.indexOf("FLOWMARK_API_KEY"),
+  )
   for (const file of bootstrap.files) {
     await mkdir(join(consumer, file.path, ".."), { recursive: true })
     await writeFile(join(consumer, file.path), file.content)

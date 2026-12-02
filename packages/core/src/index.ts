@@ -124,3 +124,16 @@ export {
 } from "./receipt-cohort.js"
 
 export * from "./runtime-lesson.js"
+export {
+  ingestionPendingExplanation,
+  missingExportExplanation,
+  mismatchedPairExplanation,
+  sdkCapabilityGuidance,
+  selectSdkCapability,
+  unsupportedRuntimeExplanation,
+} from "./sdk-capability.js"
+export type {
+  SdkCapability,
+  SdkInstall,
+  SdkPackageSurface,
+} from "./sdk-capability.js"

@@ -9,6 +9,7 @@ import {
   renderCursorAgentEntryRule,
 } from "./agent-entry.js"
 import { ArtifactManifestSchema } from "./artifact-manifest.js"
+import { sdkCapabilityGuidance } from "./sdk-capability.js"
 import {
   RuntimeProbeReferenceSchema,
   RuntimeReferenceSchema,
@@ -466,6 +467,8 @@ console.log(JSON.stringify({ bindingId: ${JSON.stringify(input.bindingId)}, depl
     `## Flowmark repository installation`,
     ``,
     `Connects **${input.repository}** (\`${input.service}\` / \`${input.environment}\`) for Node.js runtime memory under owner-approved policy.`,
+    ``,
+    sdkCapabilityGuidance(),
     ``,
     `### Repository instructions`,
     `Read the current AGENTS.md at the reviewed target revision. Merge only the section between \`${AGENT_ENTRY_START}\` and \`${AGENT_ENTRY_END}\`; preserve everything outside it. A missing file may be created, but a read/decode failure must stop the write. Use a conditional revision check, reread after conflicts, and do not commit unchanged content. AGENTS.md is deliberately absent from the replacement-file list.`,

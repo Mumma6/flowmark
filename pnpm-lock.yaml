@@ -273,6 +273,9 @@ importers:
       "@flowmark/mcp":
         specifier: workspace:*
         version: link:../../packages/mcp
+      "@flowmarkdev/core":
+        specifier: workspace:*
+        version: link:../../packages/core
       "@trpc/server":
         specifier: ^11.19.0
         version: 11.19.0(typescript@5.9.3)
