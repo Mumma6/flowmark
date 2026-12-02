@@ -240,6 +240,10 @@ export {
   type SelectedQuestionCase,
 } from "./features/workflows/use-cases/select-question-evidence.js"
 export { discoverEvidenceBoundaries } from "./features/workflows/use-cases/discover-evidence-boundaries.js"
+export {
+  DeployedExperienceReadInput,
+  readDeployedExperiences,
+} from "./features/workflows/use-cases/read-deployed-experiences.js"
 export { proposeObservationRepair } from "./features/workflows/use-cases/propose-observation-repair.js"
 export { StoredObservationRepairSchema } from "@flowmarkdev/core"
 export {

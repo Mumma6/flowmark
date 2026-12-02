@@ -1,9 +1,10 @@
 import type { ArtifactMappingScope } from "@flowmarkdev/core"
-import { and, desc, eq } from "drizzle-orm"
+import { and, desc, eq, inArray, notExists } from "drizzle-orm"
 import { Effect } from "effect"
 import {
   deploymentBindings,
   deploymentReceipts,
+  repositoryInstallations,
 } from "../../../schema/index.js"
 import { Database } from "../../database.js"
 import { DatabaseOperation } from "../../database-operation.js"
@@ -15,6 +16,7 @@ export const artifactMappings = Effect.fn("artifactMappings")(function* (
 ) {
   const db = yield* Database
   const limit = 12
+  const active = scope.activeBinding
   const rows = yield* runQuery(DatabaseOperation.ListRuns, () =>
     db
       .select({
@@ -41,6 +43,26 @@ export const artifactMappings = Effect.fn("artifactMappings")(function* (
           scope.receipt && eq(deploymentBindings.id, scope.receipt.bindingId),
           scope.receipt &&
             eq(deploymentReceipts.deploymentId, scope.receipt.deploymentId),
+          active && eq(deploymentBindings.id, active.bindingId),
+          active && eq(deploymentBindings.service, active.service),
+          active?.deploymentIds &&
+            inArray(deploymentReceipts.deploymentId, active.deploymentIds),
+          active &&
+            notExists(
+              db
+                .select({ id: repositoryInstallations.id })
+                .from(repositoryInstallations)
+                .where(
+                  and(
+                    eq(repositoryInstallations.projectId, projectId),
+                    eq(
+                      repositoryInstallations.bindingId,
+                      deploymentBindings.id,
+                    ),
+                    eq(repositoryInstallations.status, "revoked"),
+                  ),
+                ),
+            ),
           scope.environment === undefined
             ? undefined
             : eq(deploymentBindings.environment, scope.environment),

@@ -158,4 +158,9 @@ export type ArtifactMappingScope = {
   readonly repository: string
   readonly environment?: string
   readonly receipt?: Pick<DeployedArtifactMapping, "bindingId" | "deploymentId">
+  readonly activeBinding?: {
+    readonly bindingId: string
+    readonly service: string
+    readonly deploymentIds?: readonly string[]
+  }
 }
