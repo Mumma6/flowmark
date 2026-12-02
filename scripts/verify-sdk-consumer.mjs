@@ -542,6 +542,55 @@ try {
   assert.deepEqual(callback.manifest.questionRevisions, [
     { id: "payments.confirmation-for-attempt", revision: 1 },
   ])
+  await mkdir(join(consumer, ".flowmark/experiences"), { recursive: true })
+  await writeFile(
+    join(consumer, ".flowmark/experiences/private.json"),
+    JSON.stringify({
+      id: "import-concurrency",
+      logicalId: "import-concurrency",
+      revision: 1,
+      contentDigest: `sha256:${"c".repeat(64)}`,
+      provenance: "reviewed-source",
+      excerpt: "private account text",
+    }),
+  )
+  await assert.rejects(
+    run(process.execPath, [...manifestArgs, "fixture-generated"], consumer),
+    /exited 1/,
+  )
+  await rm(join(consumer, ".flowmark/experiences/private.json"))
+  await writeFile(
+    join(consumer, ".flowmark/experiences/import-concurrency.json"),
+    JSON.stringify({
+      id: "import-concurrency",
+      logicalId: "import-concurrency",
+      revision: 1,
+      contentDigest: `sha256:${"c".repeat(64)}`,
+      provenance: "reviewed-source",
+    }),
+  )
+  await writeFile(
+    join(consumer, ".flowmark/retired-lessons.json"),
+    JSON.stringify(["old-confirmation"]),
+  )
+  const carried = JSON.parse(
+    await run(
+      process.execPath,
+      [...manifestArgs, "fixture-generated"],
+      consumer,
+    ),
+  )
+  assert.deepEqual(carried.manifest.experiences, [
+    {
+      id: "import-concurrency",
+      logicalId: "import-concurrency",
+      revision: 1,
+      contentDigest: `sha256:${"c".repeat(64)}`,
+      provenance: "reviewed-source",
+    },
+  ])
+  assert.deepEqual(carried.manifest.retiredLessonIds, ["old-confirmation"])
+  assert.equal(carried.manifest.experiences[0].reviewed, undefined)
   assert.equal(
     JSON.parse(
       await readFile(

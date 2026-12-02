@@ -1,5 +1,10 @@
+import { Result } from "effect"
 import { describe, expect, it } from "vitest"
 import { createArtifactManifest } from "../src/artifact-manifest.js"
+import {
+  readExperienceClaim,
+  reconcileExperienceItems,
+} from "../src/experience-manifest.js"
 import { lessonConstraints } from "../src/runtime-lesson.js"
 
 const source = { kind: "source", path: "examples/booking.ts", symbol: "record" }
@@ -173,5 +178,132 @@ describe("artifact manifest", () => {
         ],
       }),
     ).toThrow()
+  })
+
+  it("keeps an old manifest verifiable and maps a legacy lesson to one experience item", () => {
+    const lesson = {
+      version: 1 as const,
+      id: "original-change",
+      revision: 1,
+      statement: lessonConstraints.laterConfirmation,
+      repository: input.repository,
+      behaviorId: probe.behaviorId,
+      behaviorRevision: probe.behaviorRevision,
+      probeId: probe.probeId,
+      path: source.path,
+      symbol: source.symbol,
+      questionId: "booking.receipt-link",
+      questionRevision: 1,
+      test: "test/booking.test.ts",
+      sourceRevision: input.revision,
+      evidence: {
+        kind: "verified-fixture" as const,
+        fixtureId: "booking.receipt-fixture",
+      },
+    }
+    const base = { ...input, probes: [probe] }
+    const previous = createArtifactManifest({ ...base, lessons: [lesson] })
+    expect(previous).not.toHaveProperty("experiences")
+    expect(JSON.stringify(previous)).toBe(
+      JSON.stringify(createArtifactManifest(previous)),
+    )
+    const experience = {
+      id: "original-change",
+      logicalId: "original-change",
+      revision: 1,
+      contentDigest: `sha256:${"c".repeat(64)}`,
+      provenance: "reviewed-source" as const,
+    }
+    const carried = createArtifactManifest({
+      ...base,
+      lessons: [lesson],
+      experiences: [experience],
+      retiredLessonIds: ["retired-note"],
+    })
+    expect(carried.experiences).toEqual([experience])
+    expect(carried.retiredLessonIds).toEqual(["retired-note"])
+    const items = reconcileExperienceItems(
+      carried.lessons ?? [],
+      carried.experiences ?? [],
+    )
+    expect(Result.isSuccess(items)).toBe(true)
+    if (Result.isSuccess(items)) {
+      expect(items.success).toEqual([
+        { logicalId: "original-change", revision: 1, from: "legacy-lesson" },
+      ])
+    }
+    expect(() =>
+      createArtifactManifest({
+        ...base,
+        lessons: [lesson],
+        experiences: [{ ...experience, revision: 2 }],
+      }),
+    ).toThrow()
+    expect(() =>
+      createArtifactManifest({
+        ...base,
+        experiences: [{ ...experience, excerpt: "private account text" }],
+      }),
+    ).toThrow()
+    expect(() =>
+      createArtifactManifest({
+        ...base,
+        experiences: [experience],
+        retiredLessonIds: [experience.logicalId],
+      }),
+    ).toThrow()
+  })
+
+  it("keeps a reviewed source local and refuses a mismatched receipt", () => {
+    const sourceExperience = {
+      id: "import-concurrency",
+      logicalId: "import-concurrency",
+      revision: 1,
+      contentDigest: `sha256:${"c".repeat(64)}`,
+      provenance: "reviewed-source" as const,
+      repository: input.repository,
+    }
+    expect(readExperienceClaim(sourceExperience)).toMatchObject({
+      guidance: "local",
+      provenance: "reviewed-source",
+      reviewed: false,
+    })
+    expect(
+      readExperienceClaim({
+        acceptance: "local-unreviewed",
+        id: "import-concurrency",
+        revision: 1,
+        repository: input.repository,
+      }),
+    ).toMatchObject({ guidance: "none", reason: "unmerged-draft" })
+    const manifest = {
+      repository: input.repository,
+      artifactDigest: input.artifactDigest,
+      revision: input.revision,
+    }
+    const receipt = {
+      ...manifest,
+      carriedContentDigest: sourceExperience.contentDigest,
+    }
+    expect(
+      readExperienceClaim(sourceExperience, { manifest, receipt }),
+    ).toMatchObject({
+      guidance: "carried",
+      provenance: "deployment-receipt",
+      reviewed: false,
+    })
+    for (const mismatch of [
+      { repository: "example/other" },
+      { artifactDigest: `sha256:${"d".repeat(64)}` },
+      { revision: "f".repeat(40) },
+      { carriedContentDigest: `sha256:${"e".repeat(64)}` },
+    ]) {
+      expect(
+        readExperienceClaim(sourceExperience, {
+          manifest,
+          receipt: { ...receipt, ...mismatch },
+        }),
+      ).toMatchObject({ guidance: "none", reason: "receipt-mismatch" })
+    }
   })
 })
