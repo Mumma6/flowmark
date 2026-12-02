@@ -2,7 +2,7 @@ import { readAuthSecret } from "@flowmark/auth"
 import { requireAgentAccessProjectId } from "@flowmark/auth/agent-access"
 import {
   contextForChange,
-  ContextForChangeSchema,
+  ContextForChangeWithDecisionSchema as ContextForChangeSchema,
   ChangeEvidenceReadError,
   type GetProjectWorkflowData,
   type AuthorizeAgentRead,
@@ -16,7 +16,7 @@ import {
 } from "../../tools/response.js"
 import { resolveMcpGrantFamily } from "../delegated/grant-family.js"
 import { mcpDelegatedReader } from "../delegated/reader.js"
-export { ContextForChangeSchema } from "@flowmark/api"
+export { ContextForChangeWithDecisionSchema as ContextForChangeSchema } from "@flowmark/api"
 
 export const contextForChangeForMcp: (
   identity: FlowmarkMcpAuthInfo,

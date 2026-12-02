@@ -29,6 +29,13 @@ export const mcpToolContracts = {
     "compare_behavior",
   ],
   versioned: {
+    context_for_change: {
+      version: 1,
+      decisionRecall: "optional-decision-field",
+      legacy: "Omit decision to retain the ordinary version 1 response.",
+      missingGrant:
+        "Use get_connection to select a granted project. Ask the owner for access when none is available.",
+    },
     assess_coverage: {
       version: coverageVersion,
       readsStoredEvidence: coverageVersion >= 2,
