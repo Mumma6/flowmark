@@ -1969,6 +1969,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           }),
         ]),
       })
+      const decisionRead = await callTool(198, "context_for_change", {
+        ...contextScope,
+        ticket: "Handle repeated envelopes during booking reschedule",
+        decision: {},
+      })
+      expect(decisionRead.result?.structuredContent).toHaveProperty("decision")
+      expect(ticketContext.result?.structuredContent).not.toHaveProperty(
+        "decision",
+      )
+      const unsupportedDecision = await callTool(199, "context_for_change", {
+        ...contextScope,
+        version: 99,
+        ticket: "Inspect this change",
+        decision: {},
+      })
+      expect(unsupportedDecision.result?.isError).toBe(true)
       const lexicalDetail = await callTool(96, "explain_execution", {
         ...execution,
         environment: contextScope.environment,
