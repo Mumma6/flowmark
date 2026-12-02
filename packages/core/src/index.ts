@@ -148,3 +148,8 @@ export type {
   SdkInstall,
   SdkPackageSurface,
 } from "./sdk-capability.js"
+
+export {
+  evaluateExperienceApplicability,
+  type ExperienceApplicabilityInput,
+} from "./experience-applicability.js"

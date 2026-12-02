@@ -64,6 +64,10 @@ The response carries up to 32 logical experience revisions with the deployment I
 
 ## Verification and maintenance
 
+The Core applicability evaluator checks a reviewed experience lineage against the revisions selected for a checkout or exact artifacts. Provider, behavior, contract and declared conditions must be established when required. An unknown condition leaves an investigation lead. A challenge to an assumption is reported separately from a finding that contradicts the advice's named interpretation. Verified support is supplied by the owning test, fixture, or authorized evidence read. Expiry and missing fresh traffic remain explicit.
+
+A narrowed successor adds a condition or restricts a scope field and keeps earlier revisions in history. Retirement suppresses advice for the selected scope. A rollback can select its earlier revision explicitly. Overlapping selected revisions, broken lineage, and divergent content for one revision withhold advice. Receipt order and agent agreement do not determine applicability.
+
 1. **PR.** Diff the inventory, question contracts, mappings and field policy. Exercise the actual emitter, delivery and authorized read path on a local fixture. Test an expected case and a discriminating counterexample, including rollback, redelivery or late confirmation where relevant. A critical applicable question with failed or stale readiness can fail CI. Production traffic is never a pre-merge requirement.
 2. **Deployment.** Bind the manifest to the deployed artifact and routing environment. Split mixed artifacts. Start the maturity window from eligible work. A passed staging fixture remains staging evidence.
 3. **Runtime.** Reconcile independent activity with evidence. Delay conclusions until the window matures. A queue reporting completed work with repeatedly missing joins is a capture gap. A provider with no delivery receipts is an unsupported question.
