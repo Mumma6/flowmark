@@ -52,6 +52,7 @@ import {
   selectQuestionEvidence,
   classifyQuestionObservationPage,
 } from "../../../../packages/api/src/features/workflows/use-cases/select-question-evidence.js"
+import { readChangeDecision } from "../../../../packages/api/src/features/workflows/use-cases/read-change-decision.js"
 import { assessReviewedLessons } from "../../../../packages/api/src/features/workflows/use-cases/assess-reviewed-lessons.js"
 import {
   RuntimeQuestionSchema,
@@ -527,6 +528,122 @@ it.skipIf(!process.env.TEST_DATABASE_URL)(
         receipts: 2,
         sqlStatements: lessonCounts[0],
         elapsed: summarize(lessonSamples),
+      })
+      const recallReports: object[] = []
+      await Effect.runPromise(
+        Effect.forEach(
+          [
+            {
+              label: "sparse",
+              copies: 1,
+              change: { files: ["src/confirm.ts"], symbols: ["confirm"] },
+            },
+            {
+              label: "duplicate",
+              copies: 12,
+              change: { files: ["src/confirm.ts"], symbols: ["confirm"] },
+            },
+            {
+              label: "noisy-many-revision",
+              copies: 12,
+              change: { files: ["src/confirm.ts"], symbols: ["confirm"] },
+            },
+            {
+              label: "no-benefit",
+              copies: 12,
+              change: { files: ["ui/format-only.ts"] },
+            },
+          ],
+          (workload) =>
+            Effect.promise(async () => {
+              if (workload.label === "noisy-many-revision") {
+                await db.insert(deploymentReceipts).values(
+                  Array.makeBy(16, (index) => ({
+                    projectId,
+                    bindingId: current.bindingId,
+                    deploymentId: `recall-history-${index}`,
+                    manifestDigest: current.manifestDigest,
+                    manifest: {
+                      ...current.manifest,
+                      lessons: current.manifest.lessons?.map((lesson) => ({
+                        ...lesson,
+                        revision: index + 2,
+                      })),
+                    },
+                    receivedAt: new Date(
+                      Date.parse(current.receivedAt) + index + 1,
+                    ),
+                  })),
+                )
+              }
+              const times: number[] = []
+              const statements: number[] = []
+              let bytes = 0
+              await Effect.runPromise(
+                Effect.forEach(Array.range(0, 2), () =>
+                  Effect.promise(async () => {
+                    captured.length = 0
+                    recording = true
+                    const start = performance.now()
+                    const result = await run(
+                      readChangeDecision({
+                        reader,
+                        projectId,
+                        repository: question.scope.repository,
+                        change: workload.change,
+                        request: {
+                          binding: {
+                            bindingId: current.bindingId,
+                            service: current.service,
+                            environment: current.environment,
+                          },
+                        },
+                        mappings: Array.makeBy(workload.copies, () => current),
+                        truncated: false,
+                        citationSecret:
+                          "synthetic-query-cost-secret-32-characters",
+                        citationHref: (handle) =>
+                          "https://example.test/citation#" + handle,
+                      }),
+                    )
+                    times.push(performance.now() - start)
+                    statements.push(captured.length)
+                    recording = false
+                    bytes = new TextEncoder().encode(
+                      JSON.stringify(result),
+                    ).byteLength
+                    expect(bytes).toBeLessThanOrEqual(4096)
+                    expect(captured.length).toBeLessThanOrEqual(16)
+                    expect(result.choice).toBeNull()
+                    if (workload.label === "no-benefit") {
+                      expect(
+                        captured.some(({ text }) =>
+                          text.includes('"workflow_events"'),
+                        ),
+                      ).toBe(false)
+                    }
+                  }),
+                ),
+              )
+              recallReports.push({
+                workload: workload.label,
+                copies: workload.copies,
+                sqlStatements: statements,
+                responseBytes: bytes,
+                elapsed: summarize(times),
+              })
+            }),
+        ),
+      )
+      reports.push({
+        workload: "ordinary-recall",
+        scanCaps: {
+          receipts: 12,
+          experienceRevisions: 32,
+          firstPageDecisions: 1,
+        },
+        budget: { statements: 16, responseBytes: 4096 },
+        measurements: recallReports,
       })
       const plans: object[] = []
       await Effect.runPromise(
