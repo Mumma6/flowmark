@@ -50,6 +50,10 @@ The report records parity, an improved decision, valid silence, a miss, a regres
 
 A local checkout can attribute a reverted change, the revert's stated subject, a test file, and an unresolved note as different kinds of evidence. Identical copies of one account share one content origin. A supplied incident or pull-request excerpt is cited testimony and stays uncorroborated. The resolver does not fetch remotes, does not run commands found in repository prose, and does not turn that prose into collection policy. A missing revision, a deleted or renamed path, a path that escapes the checkout, or an inaccessible incident is reported and is not filled in.
 
+## Experience proposal
+
+A repository agent can draft one experience from those attributed sources. A failed approach together with a test becomes a local, unreviewed proposal that names both sources, keeps the unsupported cause as a hypothesis, and recommends the other alternative. An unsupported cause stays a hypothesis and adds no advice. A note that changes no decision is not admitted. The same draft produces the same entry, so a second review does not create a duplicate. An investigation can stop without promotion. Customer approval of collection policy is not inferred, and the proposal stays unreviewed until the repository accepts it.
+
 ## Verification and maintenance
 
 1. **PR.** Diff the inventory, question contracts, mappings and field policy. Exercise the actual emitter, delivery and authorized read path on a local fixture. Test an expected case and a discriminating counterexample, including rollback, redelivery or late confirmation where relevant. A critical applicable question with failed or stale readiness can fail CI. Production traffic is never a pre-merge requirement.
