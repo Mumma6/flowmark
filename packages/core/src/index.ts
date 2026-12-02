@@ -91,6 +91,13 @@ export {
   type DeployedArtifactMapping,
 } from "./artifact-manifest.js"
 export {
+  mapLegacyLesson,
+  readExperienceClaim,
+  reconcileExperienceItems,
+  ManifestExperienceSchema,
+  type ManifestExperience,
+} from "./experience-manifest.js"
+export {
   RUNTIME_OBSERVATION_CAPABILITY,
   RuntimeObservationSchema,
   RuntimeProbeReferenceSchema,

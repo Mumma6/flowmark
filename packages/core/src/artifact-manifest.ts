@@ -1,4 +1,8 @@
-import { Array, Schema } from "effect"
+import { Array, Result, Schema } from "effect"
+import {
+  ManifestExperienceSchema,
+  reconcileExperienceItems,
+} from "./experience-manifest.js"
 import { RuntimeLessonSchema } from "./runtime-lesson.js"
 import { RuntimeSourceRevisionSchema } from "./runtime-observation.js"
 
@@ -53,6 +57,9 @@ export const ArtifactManifestSchema = Schema.Struct({
       }),
     ).check(Schema.isMaxLength(128)),
   ),
+  experiences: Schema.optional(
+    Schema.Array(ManifestExperienceSchema).check(Schema.isMaxLength(32)),
+  ),
 }).check(
   Schema.makeFilter(
     ({ probes }) =>
@@ -73,6 +80,15 @@ export const ArtifactManifestSchema = Schema.Struct({
     ({ questionRevisions = [] }) =>
       new Set(Array.map(questionRevisions, ({ id }) => id)).size ===
       questionRevisions.length,
+  ),
+  Schema.makeFilter(
+    ({ lessons = [], experiences = [], retiredLessonIds = [] }) => {
+      const reconciled = reconcileExperienceItems(lessons, experiences)
+      return (
+        Result.isSuccess(reconciled) &&
+        !experiences.some((item) => retiredLessonIds.includes(item.logicalId))
+      )
+    },
   ),
 )
 
@@ -99,6 +115,11 @@ export function createArtifactManifest(input: unknown): ArtifactManifest {
     }),
     ...(manifest.questionRevisions && {
       questionRevisions: [...manifest.questionRevisions].sort((left, right) =>
+        compare(left.id, right.id),
+      ),
+    }),
+    ...(manifest.experiences && {
+      experiences: [...manifest.experiences].sort((left, right) =>
         compare(left.id, right.id),
       ),
     }),

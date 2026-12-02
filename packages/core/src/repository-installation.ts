@@ -443,6 +443,7 @@ function readDeclarations(directory, limit) {
   )
 }
 const lessons = readDeclarations(".flowmark/lessons", 32)
+const experiences = readDeclarations(".flowmark/experiences", 32)
 const questionRevisions = readDeclarations(".flowmark/questions", 128).map(
   ({ id, revision }) => ({ id, revision }),
 )
@@ -454,6 +455,7 @@ const manifest = createArtifactManifest({
   artifactDigest,
   probes,
   ...(lessons.length > 0 ? { lessons } : {}),
+  ...(experiences.length > 0 ? { experiences } : {}),
   ...(questionRevisions.length > 0 ? { questionRevisions } : {}),
   ...(existsSync(retiredPath) ? {
     retiredLessonIds: JSON.parse(readFileSync(retiredPath, "utf8")),

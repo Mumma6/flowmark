@@ -54,6 +54,10 @@ A local checkout can attribute a reverted change, the revert's stated subject, a
 
 A repository agent can draft one experience from those attributed sources. A failed approach together with a test becomes a local, unreviewed proposal that names both sources, keeps the unsupported cause as a hypothesis, and recommends the other alternative. An unsupported cause stays a hypothesis and adds no advice. A note that changes no decision is not admitted. The same draft produces the same entry, so a second review does not create a duplicate. An investigation can stop without promotion. Customer approval of collection policy is not inferred, and the proposal stays unreviewed until the repository accepts it.
 
+## Experience in a manifest
+
+A manifest can carry a reviewed experience as an id, revision, logical id and content digest. It does not carry paths, accounts or policy. A legacy lesson and an experience with the same logical id are one item when their revisions agree, and a conflict fails. A local unreviewed draft is not deployment guidance. A reviewed source file can be used in the checkout without a receipt. A deployment receipt attests that an artifact carried that digest. A receipt for a different repository, artifact digest, revision or content digest does not upgrade the claim, and a receipt does not prove that a pull request was reviewed.
+
 ## Verification and maintenance
 
 1. **PR.** Diff the inventory, question contracts, mappings and field policy. Exercise the actual emitter, delivery and authorized read path on a local fixture. Test an expected case and a discriminating counterexample, including rollback, redelivery or late confirmation where relevant. A critical applicable question with failed or stale readiness can fail CI. Production traffic is never a pre-merge requirement.
