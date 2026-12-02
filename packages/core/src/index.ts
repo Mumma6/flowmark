@@ -159,3 +159,5 @@ export {
   type DecisionChangeAnchors,
   type DecisionMatchCandidate,
 } from "./decision-matching.js"
+
+export { prepareRecallEntry } from "./recall-entry.js"
