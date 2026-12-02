@@ -12,7 +12,9 @@ const input = {
 }
 const read = (overrides = {}) => {
   const result = reassessRepositoryExperience({ ...input, ...overrides })
-  if (Result.isFailure(result)) {throw new Error("Invalid fixture")}
+  if (Result.isFailure(result)) {
+    throw new Error("Invalid fixture")
+  }
   return result.success
 }
 describe("experience reassessment", () => {
