@@ -35,6 +35,10 @@ import {
   StoredCoverageInputSchema,
   assessCoverage,
 } from "../../workflows/use-cases/assess-coverage.js"
+import {
+  OpenCoverageHandoffInput,
+  openCoverageHandoff,
+} from "../../workflows/use-cases/coverage-handoff.js"
 import { GetProjectWorkflowData } from "../../workflows/use-cases/get-project-workflow-data.js"
 import { RepositoryInstallationRejected } from "../errors.js"
 import { RepositoryHostAdapter } from "../ports/repository-host-adapter.js"
@@ -376,6 +380,103 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
                         }),
                       ),
               }
+            }),
+          }
+        }),
+
+        openCoverageHandoff: Effect.fn(
+          "RepositoryInstallations.openCoverageHandoff",
+        )(function* (
+          userId: string,
+          secret: string,
+          input: typeof OpenCoverageHandoffInput.Type,
+        ) {
+          const opened = yield* openCoverageHandoff(secret, input.handle)
+          if (opened.status === "unavailable") {
+            return { status: "unavailable" as const }
+          }
+          const projectId =
+            opened.status === "open"
+              ? opened.selection.projectId
+              : opened.projectId
+          if (projectId !== input.projectId) {
+            return { status: "unavailable" as const }
+          }
+          const allowed = yield* authorization
+            .authorizeOwner(userId, projectId)
+            .pipe(
+              Effect.as(true),
+              Effect.catchTag("Unauthorized", () => Effect.succeed(false)),
+            )
+          if (!allowed) {
+            return { status: "unavailable" as const }
+          }
+          const questionId =
+            opened.status === "open"
+              ? opened.selection.questionId
+              : opened.recoverable.questionId
+          if (
+            input.questionId !== undefined &&
+            input.questionId !== questionId
+          ) {
+            return { status: "unavailable" as const }
+          }
+          if (opened.status === "expired") {
+            return {
+              status: "expired" as const,
+              recorded: false as const,
+              recoverable: opened.recoverable,
+            }
+          }
+          const selection = opened.selection
+          const installed = yield* repo.list(userId, projectId)
+          const matches = selection.bindingId
+            ? Array.filter(
+                installed,
+                (entry) =>
+                  entry.bindingId === selection.bindingId &&
+                  entry.status !== "revoked",
+              )
+            : []
+          const installation = matches.length === 1 ? matches[0] : undefined
+          const stored = yield* repo.listCoverage(
+            projectId,
+            selection.questionId,
+          )
+          const saved = installation
+            ? Array.findFirst(
+                stored.rows,
+                (row) =>
+                  row.installationId === installation.id &&
+                  row.questionId === selection.questionId,
+              )
+            : Option.none()
+          return {
+            status: "computed" as const,
+            recorded: false as const,
+            asOf: selection.asOf,
+            scope: {
+              questionId: selection.questionId,
+              questionRevision: selection.questionRevision,
+              environment: selection.environment,
+              window: selection.window,
+              bindingId: selection.bindingId ?? null,
+              deploymentId: selection.deploymentId ?? null,
+            },
+            saved: Option.match(saved, {
+              onNone: () => null,
+              onSome: (row) => ({
+                source: "saved" as const,
+                questionId: row.questionId,
+                questionRevision: row.summary.questionRevision,
+                status:
+                  row.supportExpiresAt &&
+                  row.supportExpiresAt.getTime() <= Date.now()
+                    ? ("stale" as const)
+                    : row.summary.status,
+                limitation: row.summary.limitation,
+                assessedAt: row.assessedAt.toISOString(),
+              }),
             }),
           }
         }),

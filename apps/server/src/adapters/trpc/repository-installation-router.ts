@@ -1,3 +1,4 @@
+import { readAuthSecret } from "@flowmark/auth"
 import {
   RepositoryInstallationBootstrapInputSchema,
   RepositoryInstallationPlanReadSchema,
@@ -7,6 +8,8 @@ import {
   RepositoryInstallations,
   RepositoryCoverageInput,
   RecordRepositoryCoverageInput,
+  OpenCoverageHandoffInput,
+  ConfigurationError,
 } from "@flowmark/api"
 import { Effect, Schema } from "effect"
 import { t } from "./context"
@@ -28,6 +31,24 @@ export const repositoryInstallationRouter = t.router({
       sessionQuery(ctx.request, (userId) =>
         Effect.flatMap(RepositoryInstallations, (installations) =>
           installations.coverage(userId, input),
+        ),
+      ),
+    ),
+  openCoverageHandoff: t.procedure
+    .input(
+      Schema.toStandardSchemaV1(OpenCoverageHandoffInput, {
+        parseOptions: { onExcessProperty: "error" },
+      }),
+    )
+    .query(({ ctx, input }) =>
+      sessionQuery(ctx.request, (userId) =>
+        readAuthSecret().pipe(
+          Effect.mapError((error) => new ConfigurationError({ cause: error })),
+          Effect.flatMap((secret) =>
+            Effect.flatMap(RepositoryInstallations, (installations) =>
+              installations.openCoverageHandoff(userId, secret, input),
+            ),
+          ),
         ),
       ),
     ),

@@ -99,8 +99,14 @@
   },
   "coverage": {
     "heading": "Runtime memory coverage",
-    "body": "Every maintained question says whether the boundary is known, the fixture passed, and eligible traffic has answered it. A missing population stays unknown. Waiting does not become a rate.",
-    "states": ["Discovered", "Ready", "Observed", "Waiting", "Unsupported"]
+    "body": "A coverage read says whether stored observations answered one question. Discovery and fixture readiness stay unknown until those checks are recorded separately. A missing population stays unknown. Waiting does not become a rate.",
+    "states": [
+      "Unknown discovery",
+      "Unknown readiness",
+      "Observed",
+      "Waiting",
+      "Unsupported"
+    ]
   },
   "faq": {
     "heading": "Frequently asked questions",

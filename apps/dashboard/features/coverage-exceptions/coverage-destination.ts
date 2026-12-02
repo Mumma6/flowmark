@@ -15,6 +15,13 @@ export function coverageQuestion(params: {
   return Schema.is(QuestionId)(params.question) ? params.question : undefined
 }
 
+export function coverageHandoffHandle(hash: string) {
+  const value = hash.startsWith("#") ? hash.slice(1) : hash
+  return value.length <= 2048 && /^v1\.[A-Za-z0-9_-]+$/.test(value)
+    ? value
+    : undefined
+}
+
 export function storedPullRequest(installation: {
   readonly status: string
   readonly repository: string

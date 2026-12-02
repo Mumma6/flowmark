@@ -2,10 +2,14 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import {
+  coverageHandoffHandle,
   coverageQuestion,
   storedPullRequest,
 } from "../features/coverage-exceptions/coverage-destination"
-import { CoverageRows } from "../features/coverage-exceptions/coverage-page"
+import {
+  CoverageHandoffPanel,
+  CoverageRows,
+} from "../features/coverage-exceptions/coverage-page"
 import {
   CitationExampleSummary,
   RuntimeCitationContext,
@@ -56,12 +60,68 @@ const renderRows = (
     }),
   )
 
+describe("coverage handoff", () => {
+  it("keeps a computed selection separate from a saved assessment", () => {
+    const computed = renderToStaticMarkup(
+      createElement(CoverageHandoffPanel, {
+        handoff: {
+          status: "computed",
+          recorded: false,
+          asOf: Date.parse("2026-11-02T00:00:00.000Z"),
+          scope: {
+            questionId: "booking.receipt-link",
+            questionRevision: 2,
+            environment: "production",
+            window: {
+              start: "2026-11-01T00:00:00.000Z",
+              end: "2026-11-02T00:00:00.000Z",
+            },
+            bindingId: null,
+            deploymentId: null,
+          },
+          saved: null,
+        },
+      }),
+    )
+    expect(computed).toContain("Computed selection")
+    expect(computed).toContain("not saved")
+    expect(computed).toContain("No saved assessment for this question.")
+    const expired = renderToStaticMarkup(
+      createElement(CoverageHandoffPanel, {
+        handoff: {
+          status: "expired",
+          recorded: false,
+          recoverable: {
+            questionId: "booking.receipt-link",
+            questionRevision: 2,
+            window: {
+              start: "2026-11-01T00:00:00.000Z",
+              end: "2026-11-02T00:00:00.000Z",
+            },
+          },
+        },
+      }),
+    )
+    expect(expired).toContain("Selection expired")
+    expect(expired).toContain("previous result is not shown")
+    const unavailable = renderToStaticMarkup(
+      createElement(CoverageHandoffPanel, {
+        handoff: { status: "unavailable" },
+      }),
+    )
+    expect(unavailable).toContain("Handoff unavailable")
+    expect(unavailable).not.toContain("booking.receipt-link")
+  })
+})
+
 describe("stored coverage", () => {
   it("reads the question filter and does not take the URL verdict or repair action", () => {
     const query = {
       question: "booking.receipt-link",
       status: "stale",
       repair: pullRequest.url,
+      discovery: "matched",
+      readiness: "verified",
     }
     expect(coverageQuestion(query)).toBe("booking.receipt-link")
     expect(
@@ -74,7 +134,15 @@ describe("stored coverage", () => {
     expect(noPullRequest).toContain("immature")
     expect(noPullRequest).not.toContain(query.repair)
     expect(noPullRequest).not.toContain(query.status)
+    expect(noPullRequest).not.toContain(query.discovery)
+    expect(noPullRequest).not.toContain(query.readiness)
+    expect(renderRows(installation)).toContain(
+      "Stored installation pull request",
+    )
+    expect(renderRows(installation)).toContain("Saved assessment")
     expect(renderRows(installation)).toContain(pullRequest.url)
+    expect(coverageHandoffHandle("#v1.abc")).toBe("v1.abc")
+    expect(coverageHandoffHandle("?status=observed")).toBeUndefined()
     expect(
       storedPullRequest({ ...installation, repository: "another/bookings" }),
     ).toBeNull()

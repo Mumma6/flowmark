@@ -549,8 +549,12 @@ to the permitted set. Failed authorization returns no assessment or population.
 Boundary reconciliation and question fixture checks currently return their
 results without persisting a reusable result record. Coverage therefore reports
 both discovery and fixture readiness as `unknown`. A supplied label cannot
-establish either state. The pure fixture evaluator remains available to local
-contract fixtures, separate from the authorized public read.
+establish either state. The read can seal a Studio handoff containing the
+question, revision, environment, window and time. The handoff omits population
+handles and does not record an assessment. Studio reopens it under the current
+owner grant. An expired, foreign or denied handoff returns no rate. The pure
+fixture evaluator remains available to local contract fixtures, separate from
+the authorized public read.
 
 Studio Coverage reads installation cold start and the latest stored assessment
 for each question. A project owner can record an assessment through
@@ -559,8 +563,10 @@ deployment ID and the same coverage inputs. Flowmark validates the receipt and
 recomputes the status from its scoped observations. The stored summary includes
 the status, limitation and revision context. Population and case handles stay
 out of the summary. The diagnostic MCP read keeps its existing permissions.
-The `question` query parameter filters these rows. The only pull request links
-come from stored installation records.
+The `question` query parameter filters these rows. A `#v1.` handoff reopens a
+computed selection and stays separate from the saved list. The only pull
+request links come from stored installation records and are labeled as
+installation setup, not repair.
 
 ### Stored release evaluation
 
