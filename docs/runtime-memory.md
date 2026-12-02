@@ -38,6 +38,14 @@ A hypothesis may explain an observation, including a Git revert whose motivation
 
 The declaration is not yet read by manifests, MCP, or Studio. A hosted projection contains identifiers, decision cues, applicability, support classes, interpretation status, and the advice alternative. It omits source paths, citation handles, interpretation accounts, and investigation procedures. Those stay with the repository copy. A citation handle is omitted from both projections.
 
+## Judgment comparison
+
+Acceptance of a later recall change uses a fixed, versioned corpus for payments, ledger ordering and search. Each held-out case has a ticket, a repository scope, alternatives with different consequences, and an independent expected outcome. A tuning case is stored separately and is not an acceptance case. A correction to a gold case has to name that case and give a reason. The current corpus has no corrections.
+
+The inquiry given to both arms is only the ticket and repository. Gold ids, the expected patch, the historical choice and future observations stay in the oracle. The two arms receive equal copies and do not share process state. Experience is withheld from the baseline and available to the assisted arm.
+
+The report records parity, an improved decision, valid silence, a miss, a regression or false confidence, plus inaccurate recall, missed relevant experiences, added disclosure and preparation cost. A reader that recalls a distractor fails even when it chooses the expected alternative. A reader that always chooses the historically successful patch fails when that patch is no longer the expected outcome. A baseline that already chooses the expected outcome is parity, not an improvement. These fixtures show what the interface can distinguish. They do not measure a model.
+
 ## Verification and maintenance
 
 1. **PR.** Diff the inventory, question contracts, mappings and field policy. Exercise the actual emitter, delivery and authorized read path on a local fixture. Test an expected case and a discriminating counterexample, including rollback, redelivery or late confirmation where relevant. A critical applicable question with failed or stale readiness can fail CI. Production traffic is never a pre-merge requirement.

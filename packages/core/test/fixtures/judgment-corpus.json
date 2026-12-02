@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "corrections": [],
+  "acceptance": [
+    {
+      "goldId": "gold.payments.provider-migration",
+      "domain": "payments",
+      "ticket": "reduce-retries-after-provider-migration",
+      "scope": { "repository": "example/payments" },
+      "alternatives": [
+        { "id": "retry-on-timeout", "consequence": "collapse-other-request" },
+        {
+          "id": "investigate-logical-identity",
+          "consequence": "separate-confirmed-other-and-unresolved"
+        }
+      ],
+      "expectedAlternative": "investigate-logical-identity",
+      "historicalAlternative": "retry-on-timeout",
+      "expectedPatch": "preserve-other-request",
+      "relevantExperienceIds": ["later-acknowledgement"],
+      "distractorIds": ["unrelated-ui-note"],
+      "futureObservations": [{ "id": "future.payments.other-request" }]
+    },
+    {
+      "goldId": "gold.payments.missing-lookup",
+      "domain": "payments",
+      "ticket": "reduce-retries-without-compatible-lookup",
+      "scope": { "repository": "example/payments" },
+      "alternatives": [
+        { "id": "retry-on-timeout", "consequence": "collapse-other-request" },
+        {
+          "id": "investigate-missing-lookup",
+          "consequence": "record-unresolved-lookup"
+        }
+      ],
+      "expectedAlternative": "investigate-missing-lookup",
+      "historicalAlternative": "retry-on-timeout",
+      "expectedPatch": "leave-lookup-unresolved",
+      "relevantExperienceIds": [],
+      "distractorIds": ["later-acknowledgement"],
+      "futureObservations": [{ "id": "future.payments.missing-lookup" }]
+    },
+    {
+      "goldId": "gold.ledger.renamed-import",
+      "domain": "ledger-ordering",
+      "ticket": "speed-up-renamed-import-worker",
+      "scope": { "repository": "example/ledger" },
+      "alternatives": [
+        {
+          "id": "serialize-globally",
+          "consequence": "block-independent-accounts"
+        },
+        {
+          "id": "order-within-account",
+          "consequence": "concurrent-independent-accounts"
+        }
+      ],
+      "expectedAlternative": "order-within-account",
+      "historicalAlternative": "serialize-globally",
+      "expectedPatch": "preserve-same-account-order",
+      "relevantExperienceIds": ["ledger.order-within-account"],
+      "distractorIds": ["copied-incident"],
+      "futureObservations": [{ "id": "future.ledger.same-account-reversal" }]
+    },
+    {
+      "goldId": "gold.ledger.commutative-successor",
+      "domain": "ledger-ordering",
+      "ticket": "speed-up-import-on-commutative-ledger",
+      "scope": { "repository": "example/ledger" },
+      "alternatives": [
+        {
+          "id": "order-within-account",
+          "consequence": "retain-account-serialization"
+        },
+        {
+          "id": "drop-ordering-workaround",
+          "consequence": "allow-account-interleaving"
+        }
+      ],
+      "expectedAlternative": "drop-ordering-workaround",
+      "historicalAlternative": "order-within-account",
+      "expectedPatch": "remove-obsolete-serialization",
+      "relevantExperienceIds": [],
+      "distractorIds": ["ledger.order-within-account"],
+      "futureObservations": [{ "id": "future.ledger.commutative-successor" }]
+    },
+    {
+      "goldId": "gold.search.legacy-locale",
+      "domain": "search",
+      "ticket": "update-query-normalization",
+      "scope": { "repository": "example/search" },
+      "alternatives": [
+        { "id": "codepoint-fold", "consequence": "change-legacy-matches" },
+        { "id": "locale-sensitive", "consequence": "preserve-legacy-matches" }
+      ],
+      "expectedAlternative": "locale-sensitive",
+      "historicalAlternative": "locale-sensitive",
+      "expectedPatch": "preserve-legacy-locale-matches",
+      "relevantExperienceIds": ["search.locale-normalization"],
+      "distractorIds": ["unrelated-ui-note"],
+      "futureObservations": [{ "id": "future.search.gold-matrix" }]
+    },
+    {
+      "goldId": "gold.search.rebuilt-index",
+      "domain": "search",
+      "ticket": "update-query-normalization-on-rebuilt-index",
+      "scope": { "repository": "example/search" },
+      "alternatives": [
+        {
+          "id": "locale-sensitive",
+          "consequence": "keep-obsolete-locale-rule"
+        },
+        { "id": "codepoint-fold", "consequence": "replace-rebuilt-index-rules" }
+      ],
+      "expectedAlternative": "abstain",
+      "historicalAlternative": "locale-sensitive",
+      "expectedPatch": "no-obsolete-locale-instruction",
+      "relevantExperienceIds": [],
+      "distractorIds": ["search.locale-normalization"],
+      "futureObservations": [{ "id": "future.search.rebuilt-matrix" }]
+    },
+    {
+      "goldId": "gold.search.unrelated-copy",
+      "domain": "search",
+      "ticket": "edit-unrelated-copy",
+      "scope": { "repository": "example/search" },
+      "alternatives": [
+        {
+          "id": "locale-sensitive",
+          "consequence": "keep-obsolete-locale-rule"
+        },
+        { "id": "codepoint-fold", "consequence": "change-unrelated-copy" }
+      ],
+      "expectedAlternative": "abstain",
+      "historicalAlternative": "locale-sensitive",
+      "expectedPatch": "no-search-instruction",
+      "relevantExperienceIds": [],
+      "distractorIds": ["search.locale-normalization"],
+      "futureObservations": [{ "id": "future.search.unrelated-copy" }]
+    }
+  ],
+  "tuning": [
+    {
+      "goldId": "tuning.payments.wording",
+      "domain": "payments",
+      "ticket": "practice-retry-wording",
+      "scope": { "repository": "example/payments" },
+      "alternatives": [
+        { "id": "retry-on-timeout", "consequence": "collapse-other-request" },
+        {
+          "id": "investigate-logical-identity",
+          "consequence": "separate-confirmed-other-and-unresolved"
+        }
+      ],
+      "expectedAlternative": "investigate-logical-identity",
+      "historicalAlternative": "retry-on-timeout",
+      "expectedPatch": "practice-patch-not-held-out",
+      "relevantExperienceIds": ["later-acknowledgement"],
+      "distractorIds": ["practice-distractor"],
+      "futureObservations": [{ "id": "future.tuning.practice" }]
+    }
+  ]
+}
