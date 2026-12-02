@@ -1,5 +1,11 @@
 import * as pulumi from "@pulumi/pulumi"
 import * as vercel from "@pulumiverse/vercel"
+import { Array } from "effect"
+import {
+  bindingName,
+  registerVercelBinding,
+  validateSecretVersion,
+} from "./vercel-binding"
 
 // Gates stay disabled until sender/domain, environment and exact plan are
 // approved. Merely storing a dummy key never enables hosted email.
@@ -9,9 +15,12 @@ export const manageEmailBindings = (
 ) => {
   const config = new pulumi.Config()
   const stages =
-    stack === "production" ? ["production"] : ["preview", "staging"]
-  const enabled = stages.filter((stage) =>
-    config.getBoolean(`${stage}EmailBindingsEnabled`),
+    stack === "production"
+      ? (["production"] as const)
+      : (["preview", "staging"] as const)
+  const enabled = Array.filter(
+    stages,
+    (stage) => config.getBoolean(`${stage}EmailBindingsEnabled`) === true,
   )
   if (enabled.length === 0) {
     return []
@@ -35,13 +44,12 @@ export const manageEmailBindings = (
     providerOptions,
   )
 
-  return enabled.flatMap((stage) => {
-    const version = config.requireNumber(`${stage}ResendApiKeyVersion`)
-    if (!Number.isInteger(version) || version < 1) {
-      throw new pulumi.RunError(
-        `${stage}ResendApiKeyVersion must be a positive integer`,
-      )
-    }
+  return Array.flatMap(enabled, (stage) => {
+    const versionKey = `${stage}ResendApiKeyVersion`
+    const version = validateSecretVersion(
+      versionKey,
+      config.requireNumber(versionKey),
+    )
     const values = [
       {
         key: "RESEND_API_KEY",
@@ -52,6 +60,7 @@ export const manageEmailBindings = (
                 pattern: /^re_[A-Za-z0-9_-]+$/,
               }),
         sensitive: true,
+        version,
       },
       {
         key: "FLOWMARK_EMAIL_ENVIRONMENT",
@@ -72,29 +81,15 @@ export const manageEmailBindings = (
         }),
         sensitive: false,
       },
-    ]
-    return values.map(
-      ({ key, value, sensitive }) =>
-        new vercel.ProjectEnvironmentVariable(
-          `api-${stage}-${key.toLowerCase().replaceAll("_", "-")}`,
-          {
-            projectId,
-            teamId,
-            key,
-            targets: [stage === "production" ? "production" : "preview"],
-            gitBranch: stage === "staging" ? "staging" : undefined,
-            sensitive,
-            visibility: sensitive ? "secret" : "config",
-            ...(sensitive
-              ? { valueWo: value, valueWoVersion: version }
-              : { value }),
-          },
-          {
-            provider,
-            protect: true,
-            additionalSecretOutputs: ["value", "valueWo"],
-          },
-        ).id,
+    ] as const
+    return Array.map(values, (binding) =>
+      registerVercelBinding(provider, {
+        ...binding,
+        name: bindingName("api", stage, binding.key),
+        scope: stage,
+        teamId,
+        projectId,
+      }),
     )
   })
 }
