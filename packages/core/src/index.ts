@@ -124,6 +124,7 @@ export {
 } from "./receipt-cohort.js"
 
 export * from "./runtime-lesson.js"
+export * from "./engineering-experience.js"
 export {
   ingestionPendingExplanation,
   missingExportExplanation,
