@@ -16,12 +16,16 @@ import {
 import { useQuery } from "@tanstack/react-query"
 import type { inferRouterOutputs } from "@trpc/server"
 import Link from "next/link"
+import { useEffect, useState } from "react"
 import { authClient } from "../auth/auth-client"
 import { isAuthorizationFailure } from "../auth/session-recovery"
 import { useTRPCClient } from "../platform/api-trpc"
 import { useProject } from "../projects/project-context"
 import { DataState } from "../shared/dashboard-components"
-import { storedPullRequest } from "./coverage-destination"
+import {
+  coverageHandoffHandle,
+  storedPullRequest,
+} from "./coverage-destination"
 
 type Coverage =
   inferRouterOutputs<AppRouter>["repositoryInstallation"]["coverage"]
@@ -74,7 +78,7 @@ export function CoverageRows({
                         href={pr}
                         className="min-h-11 content-center justify-self-start underline underline-offset-4"
                       >
-                        Open the stored pull request
+                        Stored installation pull request
                       </a>
                     ) : (
                       <p className="text-muted-foreground">
@@ -87,6 +91,9 @@ export function CoverageRows({
                     <ul className="grid gap-3 border-t pt-4">
                       {installation.assessments.map((assessment) => (
                         <li key={assessment.questionId} className="grid gap-1">
+                          <p className="text-muted-foreground">
+                            Saved assessment
+                          </p>
                           <p className="break-all font-medium">
                             {assessment.questionId} · revision{" "}
                             {assessment.questionRevision}
@@ -111,8 +118,8 @@ export function CoverageRows({
                   ) : (
                     <p className="text-muted-foreground">
                       {filtered
-                        ? "No stored assessment for this question."
-                        : "No stored assessments yet."}
+                        ? "No saved assessment for this question."
+                        : "No saved assessments yet."}
                     </p>
                   )}
                 </>
@@ -130,12 +137,90 @@ export function CoverageRows({
   )
 }
 
+export type CoverageHandoff =
+  inferRouterOutputs<AppRouter>["repositoryInstallation"]["openCoverageHandoff"]
+
+export function CoverageHandoffPanel({
+  handoff,
+}: {
+  readonly handoff: CoverageHandoff
+}) {
+  if (handoff.status === "unavailable") {
+    return (
+      <Alert>
+        <AlertTitle>Handoff unavailable</AlertTitle>
+        <AlertDescription>
+          This coverage handoff cannot be opened. A guessed verdict, a foreign
+          question or a denied viewer returns no protected result.
+        </AlertDescription>
+      </Alert>
+    )
+  }
+  if (handoff.status === "expired") {
+    return (
+      <Alert>
+        <AlertTitle>Selection expired</AlertTitle>
+        <AlertDescription>
+          The selection expired. The question {handoff.recoverable.questionId}{" "}
+          at revision {handoff.recoverable.questionRevision} can be assessed
+          again for {handoff.recoverable.window.start} to{" "}
+          {handoff.recoverable.window.end} by supplying the independent
+          population. The previous result is not shown.
+        </AlertDescription>
+      </Alert>
+    )
+  }
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Computed selection</CardTitle>
+        <p className="text-sm text-muted-foreground">
+          This selection is computed and not saved. Supply the independent
+          population again to record it. This page does not reproduce the
+          previous rate.
+        </p>
+      </CardHeader>
+      <CardContent className="grid gap-2 text-sm">
+        <p className="break-all">
+          {handoff.scope.questionId} · revision {handoff.scope.questionRevision}
+        </p>
+        <p>
+          {handoff.scope.environment} · {handoff.scope.window.start} to{" "}
+          {handoff.scope.window.end}
+        </p>
+        <time dateTime={new Date(handoff.asOf).toISOString()}>
+          As of {new Date(handoff.asOf).toISOString()}
+        </time>
+        {handoff.saved ? (
+          <p>
+            Saved assessment · {handoff.saved.status}
+            {handoff.saved.limitation !== "none"
+              ? ` · ${handoff.saved.limitation}`
+              : ""}
+          </p>
+        ) : (
+          <p className="text-muted-foreground">
+            No saved assessment for this question.
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 export function CoveragePage({ question }: { readonly question?: string }) {
   const client = useTRPCClient()
   const identity = authClient.useSession()
   const project = useProject()
   const projectId = project.current?.id
   const access = identity.data?.session.id
+  const [handle, setHandle] = useState<string | undefined>()
+  useEffect(() => {
+    const read = () => setHandle(coverageHandoffHandle(window.location.hash))
+    read()
+    window.addEventListener("hashchange", read)
+    return () => window.removeEventListener("hashchange", read)
+  }, [])
   const coverage = useQuery({
     queryKey: ["repository-coverage", access, projectId, question],
     queryFn: ({ signal }) =>
@@ -148,6 +233,21 @@ export function CoveragePage({ question }: { readonly question?: string }) {
     gcTime: 0,
     refetchInterval: 30_000,
   })
+  const handoff = useQuery({
+    queryKey: ["coverage-handoff", access, projectId, question, handle],
+    queryFn: ({ signal }) =>
+      client.repositoryInstallation.openCoverageHandoff.query(
+        {
+          projectId: projectId ?? "",
+          handle: handle ?? "",
+          questionId: question,
+        },
+        { signal },
+      ),
+    enabled: Boolean(projectId && access && handle),
+    retry: false,
+    gcTime: 0,
+  })
   const pending = project.pending || identity.isPending || coverage.isLoading
   const error = project.error ?? coverage.error
   const forbidden = isAuthorizationFailure(error) || (!pending && !access)
@@ -156,6 +256,10 @@ export function CoveragePage({ question }: { readonly question?: string }) {
       <h1 className="text-2xl font-semibold tracking-tight">
         Coverage and exceptions
       </h1>
+      <p className="text-sm text-muted-foreground">
+        Discovery and fixture readiness stay unknown here. A saved assessment or
+        a stored installation pull request does not establish either check.
+      </p>
       {forbidden ? (
         <Alert>
           <AlertTitle>Forbidden</AlertTitle>
@@ -207,6 +311,12 @@ export function CoveragePage({ question }: { readonly question?: string }) {
                   )}
                 </div>
               </form>
+              {handle && handoff.data && (
+                <CoverageHandoffPanel handoff={handoff.data} />
+              )}
+              {handle && handoff.isError && (
+                <CoverageHandoffPanel handoff={{ status: "unavailable" }} />
+              )}
               <CoverageRows
                 coverage={coverage.data}
                 filtered={question !== undefined}

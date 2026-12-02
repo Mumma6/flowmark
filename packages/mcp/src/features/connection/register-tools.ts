@@ -386,7 +386,7 @@ export const registerFlowmarkTools = (
     {
       title: "Assess coverage",
       description:
-        "Version 2 diagnostic read. Joins an independently described population to stored scoped observations only. Caller delivery, discovery and readiness claims are rejected. Missing persisted discovery or fixture checks remain unknown. Duplicate logical cases count once. Missing counters, immature traffic, truncation, loss, expiry or unsupported joins limit rates. Production traffic is not a merge gate.",
+        "Version 2 diagnostic read. Joins an independently described population to stored scoped observations only. Caller delivery, discovery and readiness claims are rejected. Missing persisted discovery or fixture checks remain unknown. The returned Studio handoff seals scope and time only; it is computed, not saved, and contains no population handles. Duplicate logical cases count once. Missing counters, immature traffic, truncation, loss, expiry or unsupported joins limit rates. Production traffic is not a merge gate.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(AssessCoverageSchema).schema as Parameters<
           typeof fromJsonSchema

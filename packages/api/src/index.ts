@@ -212,6 +212,13 @@ export {
   sealRuntimeCitation,
 } from "./features/workflows/use-cases/runtime-citations.js"
 export { resolveRuntimeCitation } from "./features/workflows/use-cases/resolve-runtime-citation.js"
+export {
+  COVERAGE_HANDOFF_MAX_LENGTH,
+  CoverageHandoffSelection,
+  OpenCoverageHandoffInput,
+  openCoverageHandoff,
+  sealCoverageHandoff,
+} from "./features/workflows/use-cases/coverage-handoff.js"
 
 export { BehaviorComparisonSchema } from "@flowmarkdev/core"
 export {

@@ -199,6 +199,7 @@ const propose = (
         connect: () => Effect.die("unused"),
         list: () => Effect.die("unused"),
         coverage: () => Effect.die("unused"),
+        openCoverageHandoff: () => Effect.die("unused"),
         recordCoverage: () => Effect.die("unused"),
         get: () => Effect.die("unused"),
         prepareBootstrapPr: () => Effect.die("unused"),

@@ -24,6 +24,7 @@ import { repositoryHostAdapterLayer } from "../../src/features/repository-instal
 import { RepositoryHostAdapter } from "../../src/features/repository-installations/ports/repository-host-adapter.js"
 import { RepositoryInstallationRepository } from "../../src/features/repository-installations/ports/repository-installation-repository.js"
 import { RepositoryInstallations } from "../../src/features/repository-installations/use-cases/repository-installations.js"
+import { sealCoverageHandoff } from "../../src/features/workflows/use-cases/coverage-handoff.js"
 import { Deployments } from "../../src/features/runtime-deployment/use-cases/deployments.js"
 import type { ProjectReader } from "../../src/features/workflows/models/project-reader.js"
 import {
@@ -1921,4 +1922,84 @@ describe("semantic installation verification", () => {
       }
     },
   )
+})
+
+describe("coverage handoff reopen", () => {
+  it("shows a computed selection without recording it", async () => {
+    const harness = makeHarness()
+    const connected = await harness.run(
+      Effect.flatMap(RepositoryInstallations, (service) =>
+        service.connect(OWNER_ID, {
+          projectId: PROJECT_ID,
+          host: "github",
+          runtime: "node",
+          repository: "example/bookings",
+          service: "worker",
+          environment: "production",
+          externalInstallationId: "gh-inst-42",
+          policy,
+        }),
+      ),
+    )
+    expect(Result.isSuccess(connected)).toBe(true)
+    if (Result.isFailure(connected)) {
+      return
+    }
+    const handle = sealCoverageHandoff("coverage-secret", {
+      version: 1,
+      projectId: PROJECT_ID,
+      questionId: "booking.receipt-link",
+      questionRevision: 2,
+      environment: "production",
+      window: {
+        start: "2026-11-01T00:00:00.000Z",
+        end: "2026-11-02T00:00:00.000Z",
+      },
+      bindingId: connected.success.installation.bindingId,
+      asOf: Date.now(),
+    })
+    const opened = await harness.run(
+      Effect.flatMap(RepositoryInstallations, (service) =>
+        service.openCoverageHandoff(OWNER_ID, "coverage-secret", {
+          projectId: PROJECT_ID,
+          handle,
+        }),
+      ),
+    )
+    expect(Result.isSuccess(opened)).toBe(true)
+    if (Result.isFailure(opened)) {
+      return
+    }
+    expect(opened.success).toMatchObject({
+      status: "computed",
+      recorded: false,
+      saved: null,
+      scope: { questionId: "booking.receipt-link" },
+    })
+    const denied = await harness.run(
+      Effect.flatMap(RepositoryInstallations, (service) =>
+        service.openCoverageHandoff(READER_ID, "coverage-secret", {
+          projectId: PROJECT_ID,
+          handle,
+        }),
+      ),
+    )
+    expect(Result.isSuccess(denied)).toBe(true)
+    if (Result.isSuccess(denied)) {
+      expect(denied.success).toEqual({ status: "unavailable" })
+    }
+    const foreign = await harness.run(
+      Effect.flatMap(RepositoryInstallations, (service) =>
+        service.openCoverageHandoff(OWNER_ID, "coverage-secret", {
+          projectId: PROJECT_ID,
+          handle,
+          questionId: "other.question",
+        }),
+      ),
+    )
+    expect(Result.isSuccess(foreign)).toBe(true)
+    if (Result.isSuccess(foreign)) {
+      expect(foreign.success).toEqual({ status: "unavailable" })
+    }
+  })
 })
