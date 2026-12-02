@@ -1054,6 +1054,86 @@ describe("RepositoryInstallations (RM-010 local GitHub adapter fixture)", () => 
     },
   )
 
+  it("reopens the safe setup plan without a token, writer call, or reconnect", async () => {
+    const harness = makeHarness({ host: "unconfigured" })
+    const connected = await harness.run(
+      Effect.flatMap(RepositoryInstallations, (service) =>
+        service.connect(OWNER_ID, {
+          projectId: PROJECT_ID,
+          host: "github",
+          runtime: "node",
+          repository: "example/bookings",
+          service: "worker",
+          environment: "production",
+          externalInstallationId: "gh-inst-42",
+          policy,
+        }),
+      ),
+    )
+    expect(Result.isSuccess(connected)).toBe(true)
+    if (Result.isFailure(connected)) {
+      return
+    }
+    const { installation, deploymentToken } = connected.success
+    const readPlan = () =>
+      harness.run(
+        Effect.flatMap(RepositoryInstallations, (service) =>
+          service.readBootstrapPlan(OWNER_ID, {
+            projectId: PROJECT_ID,
+            installationId: installation.id,
+            generation: installation.generation,
+            apiOrigin: "https://api.flowmark.test",
+          }),
+        ),
+      )
+    const first = await readPlan()
+    const second = await readPlan()
+    expect(Result.isSuccess(first)).toBe(true)
+    expect(Result.isSuccess(second)).toBe(true)
+    if (Result.isFailure(first) || Result.isFailure(second)) {
+      return
+    }
+    expect(first.success.handoff).toBe("plan-only")
+    expect(first.success.plan.body).toContain(
+      "Select the path the installed SDK supports",
+    )
+    expect(first.success.plan.body).toContain("First bound question")
+    expect(second.success.plan.body).toBe(first.success.plan.body)
+    expect(second.success.installation.generation).toBe(installation.generation)
+    expect(second.success.installation.repository).toBe(installation.repository)
+    expect(second.success.installation.bindingId).toBe(installation.bindingId)
+    expect(JSON.stringify(first.success)).not.toContain(deploymentToken)
+    expect(harness.github.listPullRequests()).toHaveLength(0)
+    const stale = await harness.run(
+      Effect.flatMap(RepositoryInstallations, (service) =>
+        service.readBootstrapPlan(OWNER_ID, {
+          projectId: PROJECT_ID,
+          installationId: installation.id,
+          generation: "00000000-0000-4000-8000-000000000099",
+          apiOrigin: "https://api.flowmark.test",
+        }),
+      ),
+    )
+    expect(Result.isFailure(stale)).toBe(true)
+    if (Result.isFailure(stale)) {
+      expect(stale.failure).toMatchObject({ reason: "generation-changed" })
+    }
+    await harness.run(
+      Effect.flatMap(RepositoryInstallations, (service) =>
+        service.revoke(OWNER_ID, {
+          projectId: PROJECT_ID,
+          installationId: installation.id,
+        }),
+      ),
+    )
+    const revoked = await readPlan()
+    expect(Result.isFailure(revoked)).toBe(true)
+    if (Result.isFailure(revoked)) {
+      expect(revoked.failure).toMatchObject({ reason: "installation-revoked" })
+      expect(JSON.stringify(revoked.failure)).not.toContain("install.json")
+    }
+  })
+
   it("rejects a secret-bearing bootstrap plan before opening a pull request", async () => {
     const harness = makeHarness()
     const connected = await harness.run(

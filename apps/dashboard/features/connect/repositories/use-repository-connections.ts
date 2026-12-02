@@ -45,6 +45,21 @@ export function useRepositoryConnections() {
   const revokeMutation = useMutation(
     trpc.repositoryInstallation.revoke.mutationOptions(),
   )
+  const [planRequest, setPlanRequest] = useState<{
+    installationId: string
+    generation: string
+  } | null>(null)
+  const setupPlan = useQuery({
+    ...trpc.repositoryInstallation.readBootstrapPlan.queryOptions({
+      projectId: projectId ?? "00000000-0000-0000-0000-000000000000",
+      installationId:
+        planRequest?.installationId ?? "00000000-0000-0000-0000-000000000000",
+      generation:
+        planRequest?.generation ?? "00000000-0000-0000-0000-000000000000",
+      apiOrigin,
+    }),
+    enabled: projectId !== null && planRequest !== null,
+  })
 
   const [showForm, setShowForm] = useState(false)
   const [draft, setDraft] = useState<RepositoryConnectFormDraft>(
@@ -155,6 +170,23 @@ export function useRepositoryConnections() {
     }
   }
 
+  const retryPreparation = async () => {
+    if (!projectId || !receipt || prepareMutation.isPending) {
+      return
+    }
+    const prepared = await prepareMutation.mutateAsync({
+      projectId,
+      installationId: receipt.installationId,
+      apiOrigin,
+      permissions: repositoryWriterPermissions,
+    })
+    setReceipt((current) =>
+      current
+        ? { ...current, bootstrap: installationBootstrapView(prepared) }
+        : current,
+    )
+  }
+
   const installations = list.data ?? []
   const confirmingInstallation =
     installations.find((item) => item.id === confirmingRevokeId) ?? null
@@ -182,5 +214,10 @@ export function useRepositoryConnections() {
     revokePending: revokeMutation.isPending,
     revokeError,
     confirmRevoke,
+    openSetupPlan: (installationId: string, generation: string) => {
+      setPlanRequest({ installationId, generation })
+    },
+    setupPlan,
+    retryPreparation,
   }
 }

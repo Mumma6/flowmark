@@ -127,7 +127,11 @@ async function executeQuery<A>(
                 "installation-revoked",
                 () => "FORBIDDEN" as const,
               ),
-              Match.when("stale-event", () => "CONFLICT" as const),
+              Match.whenOr(
+                "stale-event",
+                "generation-changed",
+                () => "CONFLICT" as const,
+              ),
               Match.when(
                 "host-unconfigured",
                 () => "PRECONDITION_FAILED" as const,

@@ -261,6 +261,7 @@ export {
 export {
   RepositoryCollectionPolicySchema,
   RepositoryInstallationBootstrapInputSchema,
+  RepositoryInstallationPlanReadSchema,
   RepositoryInstallationCreateSchema,
   RepositoryInstallationEventSchema,
   RepositoryInstallationRevokeSchema,

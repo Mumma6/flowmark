@@ -1,5 +1,6 @@
 import {
   RepositoryInstallationBootstrapInputSchema,
+  RepositoryInstallationPlanReadSchema,
   RepositoryInstallationCreateSchema,
   RepositoryInstallationRevokeSchema,
   RepositoryInstallationVerifyReadbackSchema,
@@ -78,6 +79,19 @@ export const repositoryInstallationRouter = t.router({
       readQuery(ctx.request, (reader) =>
         Effect.flatMap(RepositoryInstallations, (installations) =>
           installations.verifyDisposableReadback(reader, input),
+        ),
+      ),
+    ),
+  readBootstrapPlan: t.procedure
+    .input(
+      Schema.toStandardSchemaV1(RepositoryInstallationPlanReadSchema, {
+        parseOptions: { onExcessProperty: "error" },
+      }),
+    )
+    .query(({ ctx, input }) =>
+      sessionQuery(ctx.request, (userId) =>
+        Effect.flatMap(RepositoryInstallations, (installations) =>
+          installations.readBootstrapPlan(userId, input),
         ),
       ),
     ),

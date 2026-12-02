@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto"
 import {
   RepositoryInstallationBootstrapInputSchema,
+  RepositoryInstallationPlanReadSchema,
   RepositoryInstallationCreateSchema,
   RepositoryInstallationEventSchema,
   RepositoryInstallationRevokeSchema,
@@ -56,6 +57,7 @@ const presentInstallation = (row: StoredRepositoryInstallation) => ({
   policy: row.policy,
   status: row.status,
   coldStartStatus: row.coldStartStatus,
+  generation: row.generation,
   coldStart: describeColdStartState(row.coldStartStatus),
   bootstrapPr:
     row.prBranch && row.prNumber !== null && row.prUrl && row.prHeadSha
@@ -189,30 +191,11 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
           }
         })
         yield* assertCurrent
-        const plan = buildNodeBootstrapPrPlan({
-          projectId: installation.projectId,
-          installationId: installation.id,
-          bindingId: installation.bindingId,
-          repository: installation.repository,
-          service: installation.service,
-          environment: installation.environment,
-          policy: installation.policy,
-          coldStartStatus: installation.coldStartStatus,
-          apiOrigin: input.apiOrigin,
-          mcpOrigin: input.mcpOrigin,
-        })
-        const combined = [
-          plan.title,
-          plan.body,
-          plan.agentEntry.instruction,
-          ...Array.map(plan.files, (file) => file.content),
-        ].join("\n")
-        if (containsSecretMaterial(combined)) {
-          return yield* new RepositoryInstallationRejected({
-            reason: "secret-leak-blocked",
-            detail: "Bootstrap PR plan contained prohibited secret material.",
-          })
-        }
+        const plan = yield* safeBootstrapPlan(
+          installation,
+          input.apiOrigin,
+          input.mcpOrigin,
+        )
         const attempted = yield* hostAdapter
           .upsertBootstrapPullRequest({
             externalInstallationId: installation.externalInstallationId,
@@ -265,6 +248,40 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
               }
             }),
         })
+      })
+
+      const safeBootstrapPlan = Effect.fn(
+        "RepositoryInstallations.safeBootstrapPlan",
+      )(function* (
+        installation: StoredRepositoryInstallation,
+        apiOrigin: string,
+        mcpOrigin: string,
+      ) {
+        const plan = buildNodeBootstrapPrPlan({
+          projectId: installation.projectId,
+          installationId: installation.id,
+          bindingId: installation.bindingId,
+          repository: installation.repository,
+          service: installation.service,
+          environment: installation.environment,
+          policy: installation.policy,
+          coldStartStatus: installation.coldStartStatus,
+          apiOrigin,
+          mcpOrigin,
+        })
+        const combined = [
+          plan.title,
+          plan.body,
+          plan.agentEntry.instruction,
+          ...Array.map(plan.files, (file) => file.content),
+        ].join("\n")
+        if (containsSecretMaterial(combined)) {
+          return yield* new RepositoryInstallationRejected({
+            reason: "secret-leak-blocked",
+            detail: "Bootstrap plan contained prohibited secret material.",
+          })
+        }
+        return plan
       })
 
       return {
@@ -466,6 +483,60 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
             })
           }
           return presentInstallation(row)
+        }),
+
+        readBootstrapPlan: Effect.fn(
+          "RepositoryInstallations.readBootstrapPlan",
+        )(function* (userId: string, rawInput: unknown) {
+          const input = yield* Schema.decodeUnknownEffect(
+            RepositoryInstallationPlanReadSchema,
+            { onExcessProperty: "error" },
+          )(rawInput).pipe(
+            Effect.mapError((cause) => new InvalidInput({ cause })),
+          )
+          yield* authorization.authorizeOwner(userId, input.projectId)
+          const installation = yield* repo.get(
+            userId,
+            input.projectId,
+            input.installationId,
+          )
+          if (!installation) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "installation-not-found",
+              detail: "Repository installation was not found for this project.",
+            })
+          }
+          if (installation.status === "revoked") {
+            return yield* new RepositoryInstallationRejected({
+              reason: "installation-revoked",
+              detail: "A revoked installation does not reveal its setup plan.",
+            })
+          }
+          if (installation.generation !== input.generation) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "generation-changed",
+              detail:
+                "The installation generation changed. The previous setup plan is not returned.",
+            })
+          }
+          const mcpOrigin =
+            input.mcpOrigin ?? new URL("/mcp", input.apiOrigin).href
+          const plan = yield* safeBootstrapPlan(
+            installation,
+            input.apiOrigin,
+            mcpOrigin,
+          )
+          const recorded = installation.prUrl !== null
+          return {
+            installation: presentInstallation(installation),
+            plan,
+            handoff: recorded
+              ? ("recorded-pr" as const)
+              : ("plan-only" as const),
+            detail: recorded
+              ? "A pull request is already recorded. This read does not update it. In-scope edits use normal pull request review. Expanding collection scope still requires the owner."
+              : "Plan-only: this read does not open a pull request. Apply the files and merge the marked instructions through normal review. Expanding collection scope still requires the owner.",
+          }
         }),
 
         prepareBootstrapPr: Effect.fn(

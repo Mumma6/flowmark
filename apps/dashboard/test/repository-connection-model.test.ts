@@ -4,6 +4,7 @@ import {
   defaultRepositoryConnectDraft,
   formatAllowedNamespaces,
   installationBootstrapView,
+  recoveredSetupHandoff,
   installationColdStartSummary,
   installationStatusBadgeVariant,
   installationStatusLabel,
@@ -112,6 +113,7 @@ describe("repository connection UI model", () => {
       instructionMerge: null,
       detail:
         "GitHub repository PR adapter is not configured in this environment.",
+      body: "",
       files: [{ path: ".flowmark/install.json", content: "{\n}\n" }],
     })
     expect(unavailable).not.toHaveProperty("branch")
@@ -166,4 +168,29 @@ it("renders older instruction plans only as merges, never replacement files", ()
     },
   })
   expect(JSON.stringify(result)).not.toContain("unsafe complete replacement")
+})
+
+it("reopens a setup plan without the deployment token", () => {
+  const handoff = recoveredSetupHandoff({
+    installation: {
+      repository: "acme/checkout",
+      generation: "11111111-1111-4111-8111-111111111111",
+    },
+    handoff: "plan-only",
+    detail:
+      "Plan-only: this read does not open a pull request. Expanding collection scope still requires the owner.",
+    plan: {
+      body: "Select the path the installed SDK supports\nFirst bound question",
+      files: [{ path: ".flowmark/install.json", content: "{}" }],
+      agentEntry: {
+        instructionPath: "AGENTS.md",
+        instruction: "Consult authorized runtime evidence.",
+      },
+    },
+  })
+  expect(handoff.body).toContain("First bound question")
+  expect(handoff.instructionMerge?.path).toBe("AGENTS.md")
+  expect(handoff.handoff).toBe("plan-only")
+  expect(JSON.stringify(handoff)).not.toContain("fmd_")
+  expect(handoff).not.toHaveProperty("deploymentToken")
 })

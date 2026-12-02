@@ -182,6 +182,16 @@ export const RepositoryInstallationEventSchema = Schema.Struct({
 export type RepositoryInstallationEvent =
   typeof RepositoryInstallationEventSchema.Type
 
+export const RepositoryInstallationPlanReadSchema = Schema.Struct({
+  projectId: Uuid,
+  installationId: Uuid,
+  generation: Uuid,
+  apiOrigin: BoundedUrl,
+  mcpOrigin: Schema.optional(BoundedUrl),
+})
+export type RepositoryInstallationPlanRead =
+  typeof RepositoryInstallationPlanReadSchema.Type
+
 export const RepositoryInstallationBootstrapInputSchema = Schema.Struct({
   projectId: Uuid,
   installationId: Uuid,

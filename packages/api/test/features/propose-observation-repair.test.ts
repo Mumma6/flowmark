@@ -202,6 +202,7 @@ const propose = (
         recordCoverage: () => Effect.die("unused"),
         get: () => Effect.die("unused"),
         prepareBootstrapPr: () => Effect.die("unused"),
+        readBootstrapPlan: () => Effect.die("unused"),
         handleNativeWebhookDelivery: () => Effect.die("unused"),
         handleWebhookDelivery: () => Effect.die("unused"),
         verifyDisposableReadback: () => Effect.die("unused"),
