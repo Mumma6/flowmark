@@ -9,6 +9,7 @@ import { reviewedLessons } from "../models/reviewed-lessons.js"
 import { classifyQuestionEvidence } from "../models/revision-class.js"
 import { relateClaim } from "../rules/claim-relation.js"
 import { sealQuestionCaseCitation } from "./runtime-citations.js"
+import { retainSupportedLessons } from "./retain-supported-lessons.js"
 import { selectQuestionEvidence } from "./select-question-evidence.js"
 
 export const assessReviewedLessons = Effect.fn("assessReviewedLessons")(
@@ -21,10 +22,25 @@ export const assessReviewedLessons = Effect.fn("assessReviewedLessons")(
     readonly mappings: Parameters<typeof reviewedLessons>[2]
     readonly lessonIds?: readonly string[]
   }) {
+    const supportedMappings = yield* retainSupportedLessons(
+      input.reader,
+      input.projectId,
+      input.citationSecret,
+      input.mappings,
+    )
+    const supportedCandidates = input.candidates.map((candidate) => ({
+      ...candidate,
+      deployment:
+        supportedMappings.find(
+          (mapping) =>
+            mapping.bindingId === candidate.deployment.bindingId &&
+            mapping.deploymentId === candidate.deployment.deploymentId,
+        ) ?? candidate.deployment,
+    }))
     const { items, truncated } = reviewedLessons(
       input.change,
-      input.candidates,
-      input.mappings,
+      supportedCandidates,
+      supportedMappings,
       input.lessonIds,
     )
     // Changing the examples window cannot make a retained contrary case disappear.

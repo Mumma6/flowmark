@@ -695,3 +695,5 @@ The reviewed lesson survives in the accepted manifest until the read grant is
 revoked; the same pinned handles then return no case or lesson. See
 [verification and evidence boundaries](hardening-verification.md). This is fixture
 readiness and regression evidence, not observed production answerability.
+
+Citation-derived lessons are filtered before hosted lesson selection and decision matching. Each read reopens their original support under the current reader. Unavailable, expired or mismatched support removes the derived declaration and its matching manifest projection from that response. The digest-only deployment lookup withholds projections associated with citation lessons and leaves their resolution to the authorized decision read. Repository fixture declarations retain their independent basis. No cross-request cache stores these derived decisions. Copies already committed by a repository owner remain repository material.

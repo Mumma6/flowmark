@@ -59,7 +59,24 @@ export const readDeployedExperiences = Effect.fn("readDeployedExperiences")(
       status:
         scoped.length === 0 ? ("unavailable" as const) : ("available" as const),
       scope: { repository, environment, service, bindingId },
-      ...selectDeployedExperiences(scoped, deploymentIds, truncated),
+      ...selectDeployedExperiences(
+        Array.map(scoped, (mapping) => ({
+          ...mapping,
+          manifest: {
+            ...mapping.manifest,
+            experiences: mapping.manifest.experiences?.filter(
+              (item) =>
+                !mapping.manifest.lessons?.some(
+                  (lesson) =>
+                    lesson.id === item.logicalId &&
+                    lesson.evidence.kind === "citation",
+                ),
+            ),
+          },
+        })),
+        deploymentIds,
+        truncated,
+      ),
     }
   },
 )

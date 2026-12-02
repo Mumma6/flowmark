@@ -304,11 +304,8 @@ describe("negotiated change decisions", () => {
       await fixture([cited]).execute({ ...input, decision: {} }),
     ).toMatchObject({
       decision: {
-        choice: {
-          alternative: null,
-          observedSupport: "expired",
-          citation: null,
-        },
+        status: "silent",
+        choice: null,
       },
     })
     const newer = {
