@@ -125,6 +125,7 @@ export {
 
 export * from "./runtime-lesson.js"
 export * from "./engineering-experience.js"
+export * from "./judgment-comparison.js"
 export {
   ingestionPendingExplanation,
   missingExportExplanation,
