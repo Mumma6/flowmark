@@ -9,9 +9,22 @@ export const EvidenceReviewInputSchema = Schema.Struct({
   decision: Text,
   guarantee: Text,
   test: Schema.String.check(
+    Schema.isMaxLength(512),
     Schema.isPattern(
-      /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))[^\\:\p{Cc}]+\.test\.ts$/u,
+      /^[a-zA-Z0-9_-][a-zA-Z0-9_.-]*(?:\/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*)*\.(?:ts|tsx|js|mjs|py|rs|go|sh)$/,
     ),
+  ),
+  choice: Schema.optional(
+    Schema.Struct({
+      previousAlternative: Text,
+      selectedAlternative: Text,
+      experience: Schema.String.check(
+        Schema.isPattern(/^[a-z0-9][a-z0-9._-]{0,79}$/),
+      ),
+      interpretation: Schema.Literals(["hypothesis", "established"]),
+      action: Schema.Literals(["patch", "test", "investigate", "no-change"]),
+      rationale: Text,
+    }),
   ),
   contrary: Text,
   missing: Text,
@@ -84,6 +97,15 @@ export const planEvidenceReview = (input: EvidenceReviewInput) => {
     `Decision: ${input.decision}`,
     `Guarantee: ${input.guarantee}`,
     `Test: ${input.test}`,
+    ...(input.choice
+      ? [
+          `Prior experience: ${input.choice.experience}`,
+          `Interpretation: ${input.choice.interpretation}`,
+          `Alternatives: ${input.choice.previousAlternative} -> ${input.choice.selectedAlternative}`,
+          `Action: ${input.choice.action}`,
+          `Rationale: ${input.choice.rationale}`,
+        ]
+      : []),
     expectation,
     `Contrary case: ${input.contrary}`,
     `Missing evidence: ${input.missing}`,

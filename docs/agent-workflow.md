@@ -70,3 +70,9 @@ happy-path-only implementation fails that same test. Revocation then hides both
 pinned cases and the lesson. This proves the Memory → Experience → Judgment
 handoff at a synthetic test boundary, not production behavior or vendor-client
 certification. [Verification contract](hardening-verification.md)
+
+## Review a recalled decision
+
+In the application PR, name the previous and selected alternatives, the reviewed experience, whether its interpretation is established or hypothetical, and the action taken. State the controlling application intent and reference the existing ordinary test or reproducible investigation. A misleading historical case can justify an explicit no-change rationale.
+
+Use a safe repository-relative test path, including native tests such as Rust or Python. Flowmark renders the reference and never executes a command from a declaration. Keep the positive and look-alike cases scoped to permitted evidence, and derive expected results from application intent. Reopen citations with the reviewer's current access. An expired or denied citation leaves the safe rationale and test reference available.
