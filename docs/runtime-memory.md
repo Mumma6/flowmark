@@ -36,7 +36,7 @@ A reviewed engineering experience is a versioned repository declaration. It reco
 
 A hypothesis may explain an observation, including a Git revert whose motivation is not independently supported. Advice can cite only an interpretation established by a test, a verified fixture, or a citation. Repository history alone remains unverified. Two interpretations may read the same observation differently. The declaration rejects an unknown role, overlapping applicability, an unsafe or incident path, a revision identity that disagrees with the declaration, and an established finding without that support.
 
-Build manifests can carry a digest and identity for the declaration. Reading experiences through MCP and Studio is pending. A hosted projection contains identifiers, decision cues, applicability, support classes, interpretation status, and the advice alternative. It omits source paths, citation handles, interpretation accounts, and investigation procedures. Those stay with the repository copy. A citation handle is omitted from both projections.
+Build manifests can carry a digest and identity for the declaration. MCP supports optional decision recall through context_for_change. Studio continues to inspect authorized case citations and coverage gaps. A hosted projection contains identifiers, decision cues, applicability, support classes, interpretation status, and the advice alternative. It omits source paths, citation handles, interpretation accounts, and investigation procedures. Those stay with the repository copy. A citation handle is omitted from both projections.
 
 ## Judgment comparison
 

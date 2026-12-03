@@ -146,6 +146,12 @@ different-change evidence with citations. A missing binding, invalid reference,
 denied grant or empty read does not pass. Label success **fixture readiness**;
 observed production behavior requires matching authorized deployed traffic.
 
+For ordinary planning, read get_connection toolContracts.versioned.context_for_change.
+When optional-decision-field is advertised, a version 1 change read can include
+decision with permitted decision cues. Review checkout declarations and ordinary
+tests even when runtime access is unavailable. A missing condition remains an
+investigation lead. Keep private incident prose and raw cases out of the request.
+
 If the repository writer is unconfigured, plan-only output creates no files,
 branch, PR, receipt or read grant. Apply the reviewed files and merge the marked
 agent instructions through the normal PR process; provision ingestion,
