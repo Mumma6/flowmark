@@ -6,6 +6,10 @@ export function assertScenarioReports(reports, expectedIds) {
       !expected.has(report.goldId) ||
       seen.has(report.goldId) ||
       report.contract !== "pass" ||
+      report.measurement !== "interface-only" ||
+      report.inaccurateRecall !== 0 ||
+      report.missedRelevant !== 0 ||
+      report.addedDisclosure !== 0 ||
       !report.blind ||
       !report.applicationPassed
     ) {
