@@ -316,3 +316,16 @@ describe("judgment comparison", () => {
     ).toBe(true)
   })
 })
+
+it("fails acceptance when the expected alternative is guessed without required experience", () => {
+  const heldOut = corpus.acceptance.find(
+    (item) => item.relevantExperienceIds.length > 0,
+  )!
+  const report = reportFor(
+    heldOut,
+    arm("baseline", heldOut.historicalAlternative),
+    arm("assisted", heldOut.expectedAlternative),
+  )
+  expect(report.missedRelevant).toBeGreaterThan(0)
+  expect(report.contract).toBe("fail")
+})
