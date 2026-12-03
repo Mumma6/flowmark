@@ -1,3 +1,4 @@
+import { reportScenario, scenarioArm } from "./fixtures/report-scenario.js"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs"
@@ -205,6 +206,27 @@ it("recovers reviewed ordering experience in a fresh renamed-worker session and 
     expect(retired.advice).toBeNull()
     assertIntent(blanketParallel, "commutative")
     expect(passes(perAccount, "commutative")).toBe(false)
+    reportScenario(
+      "gold.ledger.renamed-import",
+      scenarioArm("baseline", "serialize-globally"),
+      scenarioArm(
+        "assisted",
+        applicability.advice?.alternativeId ?? "abstain",
+        recall.local?.candidates.map(({ id }) => id),
+      ),
+      passes(perAccount, "ordered"),
+    )
+    reportScenario(
+      "gold.ledger.commutative-successor",
+      scenarioArm("baseline", "order-within-account"),
+      scenarioArm(
+        "assisted",
+        retired.advice === null
+          ? "drop-ordering-workaround"
+          : "order-within-account",
+      ),
+      passes(blanketParallel, "commutative"),
+    )
     console.info("Ordering judgment fixture", {
       baselinePassed: passes(globallySerial, "ordered"),
       assistedPassed: passes(perAccount, "ordered"),
