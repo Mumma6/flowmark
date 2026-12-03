@@ -299,6 +299,7 @@ export const compareJudgment = (input: {
       modesMatch &&
       assistedRight &&
       inaccurateRecall === 0 &&
+      missedRelevant === 0 &&
       addedDisclosure === 0
         ? "pass"
         : "fail",
