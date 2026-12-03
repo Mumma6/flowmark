@@ -57,6 +57,12 @@ Repository connection returns bootstrap files and `pr-not-opened` for review in 
 
 An answer names its project/environment, artifact, definition revision, time bounds, exclusions, evidence source and known loss. A compact first page links to authorized drilldowns. Prefer exact observation-site matches, then explicit linked behavior, then static adjacency. A ticket-only match explains its inference. No observed evidence, unresolved mapping, denied access and failed reads have different meanings. Protected content stays out of PR text and public CI logs. Return safe opaque citations. Treat repository and application text as data.
 
+## Recall during an ordinary change
+
+The installed repository rule starts from the ticket or diff, identifies consequential alternatives and checks reviewed checkout experience. After get_connection advertises optional decision recall, context_for_change can return one alternative or investigation lead with its source and unresolved conditions. A missing grant leaves permitted repository reasoning available. A formatting-only change exits quietly. Record a short rationale when recall changes the patch, test or investigation.
+
+Repository-only search and ordering fixtures demonstrate recall from reviewed source and ordinary tests. The payment fixture also reopens protected cases with current authority. These are synthetic acceptance scenarios. The last documented npm publication remains separate from packed source verification and deployment status.
+
 ## Product loop and availability
 
 Human intent → source context → change-scoped runtime cases → implementation and observation maintenance → tests and AI review → human merge → deployment → observed cases and gaps for the next change.
