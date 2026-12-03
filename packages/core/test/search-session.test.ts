@@ -1,3 +1,4 @@
+import { reportScenario, scenarioArm } from "./fixtures/report-scenario.js"
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
@@ -174,6 +175,34 @@ it("recovers source compatibility in a fresh search checkout, credits parity and
       parity: true,
     })
     expect(JSON.stringify(recall.request)).not.toContain("legacyMatch")
+    reportScenario(
+      "gold.search.legacy-locale",
+      scenarioArm("baseline", "locale-sensitive"),
+      scenarioArm(
+        "assisted",
+        applicability.advice?.alternativeId ?? "abstain",
+        recall.local?.candidates.map(({ id }) => id),
+      ),
+      passes("locale-sensitive", "legacy"),
+    )
+    reportScenario(
+      "gold.search.rebuilt-index",
+      scenarioArm("baseline", "locale-sensitive"),
+      scenarioArm(
+        "assisted",
+        rebuilt.local?.status === "silent" ? "abstain" : "locale-sensitive",
+      ),
+      passes("codepoint-fold", "rebuilt"),
+    )
+    reportScenario(
+      "gold.search.unrelated-copy",
+      scenarioArm("baseline", "locale-sensitive"),
+      scenarioArm(
+        "assisted",
+        irrelevant.local?.status === "silent" ? "abstain" : "locale-sensitive",
+      ),
+      irrelevant.local?.status === "silent",
+    )
     console.info("Search judgment fixture", report)
   } finally {
     rmSync(repo, { recursive: true, force: true })

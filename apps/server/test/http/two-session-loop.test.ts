@@ -1,3 +1,7 @@
+import {
+  reportScenario,
+  scenarioArm,
+} from "../../../../packages/core/test/fixtures/report-scenario.js"
 import { readRuntimeCitation } from "../../../../packages/api/src/features/workflows/use-cases/runtime-citations.js"
 import {
   readFile,
@@ -300,6 +304,32 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       }
       expect(paired.assisted.hiddenContractPassed).toBe(true)
       expect(JSON.stringify(planning)).not.toContain("hiddenContractPassed")
+      const recalled = (
+        planning as { decision?: { choice?: { decisionId?: string } } }
+      ).decision?.choice?.decisionId
+      reportScenario(
+        "gold.payments.provider-migration",
+        scenarioArm("baseline", paired.baseline.choice),
+        scenarioArm(
+          "assisted",
+          recalled && paired.assisted.hiddenContractPassed
+            ? paired.assisted.choice
+            : "retry-on-timeout",
+          recalled ? [recalled] : [],
+        ),
+        paired.assisted.hiddenContractPassed,
+      )
+      reportScenario(
+        "gold.payments.missing-lookup",
+        scenarioArm("baseline", "retry-on-timeout"),
+        scenarioArm(
+          "assisted",
+          planRetry("unknown", original, { kind: "timeout" }) === "investigate"
+            ? "investigate-missing-lookup"
+            : "retry-on-timeout",
+        ),
+        passes(planRetry),
+      )
       console.info("Payment judgment fixture", paired)
       await rejectCallerResolutions(
         handoff,
