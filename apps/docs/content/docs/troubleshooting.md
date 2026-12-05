@@ -110,8 +110,8 @@ terminal error and `fail(...)`.
   without masking the application's result. See [delivery](/docs/delivery).
 
 For the current stack and authentication, see
-[local development](./local-development) and
-[security and privacy](./security-privacy).
+[local development](/docs/local-development) and
+[security and privacy](/docs/security-privacy).
 
 ## Callback reports HTTP 409 after completion
 

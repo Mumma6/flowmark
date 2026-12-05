@@ -159,9 +159,7 @@ Staging overrides only the application URL so it points to the Staging app.
 These links are not credentials; changing them requires a new build because
 Next.js inlines `NEXT_PUBLIC_*` values.
 
-The docs app requires no hosted application env records. Its optional
-`FLOWMARK_DOCS_DIST_DIR` supports local build separation and is not a required
-hosted credential. The dev harness and internal docs remain local-only.
+The public docs build emits static files and requires no hosted application env records. The dev harness and internal docs remain local-only.
 
 ## Platform and build-provided context
 

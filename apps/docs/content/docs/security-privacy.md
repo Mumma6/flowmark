@@ -39,7 +39,7 @@ the run.
 
 Dashboard sign-in is Better Auth email and password. Retention cleanup is not
 enforced by the product yet. See
-[local development](./local-development) for the current stack.
+[local development](/docs/local-development) for the current stack.
 
 ## Keys and rotation
 

@@ -179,7 +179,7 @@ describe("installed SDK capability", () => {
       mcpOrigin: "https://api.flowmark.dev/mcp",
     })
     const sdkGuide = readFileSync(
-      new URL("../../../apps/docs/content/docs/sdk.mdx", import.meta.url),
+      new URL("../../../apps/docs/content/docs/sdk.md", import.meta.url),
       "utf8",
     )
     expect(plan.body).toContain(guidance)

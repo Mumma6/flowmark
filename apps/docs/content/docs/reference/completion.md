@@ -36,12 +36,7 @@ run.fail({
 })
 ```
 
-| Field       | Meaning                                             |
-| ----------- | --------------------------------------------------- |
-| `code`      | Required non-empty stable code, max 128 characters  |
-| `message`   | Optional safe description, max 2,048 characters     |
-| `retryable` | Optional application policy for the failure         |
-| `result`    | Optional bounded business summary, same as `done()` |
+See [WorkflowFailure](/docs/reference/workflow-failure/) for the required code, optional message and retry policy, and their validation bounds. The optional `result` has the same bounds as `done()`.
 
 `code` is required. Do not pass a bare string. Attach `result` when the
 application already knows what was produced before the failure — partial

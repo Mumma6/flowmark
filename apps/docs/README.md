@@ -1,54 +1,31 @@
 # Flowmark documentation
 
-The public documentation app uses Next.js, Fumadocs, and MDX. It documents
-agent access, runtime memory, SDK integration and local development.
+The public site uses Stato 0.1.2. Start at [the introduction](https://docs.flowmark.dev/docs/introduction/).
 
-## Run and validate
+## Edit and preview
 
-```bash
+Use Node.js 24.15 or later in the 24.x line and the repository's pinned pnpm. From the repository root:
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --filter @flowmarkdev/core build
 pnpm --filter @flowmark/docs dev
-pnpm --filter @flowmark/docs test
-pnpm --filter @flowmark/docs lint
-pnpm --filter @flowmark/docs typecheck
-pnpm --filter @flowmark/docs build
 ```
 
-Development defaults to port 3002. Both `/` and `/docs` lead to the introduction.
-Existing documentation URLs are preserved.
+Open [localhost:3002](http://localhost:3002). Edit a Markdown file in `content/docs/`, or add one with a `title` and `description` between frontmatter delimiters. Start sections at H2. Add the page's filename without the extension to its folder's `meta.json` in reading order. Save and follow its sidebar link. Document links use `/docs/...`.
 
-## Content structure
+## Build and check
 
-Lead with the change, agent access and evidence semantics. Keep SDK examples as a technical reference for agents and adapters. Document today's Studio access controls and implementation limits accurately. The [product contract](../../docs/product.md) owns the target.
+```sh
+pnpm exec turbo build --filter=@flowmark/docs
+pnpm --filter @flowmark/docs test
+pnpm --filter @flowmark/docs typecheck
+pnpm --filter @flowmark/docs lint
+pnpm --filter @flowmark/docs preview
+```
 
-MDX lives in `content/docs`. Each folder's `meta.json` controls sidebar order
-and grouping. The SDK reference has its own nested navigation with client,
-run-marker, and advanced groups. The layout provides top-level menus, mobile
-navigation, breadcrumbs, in-page contents, and previous/next links.
+Stop the dev server before previewing on port 3002. The build writes static HTML, search, Markdown downloads and assets to `apps/docs/dist/`. It verifies published bookmarks against the original rendered headings. SDK snippet checks use the actual SDK source. The failure reference reads the public core schema. The diagrams in `public/diagrams/` include their editable Mermaid sources and pre-rendered SVGs.
 
-Page titles and descriptions come from frontmatter; do not repeat them as
-Markdown H1s. Begin content headings at H2. Use absolute `/docs/...` links
-for cross-section references.
+## Release and rollback
 
-Search uses the existing Fumadocs index through `app/api/search/route.ts`.
-Code blocks, heading anchors, and internal links use Fumadocs' MDX renderer.
-Retain the documentation framework's integrated navigation rather than copying
-its controls into the app. New general-purpose application UI should go through
-the shared `@flowmark/ui` package.
-
-## Accuracy and regression checks
-
-Check SDK claims against `packages/sdk/src`, its package exports, and core
-schemas before editing reference pages. Distinguish configuration/start errors
-from marker delivery diagnostics. Keep application execution/retry ownership
-and best-effort telemetry boundaries explicit.
-
-The built-in Node tests check internal document/anchor links, navigation
-coverage, single-title content, API reference coverage, and selected snippet
-contracts against the SDK source. They add no runtime/test dependencies.
-Production builds validate MDX generation and every static documentation route.
-
-Public guides own user journeys. Repository `docs/` owns deeper contracts,
-architecture and operations; link to those owners rather than copy their full
-implementation details into each guide. Client configuration claims require
-version-specific evidence; an MCP endpoint or copied instruction is not a
-verified connection.
+The existing `flowmark-docs` Vercel project builds from `apps/docs/vercel.json`. Check the Staging deployment's introduction, method search, mobile deep link, assets and missing-page response before promoting through the [release workflow](../../docs/releases.md). To roll back, restore the previous verified docs deployment through the approved recovery procedure and revert the migration through a PR. The Markdown content is licensed under [Apache 2.0](content/LICENSE).

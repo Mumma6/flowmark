@@ -67,5 +67,5 @@ and command. Period mode prints empty/baseline guidance; it rejects a cursor
 argument. No tRPC/router, database types or Effect runtime imports are needed by
 the consumer.
 
-See the [public documentation source](../../apps/docs/content/docs/public-reads.mdx)
+See the [public documentation source](../../apps/docs/content/docs/public-reads.md)
 for a complete local setup, exported types, error codes and compatibility rules.

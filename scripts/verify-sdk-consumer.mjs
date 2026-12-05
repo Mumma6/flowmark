@@ -447,7 +447,7 @@ try {
   )
   assert.ok(
     (
-      await readFile(join(root, "apps/docs/content/docs/sdk.mdx"), "utf8")
+      await readFile(join(root, "apps/docs/content/docs/sdk.md"), "utf8")
     ).includes(guidance),
   )
   for (const name of [

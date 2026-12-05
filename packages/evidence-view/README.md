@@ -82,5 +82,5 @@ the synthetic fixture is not an authorization proof. Never deploy or expose it.
 
 The [public portable-evidence example](../../examples/portable-evidence/README.md)
 provides a copyable snapshot, exact reference-host setup/patch, non-UI verifier
-and dated compatibility record. The [public guide](../../apps/docs/content/docs/portable-evidence.mdx)
+and dated compatibility record. The [public guide](../../apps/docs/content/docs/portable-evidence.md)
 describes source availability and disclosure limits.
