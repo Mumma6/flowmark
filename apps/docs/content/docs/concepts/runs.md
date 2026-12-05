@@ -126,40 +126,13 @@ before relying on first-terminal behavior across requests.
 | `done()`                     | Request completion, optionally with a business result |
 | `fail({ code, result? })`    | Mark the run failed without throwing                  |
 
-```mermaid
-flowchart TB
-  start["flowmark.workflow(name, options)"] --> flow[Flow]
-  flow --> runId[runId]
-  flow --> during[During the run]
-  flow --> terminal[Terminal - first wins]
-  during --> step["step(name, properties?)"]
-  during --> operation["operation(name, properties?)"]
-  during --> progress["progress snapshot"]
-  during --> error["error({ code, handled })"]
-  during --> setProperties["setProperties(properties)"]
-  operation --> handle["handle.done() / handle.fail({ code })"]
-  operation --> callback["or callback Promise"]
-  terminal --> done["done({ result? })"]
-  terminal --> fail["fail({ code, result? })"]
-```
+![Run lifecycle and marker methods](/diagrams/run-lifecycle.svg)
 
-```mermaid
-sequenceDiagram
-  participant App
-  participant Flow
-  App->>Flow: workflow("checkout.order", { properties })
-  Note over Flow: started
-  App->>Flow: step("payment-captured")
-  App->>Flow: operation("create-shipment", fn)
-  Note over Flow: timed start to done or fail
-  App->>Flow: progress({ completed, total })
-  App->>Flow: error({ code, handled: true })
-  alt succeeded
-    App->>Flow: done({ result })
-  else failed
-    App->>Flow: fail({ code, result? })
-  end
-```
+[Open full-size diagram](/diagrams/run-lifecycle.svg) · [Mermaid source](/diagrams/run-lifecycle.mmd)
+
+![Application calls from workflow start to completion or failure](/diagrams/run-sequence.svg)
+
+[Open full-size diagram](/diagrams/run-sequence.svg) · [Mermaid source](/diagrams/run-sequence.mmd)
 
 Call `fail()` when the run should count as failed. A handled `error()` or a
 failed operation stays on the timeline until you complete or fail the run.

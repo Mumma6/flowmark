@@ -22,7 +22,7 @@ Hosted rollout, npm publication and historical client records remain separate.
 | Ordinary TypeScript public read client and standalone query-to-view example                                                       | `@flowmarkdev/node/read`, server `/v1/read/run` and `/v1/read/period`; [run reads](./sdk/public-run-read.md), [period reads](./sdk/public-period-read.md)           |
 | Supplied-data portable view and one locally tested MCP Apps reference-host boundary                                               | `packages/evidence-view`; [compatibility](../examples/portable-evidence/COMPATIBILITY.md)                                                                           |
 | Deterministic operation summaries, percentiles, peer comparison and cycle detection                                               | Rust `crates/flowmark-engine`, TypeScript `packages/engine`; [Engine](./engine.md)                                                                                  |
-| Local contributor path, synthetic examples, help and session-expiry recovery                                                      | [Contributing](../CONTRIBUTING.md), [examples](../examples/README.md), [troubleshooting](../apps/docs/content/docs/troubleshooting.mdx)                             |
+| Local contributor path, synthetic examples, help and session-expiry recovery                                                      | [Contributing](../CONTRIBUTING.md), [examples](../examples/README.md), [troubleshooting](../apps/docs/content/docs/troubleshooting.md)                              |
 
 These capabilities preserve application-owned execution. Completion is reported
 telemetry, not verified business correctness. Missing terminal evidence proves

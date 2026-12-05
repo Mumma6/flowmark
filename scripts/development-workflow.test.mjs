@@ -81,6 +81,12 @@ test("every application dev server binds to the documented loopback host", () =>
     if (!pkg.path.startsWith("apps/")) {
       continue
     }
+    if (pkg.path.startsWith("apps/docs/")) {
+      // Stato 0.1.2 binds its dev and preview servers to localhost.
+      assert.equal(pkg.scripts.dev, "stato dev --port 3002")
+      assert.equal(pkg.scripts.preview, "stato preview --port 3002")
+      continue
+    }
     if (pkg.path.startsWith("apps/sample-payments/")) {
       assert.equal(pkg.scripts.dev, "tsx watch src/server.ts")
       assert.match(

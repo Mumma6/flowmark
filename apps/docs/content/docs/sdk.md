@@ -9,6 +9,31 @@ installed path before supplying a credential. Studio Connections can prepare
 bootstrap files and open a pull request when the repository writer is
 configured. [Connect a reader](/docs/mcp) to verify what reached Flowmark.
 
+## Run your first example locally
+
+Use Node.js 20.19 or later. In an empty directory, install the published SDK:
+
+```bash
+npm init -y
+npm install @flowmarkdev/node@0.4.1
+```
+
+Save this as `first-run.mjs`. The in-memory transport keeps the events on your machine, so you can inspect a complete run without a project or a key.
+
+```js
+import { createFlowmarkWithTransport, MemoryTransport } from "@flowmarkdev/node"
+
+const transport = new MemoryTransport()
+const client = createFlowmarkWithTransport({ transport })
+const run = client.workflow("invoice.import")
+run.step("read-invoice")
+run.done({ result: { imported: 1 } })
+await client.shutdown()
+console.log(transport.events.map((event) => event.type).join(", "))
+```
+
+Run `node first-run.mjs`. You should see `started, step, completed`. To send events to your own project, follow the server integration below.
+
 ## Select the path the installed SDK supports
 
 Inspect the runtime, the repository lockfile, and the installed package entry points. Do not choose a path from matching version strings. Do not query a registry or install a package to discover an API.

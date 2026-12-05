@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs",
+  "framework": null,
   "regions": ["fra1"],
   "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
   "ignoreCommand": "cd ../.. && node scripts/vercel-should-deploy.mjs @flowmark/docs",
@@ -10,5 +10,19 @@
       "staging": false,
       "main": false
     }
-  }
+  },
+  "outputDirectory": "dist",
+  "trailingSlash": true,
+  "redirects": [
+    {
+      "source": "/",
+      "destination": "/docs/introduction/",
+      "permanent": false
+    },
+    {
+      "source": "/docs/",
+      "destination": "/docs/introduction/",
+      "permanent": false
+    }
+  ]
 }

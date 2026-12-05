@@ -8,11 +8,11 @@ import ts from "typescript"
 
 const root = fileURLToPath(new URL("../content/docs/", import.meta.url))
 const files = readdirSync(root, { recursive: true }).filter((file) =>
-  file.endsWith(".mdx"),
+  file.endsWith(".md"),
 )
 const documents = new Map(
   files.map((file) => [
-    `/docs/${file.replace(/\.mdx$/, "").replace(/\/index$/, "")}`,
+    `/docs/${file.replace(/\.md$/, "").replace(/\/index$/, "")}`,
     { file, content: readFileSync(path.join(root, file), "utf8") },
   ]),
 )
@@ -33,7 +33,17 @@ test("every internal link and heading anchor resolves", () => {
         continue
       }
       const target = new URL(href, `https://docs.example${url}`)
-      const targetDocument = documents.get(target.pathname)
+      if (target.pathname.startsWith("/diagrams/")) {
+        assert.ok(
+          readFileSync(path.join(root, "../../public", target.pathname)).length,
+          href,
+        )
+        continue
+      }
+      if (target.pathname === "/docs/reference/workflow-failure/") {
+        continue
+      } // Generated and checked by Stato
+      const targetDocument = documents.get(target.pathname.replace(/\/$/, ""))
       assert.ok(targetDocument, `${file}: missing link ${href}`)
       if (target.hash) {
         const headings = [
@@ -64,8 +74,11 @@ test("sidebar metadata orders every page and folder explicitly", () => {
     )
     const entries = pages.filter((entry) => !entry.startsWith("---"))
     const expected = readdirSync(directory, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() || entry.name.endsWith(".mdx"))
-      .map((entry) => entry.name.replace(/\.mdx$/, ""))
+      .filter((entry) => entry.isDirectory() || entry.name.endsWith(".md"))
+      .map((entry) => entry.name.replace(/\.md$/, ""))
+    if (folder === "reference") {
+      expected.push("workflow-failure")
+    }
     assert.deepEqual([...entries].sort(), expected.sort(), folder || "root")
     assert.equal(new Set(entries).size, entries.length, "duplicate navigation")
   }

@@ -55,12 +55,6 @@ to instrumentation diagnostics; invalid start context can throw.
 ## Structured telemetry types
 
 ```ts
-type WorkflowFailure = {
-  readonly code: string
-  readonly message?: string
-  readonly retryable?: boolean
-}
-
 type WorkflowDoneOptions = {
   readonly outcome?: WorkflowOutcome
   readonly result?: WorkflowResult
@@ -88,8 +82,7 @@ type WorkflowProgress = {
 }
 ```
 
-`WorkflowOperationFailure` has the same structured fields as a workflow
-failure. Error codes are 1-128 characters; messages are at most 2,048.
+See the generated [WorkflowFailure fields and bounds](/docs/reference/workflow-failure/) for both workflow and operation failures.
 [Progress](/docs/reference/progress) has safe-integer and total constraints.
 
 ## Identifiers

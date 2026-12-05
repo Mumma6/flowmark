@@ -102,5 +102,5 @@ The file never contains a key, raw event payload or business result; existing
 files are not overwritten. This is an explicit local copy, not a live or revocable
 view. Period selections cannot be exported as run snapshots.
 
-See the [public documentation source](../../apps/docs/content/docs/public-reads.mdx)
+See the [public documentation source](../../apps/docs/content/docs/public-reads.md)
 for a complete local setup, exported types, error codes and compatibility rules.
