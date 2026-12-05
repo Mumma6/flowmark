@@ -1,5 +1,4 @@
 import {
-  ReleaseEvaluationInputSchema,
   RuntimeProbeReferenceSchema,
   RuntimeQuestionSchema,
   RuntimeQuestionEvidenceSchema,
@@ -18,6 +17,7 @@ import {
   RUNTIME_CITATION_MAX_LENGTH,
   readRuntimeCitation,
 } from "./runtime-citations.js"
+import { relateClaim } from "../rules/claim-relation.js"
 import {
   selectQuestionEvidence,
   questionProbeSitesDeclared,
@@ -49,8 +49,15 @@ export const StoredReleaseEvaluationSchema = Schema.Struct({
   maturityDelayMs: Schema.Int.check(
     Schema.isBetween({ minimum: 0, maximum: 7 * 24 * hour }),
   ),
-  test: ReleaseEvaluationInputSchema.fields.test,
-  guarantee: ReleaseEvaluationInputSchema.fields.guarantee,
+  test: Schema.String.check(
+    Schema.isPattern(
+      /^(?!\/)(?!.*(?:^|\/)\.{1,2}(?:\/|$))[^\\:\p{Cc}]+\.test\.ts$/u,
+    ),
+  ),
+  guarantee: Schema.String.check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(200),
+  ),
   citationHandle: Schema.optional(
     Schema.String.check(Schema.isMaxLength(RUNTIME_CITATION_MAX_LENGTH)),
   ),
@@ -116,8 +123,16 @@ export const evaluateReleaseChange = Effect.fn("evaluateReleaseChange")(
       supporting: [],
       contrary: [],
       counterexample: null,
+      claim: null,
       rate: null,
       causalClaim: false as const,
+      experienceReassessment: {
+        status: "unsupported" as "unsupported" | "look-alike" | "investigate",
+        claim: question.predicate,
+        proposal: null,
+        missingEvidence:
+          "Observed prohibited handling or an independent application test is required to challenge the recommendation.",
+      },
       follow,
     }
     if (!input.citationHandle) {
@@ -235,6 +250,12 @@ export const evaluateReleaseChange = Effect.fn("evaluateReleaseChange")(
             deploymentId: deployment.deploymentId,
             artifactDigest: deployment.manifest.artifactDigest,
             cohort: baseline ? ("before" as const) : ("after" as const),
+            claim: relateClaim({
+              predicate: question.predicate,
+              distinction: item.distinction,
+              runCompleted: item.status === "Completed",
+              prohibitedHandlingObserved: false,
+            }),
             ...revision,
           }
         return {
@@ -266,8 +287,23 @@ export const evaluateReleaseChange = Effect.fn("evaluateReleaseChange")(
     const contrary = assessed.flatMap((item) =>
       item.contrary ? [item.contrary] : [],
     )
-    const counterexample =
-      contrary.find((item) => item.cohort === "after") ?? null
+    const violated = Array.findFirst(
+      contrary,
+      (item) => item.claim.verdict === "violated" && item.cohort === "after",
+    )
+    const challenged = Array.findFirst(
+      contrary,
+      (item) => item.claim.reason === "different-change",
+    )
+    const counterexample = Option.getOrNull(violated)
+    const claim = Option.match(violated, {
+      onSome: (item) => item.claim,
+      onNone: () =>
+        Option.match(challenged, {
+          onSome: (item) => item.claim,
+          onNone: () => null,
+        }),
+    })
     const waiting =
       now < Date.parse(after.startedBefore) + input.maturityDelayMs
     return {
@@ -279,7 +315,19 @@ export const evaluateReleaseChange = Effect.fn("evaluateReleaseChange")(
       supporting,
       contrary,
       counterexample,
-      nextAction: counterexample ? ("investigate" as const) : ("none" as const),
+      claim,
+      nextAction:
+        Option.isSome(violated) || Option.isSome(challenged)
+          ? ("investigate" as const)
+          : ("none" as const),
+      experienceReassessment: {
+        ...empty.experienceReassessment,
+        status: Option.isSome(violated)
+          ? ("investigate" as const)
+          : Option.isSome(challenged)
+            ? ("look-alike" as const)
+            : ("unsupported" as const),
+      },
       receiptCohort,
       revisionClassNote: revisionClassNote(recent.truncated),
       selectionTruncated,

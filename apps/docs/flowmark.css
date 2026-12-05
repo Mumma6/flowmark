@@ -1,0 +1,16 @@
+:root {
+  --stato-bg: light-dark(#ffffff, #0d1311);
+  --stato-surface: light-dark(#f5f8f3, #18211c);
+  --stato-text: light-dark(#142019, #f1f7ee);
+  --stato-accent: light-dark(#326327, #b9f597);
+  --stato-accent-soft: light-dark(#eaf6e4, #22351f);
+}
+
+p:has(> img[src^="/diagrams/"]) {
+  overflow-x: auto;
+  background: white;
+}
+img[src^="/diagrams/"] {
+  display: block;
+  max-width: none;
+}

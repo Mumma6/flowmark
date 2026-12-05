@@ -63,14 +63,12 @@ export * from "./public-read.js"
 
 export * from "./public-period-read.js"
 
-export * from "./reference-journey.js"
 export * from "./definition-import.js"
 export * from "./definition-import-preview.js"
 export * from "./linked-comparison.js"
 
 export * from "./evidence-selection.js"
 
-export * from "./process-health.js"
 export * from "./runtime-question.js"
 export * from "./repository-installation.js"
 export * from "./agent-entry.js"
@@ -79,8 +77,6 @@ export * from "./observation-repair.js"
 export * from "./coverage-assessment.js"
 export * from "./question-maintenance.js"
 export * from "./evidence-review.js"
-export * from "./release-evaluation.js"
-export * from "./independent-lifecycle.js"
 
 export type {
   ProcessDefinition,
@@ -94,6 +90,13 @@ export {
   type ArtifactMappingScope,
   type DeployedArtifactMapping,
 } from "./artifact-manifest.js"
+export {
+  mapLegacyLesson,
+  readExperienceClaim,
+  reconcileExperienceItems,
+  ManifestExperienceSchema,
+  type ManifestExperience,
+} from "./experience-manifest.js"
 export {
   RUNTIME_OBSERVATION_CAPABILITY,
   RuntimeObservationSchema,
@@ -128,3 +131,33 @@ export {
 } from "./receipt-cohort.js"
 
 export * from "./runtime-lesson.js"
+export * from "./engineering-experience.js"
+export * from "./judgment-comparison.js"
+export * from "./repository-evidence.js"
+export * from "./experience-proposal.js"
+export {
+  ingestionPendingExplanation,
+  missingExportExplanation,
+  mismatchedPairExplanation,
+  sdkCapabilityGuidance,
+  selectSdkCapability,
+  unsupportedRuntimeExplanation,
+} from "./sdk-capability.js"
+export type {
+  SdkCapability,
+  SdkInstall,
+  SdkPackageSurface,
+} from "./sdk-capability.js"
+
+export {
+  evaluateExperienceApplicability,
+  type ExperienceApplicabilityInput,
+} from "./experience-applicability.js"
+
+export {
+  rankDecisionMatches,
+  type DecisionChangeAnchors,
+  type DecisionMatchCandidate,
+} from "./decision-matching.js"
+
+export { prepareRecallEntry } from "./recall-entry.js"

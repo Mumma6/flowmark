@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto"
 import {
   RepositoryInstallationBootstrapInputSchema,
+  RepositoryInstallationPlanReadSchema,
   RepositoryInstallationCreateSchema,
   RepositoryInstallationEventSchema,
   RepositoryInstallationRevokeSchema,
@@ -24,7 +25,7 @@ import {
   Result,
   Schema,
 } from "effect"
-import { InvalidInput } from "../../../errors.js"
+import { InvalidInput, Unauthorized } from "../../../errors.js"
 import { AuthorizeProject } from "../../project-access/use-cases/authorize-project.js"
 import {
   User,
@@ -34,9 +35,17 @@ import {
   StoredCoverageInputSchema,
   assessCoverage,
 } from "../../workflows/use-cases/assess-coverage.js"
+import {
+  OpenCoverageHandoffInput,
+  openCoverageHandoff,
+} from "../../workflows/use-cases/coverage-handoff.js"
 import { GetProjectWorkflowData } from "../../workflows/use-cases/get-project-workflow-data.js"
 import { RepositoryInstallationRejected } from "../errors.js"
 import { RepositoryHostAdapter } from "../ports/repository-host-adapter.js"
+import {
+  policyFromInstallation,
+  policyFromRows,
+} from "../models/effective-policy.js"
 import { RepositoryInstallationRepository } from "../ports/repository-installation-repository.js"
 
 const presentInstallation = (row: StoredRepositoryInstallation) => ({
@@ -52,6 +61,7 @@ const presentInstallation = (row: StoredRepositoryInstallation) => ({
   policy: row.policy,
   status: row.status,
   coldStartStatus: row.coldStartStatus,
+  generation: row.generation,
   coldStart: describeColdStartState(row.coldStartStatus),
   bootstrapPr:
     row.prBranch && row.prNumber !== null && row.prUrl && row.prHeadSha
@@ -185,30 +195,11 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
           }
         })
         yield* assertCurrent
-        const plan = buildNodeBootstrapPrPlan({
-          projectId: installation.projectId,
-          installationId: installation.id,
-          bindingId: installation.bindingId,
-          repository: installation.repository,
-          service: installation.service,
-          environment: installation.environment,
-          policy: installation.policy,
-          coldStartStatus: installation.coldStartStatus,
-          apiOrigin: input.apiOrigin,
-          mcpOrigin: input.mcpOrigin,
-        })
-        const combined = [
-          plan.title,
-          plan.body,
-          plan.agentEntry.instruction,
-          ...Array.map(plan.files, (file) => file.content),
-        ].join("\n")
-        if (containsSecretMaterial(combined)) {
-          return yield* new RepositoryInstallationRejected({
-            reason: "secret-leak-blocked",
-            detail: "Bootstrap PR plan contained prohibited secret material.",
-          })
-        }
+        const plan = yield* safeBootstrapPlan(
+          installation,
+          input.apiOrigin,
+          input.mcpOrigin,
+        )
         const attempted = yield* hostAdapter
           .upsertBootstrapPullRequest({
             externalInstallationId: installation.externalInstallationId,
@@ -261,6 +252,40 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
               }
             }),
         })
+      })
+
+      const safeBootstrapPlan = Effect.fn(
+        "RepositoryInstallations.safeBootstrapPlan",
+      )(function* (
+        installation: StoredRepositoryInstallation,
+        apiOrigin: string,
+        mcpOrigin: string,
+      ) {
+        const plan = buildNodeBootstrapPrPlan({
+          projectId: installation.projectId,
+          installationId: installation.id,
+          bindingId: installation.bindingId,
+          repository: installation.repository,
+          service: installation.service,
+          environment: installation.environment,
+          policy: installation.policy,
+          coldStartStatus: installation.coldStartStatus,
+          apiOrigin,
+          mcpOrigin,
+        })
+        const combined = [
+          plan.title,
+          plan.body,
+          plan.agentEntry.instruction,
+          ...Array.map(plan.files, (file) => file.content),
+        ].join("\n")
+        if (containsSecretMaterial(combined)) {
+          return yield* new RepositoryInstallationRejected({
+            reason: "secret-leak-blocked",
+            detail: "Bootstrap plan contained prohibited secret material.",
+          })
+        }
+        return plan
       })
 
       return {
@@ -355,6 +380,103 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
                         }),
                       ),
               }
+            }),
+          }
+        }),
+
+        openCoverageHandoff: Effect.fn(
+          "RepositoryInstallations.openCoverageHandoff",
+        )(function* (
+          userId: string,
+          secret: string,
+          input: typeof OpenCoverageHandoffInput.Type,
+        ) {
+          const opened = yield* openCoverageHandoff(secret, input.handle)
+          if (opened.status === "unavailable") {
+            return { status: "unavailable" as const }
+          }
+          const projectId =
+            opened.status === "open"
+              ? opened.selection.projectId
+              : opened.projectId
+          if (projectId !== input.projectId) {
+            return { status: "unavailable" as const }
+          }
+          const allowed = yield* authorization
+            .authorizeOwner(userId, projectId)
+            .pipe(
+              Effect.as(true),
+              Effect.catchTag("Unauthorized", () => Effect.succeed(false)),
+            )
+          if (!allowed) {
+            return { status: "unavailable" as const }
+          }
+          const questionId =
+            opened.status === "open"
+              ? opened.selection.questionId
+              : opened.recoverable.questionId
+          if (
+            input.questionId !== undefined &&
+            input.questionId !== questionId
+          ) {
+            return { status: "unavailable" as const }
+          }
+          if (opened.status === "expired") {
+            return {
+              status: "expired" as const,
+              recorded: false as const,
+              recoverable: opened.recoverable,
+            }
+          }
+          const selection = opened.selection
+          const installed = yield* repo.list(userId, projectId)
+          const matches = selection.bindingId
+            ? Array.filter(
+                installed,
+                (entry) =>
+                  entry.bindingId === selection.bindingId &&
+                  entry.status !== "revoked",
+              )
+            : []
+          const installation = matches.length === 1 ? matches[0] : undefined
+          const stored = yield* repo.listCoverage(
+            projectId,
+            selection.questionId,
+          )
+          const saved = installation
+            ? Array.findFirst(
+                stored.rows,
+                (row) =>
+                  row.installationId === installation.id &&
+                  row.questionId === selection.questionId,
+              )
+            : Option.none()
+          return {
+            status: "computed" as const,
+            recorded: false as const,
+            asOf: selection.asOf,
+            scope: {
+              questionId: selection.questionId,
+              questionRevision: selection.questionRevision,
+              environment: selection.environment,
+              window: selection.window,
+              bindingId: selection.bindingId ?? null,
+              deploymentId: selection.deploymentId ?? null,
+            },
+            saved: Option.match(saved, {
+              onNone: () => null,
+              onSome: (row) => ({
+                source: "saved" as const,
+                questionId: row.questionId,
+                questionRevision: row.summary.questionRevision,
+                status:
+                  row.supportExpiresAt &&
+                  row.supportExpiresAt.getTime() <= Date.now()
+                    ? ("stale" as const)
+                    : row.summary.status,
+                limitation: row.summary.limitation,
+                assessedAt: row.assessedAt.toISOString(),
+              }),
             }),
           }
         }),
@@ -462,6 +584,60 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
             })
           }
           return presentInstallation(row)
+        }),
+
+        readBootstrapPlan: Effect.fn(
+          "RepositoryInstallations.readBootstrapPlan",
+        )(function* (userId: string, rawInput: unknown) {
+          const input = yield* Schema.decodeUnknownEffect(
+            RepositoryInstallationPlanReadSchema,
+            { onExcessProperty: "error" },
+          )(rawInput).pipe(
+            Effect.mapError((cause) => new InvalidInput({ cause })),
+          )
+          yield* authorization.authorizeOwner(userId, input.projectId)
+          const installation = yield* repo.get(
+            userId,
+            input.projectId,
+            input.installationId,
+          )
+          if (!installation) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "installation-not-found",
+              detail: "Repository installation was not found for this project.",
+            })
+          }
+          if (installation.status === "revoked") {
+            return yield* new RepositoryInstallationRejected({
+              reason: "installation-revoked",
+              detail: "A revoked installation does not reveal its setup plan.",
+            })
+          }
+          if (installation.generation !== input.generation) {
+            return yield* new RepositoryInstallationRejected({
+              reason: "generation-changed",
+              detail:
+                "The installation generation changed. The previous setup plan is not returned.",
+            })
+          }
+          const mcpOrigin =
+            input.mcpOrigin ?? new URL("/mcp", input.apiOrigin).href
+          const plan = yield* safeBootstrapPlan(
+            installation,
+            input.apiOrigin,
+            mcpOrigin,
+          )
+          const recorded = installation.prUrl !== null
+          return {
+            installation: presentInstallation(installation),
+            plan,
+            handoff: recorded
+              ? ("recorded-pr" as const)
+              : ("plan-only" as const),
+            detail: recorded
+              ? "A pull request is already recorded. This read does not update it. In-scope edits use normal pull request review. Expanding collection scope still requires the owner."
+              : "Plan-only: this read does not open a pull request. Apply the files and merge the marked instructions through normal review. Expanding collection scope still requires the owner.",
+          }
         }),
 
         prepareBootstrapPr: Effect.fn(
@@ -815,6 +991,49 @@ export class RepositoryInstallations extends Context.Service<RepositoryInstallat
               ({ eventId }) => eventId,
             ),
           }
+        }),
+
+        effectiveCollectionPolicy: Effect.fn(
+          "RepositoryInstallations.effectiveCollectionPolicy",
+        )(function* (
+          reader: ProjectReader,
+          projectId: string,
+          scope: {
+            readonly installationId?: string
+            readonly bindingId: string
+            readonly repository: string
+            readonly service: string
+            readonly environment: string
+          },
+        ) {
+          const authorizedProject = yield* Match.value(reader).pipe(
+            Match.tag("Key", ({ header }) =>
+              authorization.authorize(header, "read"),
+            ),
+            Match.tag("User", ({ userId, projectId: scoped }) =>
+              authorization.authorizeDiagnosticUser(
+                userId,
+                scoped ?? projectId,
+              ),
+            ),
+            Match.tag("DelegatedUser", (delegated) =>
+              authorization.authorizeDelegatedReader(delegated),
+            ),
+            Match.exhaustive,
+          )
+          if (authorizedProject !== projectId) {
+            return yield* new Unauthorized({ permission: "read" })
+          }
+          if (scope.installationId) {
+            return policyFromInstallation(
+              yield* repo.getForProject(projectId, scope.installationId),
+              scope,
+            )
+          }
+          return policyFromRows(
+            yield* repo.listForBinding(projectId, scope.bindingId),
+            scope,
+          )
         }),
 
         revoke: Effect.fn("RepositoryInstallations.revoke")(function* (

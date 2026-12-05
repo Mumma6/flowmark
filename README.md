@@ -26,6 +26,7 @@ The team sets collection policy and approves the merge. The SDK records work the
 
 ## Start here
 
+- [Run your first SDK example locally](https://docs.flowmark.dev/docs/sdk/#run-your-first-example-locally)
 - [Connect a coding agent to Flowmark via MCP](https://docs.flowmark.dev/docs/mcp)
 - [Product definition](docs/product.md)
 - [How an agent uses runtime memory](docs/agent-workflow.md)
@@ -43,25 +44,25 @@ The team sets collection policy and approves the merge. The SDK records work the
 
 ## Repository
 
-| Path                     | Role                                        |
-| ------------------------ | ------------------------------------------- |
-| `packages/sdk`           | Public SDK, `@flowmarkdev/node`             |
-| `packages/core`          | Shared event contracts, `@flowmarkdev/core` |
-| `packages/api`           | Use cases and ports                         |
-| `packages/db`            | Schema, migrations, and persistence         |
-| `packages/auth`          | Sessions, local accounts, and agent access  |
-| `packages/mcp`           | Private read-only MCP adapter               |
-| `packages/engine`        | Effect adapter for the Rust Engine          |
-| `crates/flowmark-engine` | Deterministic Rust computation              |
-| `packages/evidence-view` | Portable supplied-data evidence views       |
-| `packages/email`         | Private transactional delivery              |
-| `packages/ui`            | Shared presentation and controls            |
-| `packages/demo`          | Synthetic local showcase tooling            |
-| `packages/config`        | Shared tool configuration                   |
-| `apps/server`            | HTTP, tRPC, and MCP route shell             |
-| `apps/dashboard`         | Studio                                      |
-| `apps/web`               | Landing page                                |
-| `apps/docs`              | Customer documentation                      |
+| Path                               | Role                                        |
+| ---------------------------------- | ------------------------------------------- |
+| `packages/sdk`                     | Public SDK, `@flowmarkdev/node`             |
+| `packages/core`                    | Shared event contracts, `@flowmarkdev/core` |
+| `packages/api`                     | Use cases and ports                         |
+| `packages/db`                      | Schema, migrations, and persistence         |
+| `packages/auth`                    | Sessions, local accounts, and agent access  |
+| `packages/mcp`                     | Private read-only MCP adapter               |
+| `packages/engine`                  | Effect adapter for the Rust Engine          |
+| `crates/flowmark-engine`           | Deterministic Rust computation              |
+| `packages/evidence-view`           | Portable supplied-data evidence views       |
+| `packages/email`                   | Private transactional delivery              |
+| `packages/ui`                      | Shared presentation and controls            |
+| `packages/demo`                    | Synthetic local showcase tooling            |
+| `packages/config`                  | Shared tool configuration                   |
+| `apps/server`                      | HTTP, tRPC, and MCP route shell             |
+| `apps/dashboard`                   | Studio                                      |
+| `apps/web`                         | Landing page                                |
+| [`apps/docs`](apps/docs/README.md) | Public Markdown guides and SDK reference    |
 
 The [payment sample](./apps/sample-payments/README.md),
 [SDK diagnostics host](./apps/dev-harness/README.md) and `apps/internal-docs`

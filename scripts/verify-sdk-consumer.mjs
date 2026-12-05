@@ -15,11 +15,17 @@ import {
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
+import { verifySdkPair } from "./sdk-artifacts.mjs"
 import { fileURLToPath } from "node:url"
 import { setTimeout as delay } from "node:timers/promises"
 import { runCaptureBenchmark } from "./benchmark-capture.mjs"
 
+const packOption = process.argv.indexOf("--packs")
+if (packOption >= 0 && !process.argv[packOption + 1])
+  throw new Error("--packs requires a directory")
+const suppliedPacks =
+  packOption < 0 ? undefined : resolve(process.argv[packOption + 1])
 const root = fileURLToPath(new URL("../", import.meta.url))
 const { instrumentationGuide } = await import(
   new URL("../apps/server/src/instrumentation-guide.ts", import.meta.url)
@@ -257,38 +263,29 @@ try {
     FLOWMARK_API_KEY: "synthetic-write-key",
     FLOWMARK_API_URL: `http://127.0.0.1:${port}`,
   }
-  await run("pnpm", ["--filter", "@flowmarkdev/core", "build"])
-  // This command owns SDK build outputs (watchers must be stopped). Pack a
-  // clean build so removed implementation files cannot survive in the tarball.
-  await rm(join(root, "packages/sdk/dist"), { recursive: true, force: true })
-  await run("pnpm", ["--filter", "@flowmarkdev/node", "build"])
-  await run("pnpm", [
-    "--filter",
-    "@flowmarkdev/core",
-    "pack",
-    "--pack-destination",
-    directory,
-  ])
-  await run("pnpm", [
-    "--filter",
-    "@flowmarkdev/node",
-    "pack",
-    "--pack-destination",
-    directory,
-  ])
-  const tarballs = await readdir(directory)
-  const core = join(
-    directory,
-    tarballs.find(
-      (name) => name.startsWith("flowmarkdev-core-") && name.endsWith(".tgz"),
-    ),
-  )
-  const sdk = join(
-    directory,
-    tarballs.find(
-      (name) => name.startsWith("flowmarkdev-node-") && name.endsWith(".tgz"),
-    ),
-  )
+  if (!suppliedPacks) {
+    // This command owns both package outputs (watchers must be stopped).
+    // Removed implementation files must not survive in either tarball.
+    await rm(join(root, "packages/core/dist"), { recursive: true, force: true })
+    await rm(join(root, "packages/sdk/dist"), { recursive: true, force: true })
+    await run("pnpm", ["--filter", "@flowmarkdev/core", "build"])
+    await run("pnpm", ["--filter", "@flowmarkdev/node", "build"])
+    await run("pnpm", [
+      "--filter",
+      "@flowmarkdev/core",
+      "pack",
+      "--pack-destination",
+      directory,
+    ])
+    await run("pnpm", [
+      "--filter",
+      "@flowmarkdev/node",
+      "pack",
+      "--pack-destination",
+      directory,
+    ])
+  }
+  const { core, node: sdk } = verifySdkPair(suppliedPacks ?? directory)
   await cp(join(root, "packages/sdk/fixtures/consumer"), consumer, {
     recursive: true,
   })
@@ -372,6 +369,241 @@ try {
       )
     }),
   )
+  // Exercise bootstrap output against the packed public packages, not source aliases.
+  const packedCore = await import(
+    join(consumer, "node_modules/@flowmarkdev/core/dist/index.js")
+  )
+  const {
+    buildNodeBootstrapPrPlan,
+    createArtifactManifest,
+    selectSdkCapability,
+    sdkCapabilityGuidance,
+  } = packedCore
+  const guidance = sdkCapabilityGuidance()
+  const [nodeEntry, coreEntry, consumerLockfile] = await Promise.all([
+    readFile(
+      join(consumer, "node_modules/@flowmarkdev/node/dist/index.d.ts"),
+      "utf8",
+    ),
+    readFile(
+      join(consumer, "node_modules/@flowmarkdev/core/dist/index.d.ts"),
+      "utf8",
+    ),
+    readFile(join(consumer, "pnpm-lock.yaml"), "utf8"),
+  ])
+  const packedCapability = selectSdkCapability({
+    runtime: process.version,
+    lockfile: consumerLockfile,
+    node: { version: manifest.version, entry: nodeEntry },
+    core: { version: installedCore.version, entry: coreEntry },
+  })
+  assert.equal(
+    packedCapability.path,
+    "bound",
+    `${JSON.stringify(packedCapability)}\n${consumerLockfile.slice(0, 4000)}`,
+  )
+  assert.equal(packedCapability.explanation, null)
+  const localCapability = (entry, otherEntry, nodeVersion, coreVersion) =>
+    selectSdkCapability({
+      runtime: process.version,
+      lockfile: `importers:\n  .:\n    dependencies:\n      "@flowmarkdev/node":\n        specifier: ${nodeVersion}\n        version: ${nodeVersion}\n      "@flowmarkdev/core":\n        specifier: ${coreVersion}\n        version: ${coreVersion}\n`,
+      node: { version: nodeVersion, entry },
+      core: { version: coreVersion, entry: otherEntry },
+    })
+  assert.equal(
+    localCapability(
+      "export { createFlowmark }",
+      "export { WorkflowNameSchema }",
+      "0.4.1",
+      "0.4.1",
+    ).path,
+    "ingestion",
+  )
+  for (const blocked of [
+    localCapability(
+      "export { createFlowmark, createRuntimeObservationEmitter }",
+      "export { WorkflowNameSchema }",
+      "0.4.1",
+      "0.4.1",
+    ),
+    localCapability(
+      "export { createFlowmark, createRuntimeObservationEmitter }",
+      "export { createArtifactManifest }",
+      "0.4.1",
+      "0.4.0",
+    ),
+    selectSdkCapability({
+      runtime: "v18.20.4",
+      lockfile: consumerLockfile,
+      node: { version: manifest.version, entry: nodeEntry },
+      core: { version: installedCore.version, entry: coreEntry },
+    }),
+  ]) {
+    assert.equal(blocked.path, "blocked")
+    assert.match(blocked.explanation, /Stop before setting credentials/)
+  }
+  assert.ok(
+    instrumentationGuide(runtimeEnv.FLOWMARK_API_URL).includes(guidance),
+  )
+  assert.ok(
+    (
+      await readFile(join(root, "apps/docs/content/docs/sdk.md"), "utf8")
+    ).includes(guidance),
+  )
+  for (const name of [
+    "exerciseWarehouseLifecycle",
+    "evaluateRelease",
+    "ReleaseEvaluationInputSchema",
+  ]) {
+    assert.equal(
+      name in packedCore,
+      false,
+      `Retired fixture export ${name} leaked into core`,
+    )
+  }
+  for (const name of ["independent-lifecycle", "release-evaluation"]) {
+    for (const extension of ["js", "d.ts"]) {
+      await assert.rejects(
+        readFile(
+          join(
+            consumer,
+            `node_modules/@flowmarkdev/core/dist/${name}.${extension}`,
+          ),
+        ),
+        { code: "ENOENT" },
+      )
+    }
+  }
+  const bootstrap = buildNodeBootstrapPrPlan({
+    projectId: "00000000-0000-4000-8000-000000000001",
+    installationId: "00000000-0000-4000-8000-000000000002",
+    bindingId: "00000000-0000-4000-8000-000000000003",
+    repository: "example/payments",
+    service: "receipt-worker",
+    environment: "fixture",
+    policy: {
+      allowedNamespaces: [{ kind: "change", namespace: "payment.request" }],
+      retentionDays: 30,
+      maxEventBytes: 16_384,
+      maxOverheadMs: 10,
+      maxEventsPerMinute: 600,
+      allowRawPayloads: false,
+    },
+    coldStartStatus: "pending-deployment-receipt",
+    apiOrigin: runtimeEnv.FLOWMARK_API_URL,
+    mcpOrigin: `${runtimeEnv.FLOWMARK_API_URL}/mcp`,
+  })
+  assert.ok(bootstrap.body.includes(guidance))
+  assert.ok(
+    bootstrap.body.indexOf(guidance) <
+      bootstrap.body.indexOf("FLOWMARK_API_KEY"),
+  )
+  for (const file of bootstrap.files) {
+    await mkdir(join(consumer, file.path, ".."), { recursive: true })
+    await writeFile(join(consumer, file.path), file.content)
+  }
+  await mkdir(join(consumer, ".flowmark/questions"), { recursive: true })
+  await cp(
+    join(root, "examples/questions/later-confirmation.json"),
+    join(consumer, ".flowmark/questions/confirmation.json"),
+  )
+  const bootstrapProbes = [
+    {
+      probeId: "payment.attempt",
+      behaviorId: "payment.receipt",
+      behaviorRevision: "1",
+      location: { kind: "source", path: "src/confirm.ts", symbol: "confirm" },
+    },
+  ]
+  await writeFile(
+    join(consumer, "probes.json"),
+    JSON.stringify(bootstrapProbes),
+  )
+  const manifestArgs = [
+    "scripts/flowmark-manifest.mjs",
+    "node-script.mjs",
+    "probes.json",
+    "a".repeat(40),
+  ]
+  await assert.rejects(
+    run(process.execPath, manifestArgs, consumer),
+    /deployment-id/,
+  )
+  const callback = JSON.parse(
+    await run(
+      process.execPath,
+      [...manifestArgs, "fixture-generated"],
+      consumer,
+    ),
+  )
+  assert.equal(callback.deploymentId, "fixture-generated")
+  assert.equal(callback.bindingId, "00000000-0000-4000-8000-000000000003")
+  assert.deepEqual(createArtifactManifest(callback.manifest), callback.manifest)
+  assert.deepEqual(callback.manifest.questionRevisions, [
+    { id: "payments.confirmation-for-attempt", revision: 1 },
+  ])
+  await mkdir(join(consumer, ".flowmark/experiences"), { recursive: true })
+  await writeFile(
+    join(consumer, ".flowmark/experiences/private.json"),
+    JSON.stringify({
+      id: "import-concurrency",
+      logicalId: "import-concurrency",
+      revision: 1,
+      contentDigest: `sha256:${"c".repeat(64)}`,
+      provenance: "reviewed-source",
+      excerpt: "private account text",
+    }),
+  )
+  await assert.rejects(
+    run(process.execPath, [...manifestArgs, "fixture-generated"], consumer),
+    /exited 1/,
+  )
+  await rm(join(consumer, ".flowmark/experiences/private.json"))
+  await writeFile(
+    join(consumer, ".flowmark/experiences/import-concurrency.json"),
+    JSON.stringify({
+      id: "import-concurrency",
+      logicalId: "import-concurrency",
+      revision: 1,
+      contentDigest: `sha256:${"c".repeat(64)}`,
+      provenance: "reviewed-source",
+    }),
+  )
+  await writeFile(
+    join(consumer, ".flowmark/retired-lessons.json"),
+    JSON.stringify(["old-confirmation"]),
+  )
+  const carried = JSON.parse(
+    await run(
+      process.execPath,
+      [...manifestArgs, "fixture-generated"],
+      consumer,
+    ),
+  )
+  assert.deepEqual(carried.manifest.experiences, [
+    {
+      id: "import-concurrency",
+      logicalId: "import-concurrency",
+      revision: 1,
+      contentDigest: `sha256:${"c".repeat(64)}`,
+      provenance: "reviewed-source",
+    },
+  ])
+  assert.deepEqual(carried.manifest.retiredLessonIds, ["old-confirmation"])
+  assert.equal(carried.manifest.experiences[0].reviewed, undefined)
+  assert.equal(
+    JSON.parse(
+      await readFile(
+        join(consumer, ".flowmark/bootstrap-fixture.json"),
+        "utf8",
+      ),
+    ).label,
+    "fixture-readiness",
+  )
+  console.log(
+    "PASS generated bootstrap manifest requires deployment identity and validates packed declarations",
+  )
+
   // Compile the actual served guide with a stand-in for the existing job.
   const guideDirectory = "guide"
   await mkdir(join(consumer, guideDirectory))
@@ -412,6 +644,7 @@ return Response.json(result)
       "--target",
       "ES2022",
       "public-types.ts",
+      "src/flowmark/runtime-memory.ts",
       `${guideDirectory}/route.ts`,
       `${guideDirectory}/script.ts`,
     ],

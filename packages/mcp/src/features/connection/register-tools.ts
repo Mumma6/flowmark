@@ -12,6 +12,7 @@ import {
 } from "../workflows/discover-boundaries.js"
 import {
   ProposeObservationRepairSchema,
+  proposeObservationRepairDescription,
   proposeObservationRepairForMcp,
 } from "../workflows/propose-observation-repair.js"
 import {
@@ -313,7 +314,7 @@ export const registerFlowmarkTools = (
     {
       title: "Context for change",
       description:
-        "Version 1 diagnostic read. Retrieve bounded production examples from a ticket, plan, diff, file or symbol in an authorized repository and project. Explicit source matches can also return reviewed artifact lessons separately from observations. Optionally supply a versioned runtime question to return supporting and contrary cases for a supported distinction with gap diagnosis and citations. Results label revision differences and uncertainty. Share the citation URL in a pull request to let authorized reviewers reopen the exact sample.",
+        "Version 1 diagnostic read. Retrieve bounded production examples from a ticket, plan, diff, file or symbol in an authorized repository and project. Explicit source matches can also return reviewed artifact lessons separately from observations. Optionally supply decision to receive one supported alternative or investigation lead with applicability, source and uncertainty. Omit decision for the ordinary version 1 response. Unknown versions fail. Resolve missing project access through get_connection. Optionally supply a versioned runtime question to return supporting and contrary cases for a supported distinction with gap diagnosis and citations. Results label revision differences and uncertainty. Share the citation URL in a pull request to let authorized reviewers reopen the exact sample.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(ContextForChangeSchema).schema as Parameters<
           typeof fromJsonSchema
@@ -385,7 +386,7 @@ export const registerFlowmarkTools = (
     {
       title: "Assess coverage",
       description:
-        "Version 2 diagnostic read. Joins an independently described population to stored scoped observations only. Caller delivery, discovery and readiness claims are rejected. Missing persisted discovery or fixture checks remain unknown. Duplicate logical cases count once. Missing counters, immature traffic, truncation, loss, expiry or unsupported joins limit rates. Production traffic is not a merge gate.",
+        "Version 2 diagnostic read. Joins an independently described population to stored scoped observations only. Caller delivery, discovery and readiness claims are rejected. Missing persisted discovery or fixture checks remain unknown. The returned Studio handoff seals scope and time only; it is computed, not saved, and contains no population handles. Duplicate logical cases count once. Missing counters, immature traffic, truncation, loss, expiry or unsupported joins limit rates. Production traffic is not a merge gate.",
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(AssessCoverageSchema).schema as Parameters<
           typeof fromJsonSchema
@@ -432,8 +433,7 @@ export const registerFlowmarkTools = (
     "propose_observation_repair",
     {
       title: "Propose observation repair",
-      description:
-        "Version 1. Choose the smallest in-policy repair from the question's stored evidence. A caller-supplied gap is rejected. Denied reads, immature traffic and policy exclusions add no capture. The proposal stays on the caller's branch and never merges itself. Production evidence stays pending.",
+      description: proposeObservationRepairDescription,
       inputSchema: fromJsonSchema(
         toJsonSchemaDocument(ProposeObservationRepairSchema)
           .schema as Parameters<typeof fromJsonSchema>[0],

@@ -58,20 +58,43 @@ test("the existing required status rejects failed, cancelled or skipped language
     yaml.indexOf("  check:"),
     yaml.indexOf("  application:"),
   )
-  assert.match(gate, /needs: \[application, rust, wasm, integration\]/)
+  assert.match(
+    gate,
+    /needs: \[application, rust, wasm, integration, infrastructure\]/,
+  )
   assert.match(gate, /if: always\(\)/)
   const script = gate.split("run: |\n")[1]
   assert.ok(script)
-  const run = (job, status) =>
+  const run = (job, status, required = "true", verification = "success") =>
     spawnSync("sh", [
       "-e",
       "-c",
-      script.replace(/\$\{\{ needs\.(\w+)\.result \}\}/g, (_, name) =>
-        name === job ? status : "success",
-      ),
+      script
+        .replace(/\$\{\{ needs\.(\w+)\.result \}\}/g, (_, name) =>
+          name === job ? status : "success",
+        )
+        .replaceAll("${{ needs.infrastructure.outputs.required }}", required)
+        .replaceAll(
+          "${{ needs.infrastructure.outputs.verification }}",
+          verification,
+        ),
     ]).status
   assert.equal(run(null, "success"), 0)
-  for (const job of ["application", "rust", "wasm", "integration"]) {
+  assert.equal(run(null, "success", "false", "skipped"), 0)
+  for (const outcome of ["failure", "cancelled", "skipped", ""]) {
+    assert.equal(run(null, "success", "true", outcome), 1, outcome)
+  }
+  for (const required of ["", "unknown"]) {
+    assert.equal(run(null, "success", required, "success"), 1)
+  }
+  assert.equal(run(null, "success", "false", "success"), 1)
+  for (const job of [
+    "application",
+    "rust",
+    "wasm",
+    "integration",
+    "infrastructure",
+  ]) {
     for (const status of ["failure", "cancelled", "skipped"]) {
       assert.equal(run(job, status), 1, `${job}: ${status}`)
     }
@@ -294,4 +317,75 @@ test("build configuration changes select every public frontend; ordinary changes
   assert.match(changed.stdout, /--filter=@flowmark\/dashboard/)
   assert.equal(selection(128).status, 0)
   assert.doesNotMatch(selection(128).stdout, /--affected/)
+})
+
+test("Pulumi verification keeps independent pins and install-only credentials-free execution", () => {
+  const yaml = readWorkflow("pull-request.yml")
+  const job = yaml.slice(yaml.indexOf("  infrastructure:"))
+  const pkg = JSON.parse(
+    readFileSync(join(repoRoot, "infrastructure/package.json"), "utf8"),
+  )
+  assert.match(job, /name: Pulumi typecheck and provider mocks/)
+  assert.match(job, /fetch-depth: 0/)
+  assert.match(job, /persist-credentials: false/)
+  assert.match(job, /package-manager-cache: false/)
+  assert.match(
+    job,
+    /node scripts\/infrastructure-check.mjs >> "\$GITHUB_OUTPUT"/,
+  )
+  assert.match(
+    job,
+    /github.event.pull_request.base.sha \|\| github.event.before \|\| github.sha/,
+  )
+  assert.match(job, /PULUMI_HOME=\$RUNNER_TEMP\/flowmark-pulumi-home/)
+  assert.match(job, /PULUMI_BACKEND_URL=file:\/\/\$RUNNER_TEMP/)
+  assert.doesNotMatch(job.slice(0, job.indexOf("    steps:")), /runner\./)
+  assert.match(job, /uses: pulumi\/actions@[a-f0-9]{40}/)
+  assert.ok(
+    job.includes(`pulumi-version: ${pkg.dependencies["@pulumi/pulumi"]}`),
+  )
+  assert.ok(job.includes(`version: ${pkg.packageManager.split("@")[1]}`))
+  assert.match(job, /working-directory: infrastructure/)
+  assert.match(job, /run: pulumi install --no-dependencies --non-interactive/)
+  assert.match(job, /run: pnpm install --frozen-lockfile/)
+  assert.match(job, /pnpm typecheck\n\s+pnpm test/)
+  assert.match(job, /verification: \$\{\{ steps.verify.outcome \}\}/)
+  assert.doesNotMatch(
+    job,
+    /secrets\.|environment:|PULUMI_ACCESS_TOKEN|continue-on-error/,
+  )
+  assert.doesNotMatch(
+    job,
+    /pulumi (?:up|preview|destroy|login|stack|refresh|import)\b/,
+  )
+  assert.doesNotMatch(job, /^\s+(?:command|stack-name):/m)
+  assert.doesNotMatch(job.slice(0, job.indexOf("    steps:")), /^\s+if:/m)
+})
+
+test("SDK publishing consumes only the verified pair after consumer coverage", () => {
+  const yaml = readWorkflow("publish-sdk.yml")
+  const verification = yaml.indexOf(
+    'run: node scripts/release-verify.mjs --release --pack-destination "$RUNNER_TEMP/flowmark-packs"',
+  )
+  assert.ok(verification > 0)
+  assert.ok(verification < yaml.indexOf('run: npm publish "$CORE_TARBALL"'))
+  assert.ok(verification < yaml.indexOf('run: npm publish "$NODE_TARBALL"'))
+  assert.match(yaml, /CORE_TARBALL: \$\{\{ steps.artifacts.outputs.core \}\}/)
+  assert.match(yaml, /NODE_TARBALL: \$\{\{ steps.artifacts.outputs.node \}\}/)
+  assert.match(yaml, /DIST_TAG: \$\{\{ steps.artifacts.outputs.tag \}\}/)
+  assert.match(yaml, /fetch-depth: 0/)
+  assert.doesNotMatch(
+    yaml,
+    /registry-url:|continue-on-error|if: always|environment:|secrets\.|tar -x/,
+  )
+  const verifier = readFileSync(join(scriptsDir, "release-verify.mjs"), "utf8")
+  assert.ok(
+    verifier.indexOf("verifySdkPair(directory)") <
+      verifier.indexOf('"scripts/verify-sdk-consumer.mjs"'),
+  )
+  assert.ok(
+    verifier.indexOf('"scripts/verify-sdk-consumer.mjs"') <
+      verifier.indexOf("appendFileSync("),
+  )
+  assert.match(verifier, /"--packs",\s+directory/)
 })

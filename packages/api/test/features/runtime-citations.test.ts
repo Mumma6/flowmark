@@ -14,7 +14,10 @@ import {
   GetProjectWorkflowData,
   type GetProjectWorkflowDataService,
 } from "../../src/features/workflows/use-cases/get-project-workflow-data.js"
-import { evaluateReleaseChange } from "../../src/features/workflows/use-cases/evaluate-release.js"
+import {
+  evaluateReleaseChange,
+  StoredReleaseEvaluationSchema,
+} from "../../src/features/workflows/use-cases/evaluate-release.js"
 import {
   readRuntimeCitation,
   sealQuestionCaseCitation,
@@ -295,6 +298,91 @@ describe("release citation provenance", () => {
       ],
     })
     expect(evaluation.contrary).toHaveLength(3)
+    expect(evaluation).toMatchObject({
+      receiptCohort: {
+        receiptClass: "mixed-receipts",
+        rateWithheld: true,
+        statement: expect.stringContaining("not an interval"),
+      },
+    })
+  })
+
+  it("keeps stored test and guarantee validation without the retired caller-verdict schema", () => {
+    const f = fixture()
+    const decode = Schema.decodeUnknownSync(StoredReleaseEvaluationSchema, {
+      onExcessProperty: "error",
+    })
+    expect(decode(f.input)).toEqual(f.input)
+    Array.forEach(
+      [
+        "../confirm.test.ts",
+        "/confirm.test.ts",
+        "test/confirm.ts",
+        "test/../confirm.test.ts",
+        "test/confirm\\file.test.ts",
+      ],
+      (test) => {
+        expect(() => decode({ ...f.input, test })).toThrow()
+      },
+    )
+    Array.forEach(["", "x".repeat(201)], (guarantee) => {
+      expect(() => decode({ ...f.input, guarantee })).toThrow()
+    })
+    expect(
+      decode({ ...f.input, guarantee: "x".repeat(200) }).guarantee,
+    ).toHaveLength(200)
+    expect(() =>
+      decode({
+        ...f.input,
+        cases: [],
+        access: "authorized",
+        population: "known-compatible",
+      }),
+    ).toThrow()
+  })
+
+  it("withholds a verdict and rate without an independently compatible population or baseline", async () => {
+    const f = fixture()
+    expect(
+      await f.evaluate({
+        before: undefined,
+        after: { ...f.input.after, deploymentIds: ["after"] },
+      }),
+    ).toMatchObject({
+      status: "inconclusive",
+      reason: "missing-compatible-population",
+      rate: null,
+      causalClaim: false,
+      counterexample: null,
+      claim: {
+        verdict: "no-violation",
+        reason: "different-change",
+        challengedAssumption:
+          "A later confirmation identifies the original change.",
+        next: "investigate",
+      },
+      nextAction: "investigate",
+    })
+  })
+
+  it("waits for the server-owned maturity deadline instead of accepting a caller maturity label", async () => {
+    const f = fixture()
+    const end = Date.now() + 60_000
+    expect(
+      await f.evaluate({
+        after: {
+          deploymentIds: ["after"],
+          startedAfter: new Date(end - 30_000).toISOString(),
+          startedBefore: new Date(end).toISOString(),
+        },
+      }),
+    ).toMatchObject({
+      status: "waiting",
+      reason: "waiting-for-mature-traffic",
+      rate: null,
+      causalClaim: false,
+    })
+    await expect(f.evaluate({ maturity: "mature" })).rejects.toThrow()
   })
 
   it("compares question meaning independently of object key order", async () => {
@@ -402,8 +490,102 @@ describe("release citation provenance", () => {
         expect(studio.status).toBe("exact")
         expect(studio).not.toHaveProperty("question")
         expect(JSON.stringify(studio)).not.toContain("hmac-sha256:")
+        expect(JSON.stringify(studio)).not.toContain(question.text)
+        if (handle === f.handle) {
+          expect(studio.status).toBe("exact")
+          if (studio.status !== "exact") {
+            return
+          }
+          expect(studio).toMatchObject({
+            limitations: [
+              "This is the original pinned selection, not a fresh sample.",
+            ],
+            examples: [
+              {
+                relationship: {
+                  basis: "pinned",
+                  distinction: "same-change",
+                  roles: ["attempt", "confirmation"],
+                },
+              },
+            ],
+          })
+          expect(studio.examples[0]?.relationship?.explanation).toContain(
+            "same change",
+          )
+          expect(studio.examples[0]?.relationship?.explanation).not.toContain(
+            question.text,
+          )
+        } else {
+          expect(studio.status).toBe("exact")
+          if (studio.status !== "exact") {
+            return
+          }
+          expect(studio.examples[0]?.relationship).toBeNull()
+          expect(studio).not.toHaveProperty("limitations")
+        }
       }),
     )
+    const different = f.runs.find(
+      (run) => run.distinction === "different-change",
+    )
+    expect(different).toBeTruthy()
+    const differentHandle = sealQuestionCaseCitation(
+      secret,
+      projectId,
+      question,
+      {
+        deployment: different!.mapping,
+        selection: {
+          eligibleRuns: 1,
+          examinedRuns: 1,
+          recentSampleSize: 4,
+          contraryBeyondRecentSample: false,
+          scanLimit: 100,
+          truncated: false,
+        },
+      },
+      window,
+      {
+        runId: different!.id,
+        startedAt: different!.startedAt,
+        status: "Completed",
+        outcome: null,
+        distinction: "different-change",
+        reason: "fixture",
+        eventIds: different!.events.map((event) => event.id),
+        examinedRank: 1,
+      },
+      { revisionClasses: ["reported-current"], behaviorClaim: null },
+    )
+    const contrasted = await f.run(
+      resolveRuntimeCitation("fixture-reader", secret, differentHandle),
+    )
+    expect(contrasted.status).toBe("exact")
+    if (contrasted.status !== "exact") {
+      return
+    }
+    expect(contrasted.examples[0]?.relationship).toMatchObject({
+      distinction: "different-change",
+      basis: "pinned",
+    })
+    expect(contrasted.examples[0]?.relationship?.explanation).toContain(
+      "different change",
+    )
+    expect(JSON.stringify(contrasted)).not.toContain(question.text)
+    const expired = await f.run(
+      resolveRuntimeCitation(
+        "fixture-reader",
+        secret,
+        sealRuntimeCitation(secret, {
+          ...f.selection,
+          asOf: Date.now() - 86_400_001,
+          question: { version: 1, evidence: question },
+        }),
+      ),
+    )
+    expect(expired).toEqual({ status: "expired-or-invalid" })
+    expect(JSON.stringify(expired)).not.toContain("pinned")
     await Promise.all(
       Array.map([legacy, ordinary], async (citationHandle) =>
         expect(await f.evaluate({ citationHandle })).toMatchObject({

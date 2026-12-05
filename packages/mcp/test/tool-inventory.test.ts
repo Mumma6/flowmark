@@ -24,11 +24,11 @@ describe("registered MCP inventory", () => {
       expect(names).toEqual([...AGENT_ACCESS_MCP_TOOLS].sort())
       expect(new Set(names).size).toBe(names.length)
       expect(
-        [
+        Array.dedupe([
           ...mcpToolContracts.changeEvidence,
           ...mcpToolContracts.runInspection,
           ...Object.keys(mcpToolContracts.versioned),
-        ].sort(),
+        ]).sort(),
       ).toEqual([...AGENT_ACCESS_PROJECT_SCOPED_TOOLS].sort())
       const readme = readFileSync(
         new URL("../README.md", import.meta.url),

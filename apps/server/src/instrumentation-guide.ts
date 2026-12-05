@@ -1,3 +1,5 @@
+import { sdkCapabilityGuidance } from "@flowmarkdev/core"
+
 /** Public setup instructions for the verified first-run SDK path. */
 export function instrumentationGuide(apiOrigin: string): string {
   const urlEnvironment =
@@ -18,12 +20,13 @@ or editing. Start with one approved process, before its first relevant I/O.
 
 ## 2. Pick the documented runtime path
 
-These examples use \`@flowmarkdev/node\` 0.4.x and Node.js 20.19 or newer. The
-Next adapter requires Next.js 16 or newer, App Router and the Node.js runtime.
+${sdkCapabilityGuidance()}
+
+These examples are the basic ingestion path. They use Node.js 20.19 or newer.
+The Next adapter requires Next.js 16 or newer, App Router and the Node.js runtime.
 On a new install, use \`npm i @flowmarkdev/node@0.4\` or the equivalent for the
-repository. If a different version is installed, check that version's package
-README and types and use its supported path. If support is unclear, say what
-you cannot verify. A supported Node.js worker or CLI can use the base SDK.
+repository, then select the path from the installed entry points above. A
+supported Node.js worker or CLI can use the base SDK.
 Check the [manual quickstart](https://docs.flowmark.dev/docs/sdk) and
 [Node.js guide](https://docs.flowmark.dev/docs/nodejs) if setup needs a fallback.
 
@@ -107,5 +110,53 @@ Cite the run and any supporting link. Separate recorded observations, source
 inferences and recommendations. Completion does not establish business success.
 Empty, partial or denied reads leave evidence unknown. Confirm the project,
 window or grant as appropriate, and use Studio if MCP is unavailable.
+
+## 5. Verify the first bound question
+
+A run arriving proves ingestion. For change evidence, follow the repository
+installation plan and the [question readback contract](https://github.com/Mumma6/flowmark/blob/staging/docs/runtime-memory.md#check-a-repository-owned-runtime-question).
+Apply this section only when the selection above chose the bound question path.
+A pending or blocked selection keeps the basic capture path and does not use
+the generated helpers.
+
+For example, review the question "Did the later payment confirmation name the
+original change?" Version the declaration in \`.flowmark/questions/\` with
+attempt and confirmation probe IDs, behavior revision and the owner-approved
+change namespace. Map both probes to source. In an executable disposable test,
+record a confirmation for the same change, one for a different change and one
+without a reference. Keep their run IDs; drain delivery and fail on loss.
+
+The generated \`.flowmark/bootstrap-fixture.json\` describes scope only. It is
+not a test or a passing result. Generate the complete deployment request with
+\`node scripts/flowmark-manifest.mjs <built-artifact> <probes.json> <git-sha> <deployment-id>\`.
+POST its bindingId, deploymentId and manifest to \`/v1/deployments\` using the
+deployment token. Set the runtime deployment ID and artifact digest from that
+accepted receipt. The helper fixes the installation environment. Use the generated
+createServiceObservationEmitter for the declared probes and approved namespace.
+A write key cannot attest a deployment or authorize a read.
+
+With a separate diagnostic read credential, call
+\`repositoryInstallation.verifyDisposableReadback\` with the expected semantic
+reference, then \`run.questionReadiness\` for the reviewed question and all three
+persisted cases. Require its verified verdict. These are HTTP API procedures,
+not MCP tools. Then call MCP \`context_for_change\` with version 1, projectId,
+repository, environment, the tested revision, source files or symbols, a bounded
+UTC window and that same question declaration. Require same-change and
+different-change evidence with citations. A missing binding, invalid reference,
+denied grant or empty read does not pass. Label success **fixture readiness**;
+observed production behavior requires matching authorized deployed traffic.
+
+For ordinary planning, read get_connection toolContracts.versioned.context_for_change.
+When optional-decision-field is advertised, a version 1 change read can include
+decision with permitted decision cues. Review checkout declarations and ordinary
+tests even when runtime access is unavailable. A missing condition remains an
+investigation lead. Keep private incident prose and raw cases out of the request.
+
+If the repository writer is unconfigured, plan-only output creates no files,
+branch, PR, receipt or read grant. Apply the reviewed files and merge the marked
+agent instructions through the normal PR process; provision ingestion,
+deployment and delegated read credentials separately. Keep secrets outside
+source and chat. Do not claim completion until the persisted checks pass.
+
 `
 }

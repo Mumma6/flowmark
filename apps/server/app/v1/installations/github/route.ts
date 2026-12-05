@@ -37,7 +37,7 @@ export async function POST(request: Request) {
             () => 403,
           ),
           Match.when("installation-not-found", () => 404),
-          Match.when("stale-event", () => 409),
+          Match.whenOr("stale-event", "generation-changed", () => 409),
           Match.when("host-unconfigured", () => 503),
           Match.orElse(() => 400),
         )

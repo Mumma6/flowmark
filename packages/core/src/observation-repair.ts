@@ -61,14 +61,17 @@ export const StoredObservationRepairSchema = Schema.Struct({
   branch: Branch,
   access: RepairAccessSchema,
   traffic: Schema.Literals(["fixture-ready", "immature"]),
+  /** Hint only. The installation policy for the receipt authorizes namespaces. */
   approvedNamespaces: Schema.Array(Namespace).check(
     Schema.isMinLength(1),
     Schema.isMaxLength(12),
   ),
+  installationId: Schema.optional(Schema.String.check(Schema.isUUID())),
   reportingSites: Schema.Array(Identifier).check(
     Schema.isMinLength(1),
     Schema.isMaxLength(12),
   ),
+  /** Hint only. Overhead is an estimate, not an enforced collection limit. */
   maxOverheadMs: Schema.Int.check(
     Schema.isBetween({ minimum: 1, maximum: 100 }),
   ),
@@ -250,11 +253,11 @@ export function planObservationRepair(
         overheadMs: 1,
         test: `test/flowmark-${input.questionId}.test.ts`,
         explanation:
-          "Add one already permitted logical reference where the confirmation is reported. A future session can ask whether the receipt names the same change. Production observation remains pending.",
+          "Add one already permitted logical reference where the confirmation is reported. Estimated overhead is not an enforced limit. A future session can ask whether the receipt names the same change. Production observation remains pending.",
       })
     }),
     Match.when("missing-observation", () => {
-      if (!namespaceAllowed || !namespace || input.maxOverheadMs < 5) {
+      if (!namespaceAllowed || !namespace) {
         return plan(input, {
           status: "unsupported",
           remedy: "none",
@@ -287,7 +290,7 @@ export function planObservationRepair(
         overheadMs: 5,
         test: `test/flowmark-${input.questionId}.test.ts`,
         explanation:
-          "Add one typed observation at the first site that knows the fact. A future session can ask the revised question. Production observation remains pending.",
+          "Add one typed observation at the first site that knows the fact. Estimated overhead is not an enforced limit. A future session can ask the revised question. Production observation remains pending.",
       })
     }),
     Match.when("restricted-field", () =>

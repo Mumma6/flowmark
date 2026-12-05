@@ -1,5 +1,10 @@
-import { Array, Effect, Result, Struct } from "effect"
+import { Array, Effect, Option, Result, Struct } from "effect"
 import { User } from "../models/project-reader.js"
+import { classifyQuestionDistinction } from "../rules/assess-question-fixture.js"
+import {
+  questionCitationExplanation,
+  unresolvedPinnedCitation,
+} from "../rules/question-citation-explanation.js"
 import { assessReviewedLessons } from "./assess-reviewed-lessons.js"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
 import { readRuntimeCitation } from "./runtime-citations.js"
@@ -82,21 +87,73 @@ export const resolveRuntimeCitation = Effect.fn("resolveRuntimeCitation")(
           symbols: candidates.map(({ probe }) => probe.location.symbol),
         },
       })
-      return assessed.items.map(
-        ({ id, status, staleReason, statement, test }) => ({
+      return Array.map(
+        assessed.items,
+        ({ id, status, staleReason, statement, test, claim }) => ({
           id,
           status,
           staleReason,
           statement,
           test,
+          challengedAssumption: claim?.challengedAssumption ?? null,
         }),
       )
     })
+    const relationshipFor = (example: (typeof examples)[number]) => {
+      const evidence = opened.question?.evidence
+      if (!evidence) {
+        return null
+      }
+      const observations = Array.map(
+        example.events,
+        (event) => event.runtimeObservation,
+      )
+      const bound = Array.findFirst(
+        observations,
+        (observation) => observation.binding.status === "bound",
+      )
+      if (Option.isNone(bound) || bound.value.binding.status !== "bound") {
+        return unresolvedPinnedCitation(evidence.predicate)
+      }
+      const classified = classifyQuestionDistinction(
+        observations,
+        evidence,
+        {
+          bindingId: selection.probe.bindingId,
+          deploymentId: selection.probe.deploymentId,
+          artifactDigest: selection.probe.artifactDigest,
+          sourceRevision: selection.revision,
+          allowedChangeNamespaces: [evidence.changeNamespace],
+          environment: selection.environment,
+        },
+        {
+          manifestDigest: bound.value.binding.manifestDigest,
+          environment: selection.environment,
+        },
+      )
+      return classified.status === "observed"
+        ? questionCitationExplanation({
+            predicate: evidence.predicate,
+            distinction: classified.distinction,
+          })
+        : unresolvedPinnedCitation(evidence.predicate)
+    }
     return {
       ...selection,
+      ...(opened.question
+        ? {
+            limitations: [
+              "This is the original pinned selection, not a fresh sample.",
+              ...(selection.sampleIncomplete
+                ? ["The original sample was incomplete."]
+                : []),
+            ],
+          }
+        : {}),
       ...(lessons.length > 0 ? { lessons } : {}),
       examples: examples.map(({ events, ...example }) => ({
         ...example,
+        relationship: relationshipFor({ ...example, events }),
         events: events.map(
           ({ runtimeObservation: { observation }, ...event }) => ({
             ...event,

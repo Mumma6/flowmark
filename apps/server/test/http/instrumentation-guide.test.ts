@@ -21,6 +21,10 @@ it("returns the instrumentation guide for the API origin that was fetched", asyn
   )
   expect(body).toContain("not a path ending in `/v1/events`")
   expect(body).toContain("npm i @flowmarkdev/node@0.4")
+  expect(body).toContain("Do not choose a path from matching version strings")
+  expect(body.indexOf("Stop before setting credentials")).toBeLessThan(
+    body.indexOf("FLOWMARK_API_KEY"),
+  )
   expect(body).toContain("Wait for approval before installing")
   expect(body).toContain("before its first relevant I/O")
   expect(body).toContain(

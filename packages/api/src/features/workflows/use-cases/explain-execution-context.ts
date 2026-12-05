@@ -17,6 +17,7 @@ import {
   type ObservedCaseClass,
 } from "../models/revision-class.js"
 import type { RunInvestigationSummary } from "../models/runs.js"
+import { relateClaim } from "../rules/claim-relation.js"
 import { assessReviewedLessons } from "./assess-reviewed-lessons.js"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
 import {
@@ -235,6 +236,12 @@ export const explainExecutionContext = Effect.fn("explainExecutionContext")(
                       distinction,
                       reason,
                       eventIds,
+                      claim: relateClaim({
+                        predicate: question.predicate,
+                        distinction,
+                        runCompleted: summary.status === "Completed",
+                        prohibitedHandlingObserved: false,
+                      }),
                       selection:
                         distinction === "same-change"
                           ? ("supporting" as const)

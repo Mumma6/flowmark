@@ -10,6 +10,7 @@ export type RepositoryInstallationRejectionReason =
   | "policy-escalation-rejected"
   | "secret-leak-blocked"
   | "host-unconfigured"
+  | "generation-changed"
   | "verification-failed"
 
 export class RepositoryInstallationRejected extends Data.TaggedError(

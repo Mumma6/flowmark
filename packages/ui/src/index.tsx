@@ -49,16 +49,7 @@ export {
 } from "./table"
 export { Input } from "./input"
 export { Checkbox } from "./checkbox"
-export { NativeSelect, NativeSelectOption } from "./native-select"
 export { Badge } from "./badge"
-export {
-  Breadcrumb,
-  BreadcrumbList,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "./breadcrumb"
 export { Pagination, PaginationPrevious, PaginationNext } from "./pagination"
 export { Alert, AlertTitle, AlertDescription } from "./alert"
 export {
@@ -102,13 +93,7 @@ export {
   CommandShortcut,
 } from "./command"
 export { RunSnapshot } from "./run-snapshot"
-export {
-  StudioChrome,
-  StudioWorkspace,
-  StudioProcessPane,
-  StudioEvidenceList,
-} from "./studio-workspace"
-export type { StudioEvidenceRun } from "./studio-workspace"
+export { StudioChrome } from "./studio-workspace"
 export type {
   RunSnapshotProps,
   RunSnapshotMetric,

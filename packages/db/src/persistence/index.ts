@@ -75,8 +75,6 @@ export * from "./workflows/queries/get-run-read.js"
 export * from "./workflows/public-read-errors.js"
 export * from "./project-access/writes/consume-public-read-budget.js"
 
-export * from "./workflows/queries/get-reference-journey.js"
-
 export * from "./data-lifecycle/data-lifecycle-store.js"
 export * from "./data-lifecycle/types.js"
 export { runQuery } from "./run-query.js"

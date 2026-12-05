@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant App
+  participant Flow
+  App->>Flow: workflow("checkout.order", { properties })
+  Note over Flow: started
+  App->>Flow: step("payment-captured")
+  App->>Flow: operation("create-shipment", fn)
+  Note over Flow: timed start to done or fail
+  App->>Flow: progress({ completed, total })
+  App->>Flow: error({ code, handled: true })
+  alt succeeded
+    App->>Flow: done({ result })
+  else failed
+    App->>Flow: fail({ code, result? })
+  end

@@ -118,29 +118,100 @@ export const repositoryWriterPermissions = {
   metadata: "read",
 } as const
 
+export type SetupPlanMaterials = {
+  readonly body: string
+  readonly files: readonly {
+    readonly path: string
+    readonly content: string
+  }[]
+  readonly instructionMerge: Readonly<{
+    path: string
+    section: string
+  }> | null
+}
+
 export type InstallationBootstrapView =
   | {
       readonly status: "opened"
       readonly branch: string
       readonly number: number
       readonly url: string
+      readonly plan?: SetupPlanMaterials
     }
-  | {
+  | ({
       readonly status: "pr-not-opened"
-      readonly instructionMerge: Readonly<{
-        path: string
-        section: string
-      }> | null
       readonly detail: string
-      readonly files: readonly {
-        readonly path: string
-        readonly content: string
-      }[]
-    }
+    } & SetupPlanMaterials)
   | {
       readonly status: "not-prepared"
       readonly detail: string
     }
+
+export function recoveredSetupHandoff(read: {
+  readonly installation: {
+    readonly repository: string
+    readonly generation: string
+  }
+  readonly handoff: "plan-only" | "recorded-pr"
+  readonly detail: string
+  readonly plan: {
+    readonly body: string
+    readonly files: readonly {
+      readonly path: string
+      readonly content: string
+    }[]
+    readonly agentEntry: {
+      readonly instructionPath: string
+      readonly instruction: string
+    }
+  }
+}) {
+  return {
+    repository: read.installation.repository,
+    generation: read.installation.generation,
+    handoff: read.handoff,
+    detail: read.detail,
+    ...(setupPlanMaterials(read.plan) ?? {
+      body: read.plan.body,
+      files: [],
+      instructionMerge: null,
+    }),
+  }
+}
+
+export function setupPlanMaterials(
+  plan:
+    | {
+        readonly body?: string
+        readonly agentEntry?: {
+          readonly instructionPath: string
+          readonly instruction: string
+        }
+        readonly files?: readonly {
+          readonly path: string
+          readonly content: string
+        }[]
+      }
+    | undefined,
+): SetupPlanMaterials | null {
+  if (!plan) {
+    return null
+  }
+  const entry = plan.agentEntry
+  return {
+    body: plan.body ?? "",
+    files: EffectArray.filter(
+      plan.files ?? [],
+      (file) => file.path !== REPOSITORY_INSTRUCTION_PATH,
+    ),
+    instructionMerge: entry
+      ? {
+          path: entry.instructionPath,
+          section: `${AGENT_ENTRY_START}\n${entry.instruction}\n${AGENT_ENTRY_END}\n`,
+        }
+      : null,
+  }
+}
 
 /** Show a branch only when the host returned a pull request. */
 export function installationBootstrapView(preparation: {
@@ -163,7 +234,6 @@ export function installationBootstrapView(preparation: {
     }[]
   }
 }): InstallationBootstrapView {
-  const entry = preparation.plan?.agentEntry
   return Match.value(preparation.status).pipe(
     Match.when("opened", () => {
       const pullRequest = preparation.pullRequest
@@ -173,28 +243,25 @@ export function installationBootstrapView(preparation: {
           detail: "The host did not return a pull request.",
         }
       }
+      const materials = setupPlanMaterials(preparation.plan)
       return {
         status: "opened" as const,
         branch: pullRequest.branch,
         number: pullRequest.number,
         url: pullRequest.url,
+        ...(materials ? { plan: materials } : {}),
       }
     }),
     Match.when("pr-not-opened", () => ({
       status: "pr-not-opened" as const,
       detail:
         preparation.detail ??
-        "The repository host did not open a pull request.",
-      files: EffectArray.filter(
-        preparation.plan?.files ?? [],
-        (file) => file.path !== REPOSITORY_INSTRUCTION_PATH,
-      ),
-      instructionMerge: entry
-        ? {
-            path: entry.instructionPath,
-            section: `${AGENT_ENTRY_START}\n${entry.instruction}\n${AGENT_ENTRY_END}\n`,
-          }
-        : null,
+        "Plan-only: no pull request is opened unless a repository writer is configured. Apply the files and merge the marked instructions through normal review.",
+      ...(setupPlanMaterials(preparation.plan) ?? {
+        body: "",
+        files: [],
+        instructionMerge: null,
+      }),
     })),
     Match.exhaustive,
   )

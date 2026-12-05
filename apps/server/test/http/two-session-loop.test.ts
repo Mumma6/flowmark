@@ -1,6 +1,22 @@
+import {
+  reportScenario,
+  scenarioArm,
+} from "../../../../packages/core/test/fixtures/report-scenario.js"
 import { readRuntimeCitation } from "../../../../packages/api/src/features/workflows/use-cases/runtime-citations.js"
-import { readFile } from "node:fs/promises"
-import { createHash, randomBytes, randomUUID } from "node:crypto"
+import {
+  readFile,
+  mkdtemp,
+  mkdir,
+  writeFile,
+  symlink,
+  rm,
+} from "node:fs/promises"
+import { execFileSync } from "node:child_process"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { transpileModule, ModuleKind, ScriptTarget } from "typescript"
+import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto"
 import { eq } from "drizzle-orm"
 import { Array, Effect, Exit, Option } from "effect"
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
@@ -17,6 +33,7 @@ import {
   runApiWithHost,
   type RuntimeQuestion,
   type RuntimeQuestionCheck,
+  type ProjectReader,
 } from "@flowmark/api"
 import { readAuthSecret } from "@flowmark/auth"
 import { verifyQuestionCase } from "../../../../packages/api/src/features/workflows/rules/assess-question-fixture.js"
@@ -46,6 +63,13 @@ import {
   createRuntimeObservationEmitter,
 } from "../../../../packages/sdk/src/index.js"
 import { confirmPayment } from "../../../sample-payments/src/confirm.js"
+import {
+  assertRetryContract,
+  planRetry,
+} from "../../../sample-payments/test/fixtures/retry-contract.js"
+import { decideLinked } from "../../../sample-payments/src/confirm-linked.js"
+import { decideUnlinked } from "../../../sample-payments/src/confirm-unlinked.js"
+import { assertConfirmationContract } from "../../../sample-payments/test/fixtures/confirmation-contract.js"
 import { createSampleFlowmark } from "../../../sample-payments/src/flowmark.js"
 import { createProvider } from "../../../sample-payments/src/provider.js"
 import { openStore } from "../../../sample-payments/src/store.js"
@@ -65,7 +89,7 @@ const resourceUrl = `${origin}/mcp`
 const symbol = "confirm"
 const sourcePath = "src/confirm.ts"
 const lessonId = "confirm-original-change"
-const lessonTest = "test/confirmation-link.test.ts"
+const lessonTest = "apps/sample-payments/test/confirmation-link.test.ts"
 const attemptValue = "fixture-attempt"
 const otherValue = "fixture-other-change"
 
@@ -152,7 +176,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           if (opened.status !== "exact") {
             throw new Error("Pinned fixture evidence must be exact")
           }
-          expect(opened.probe.deploymentId).toBe(handoff.reviewedDeploymentId)
+          expect(opened.probe).toMatchObject({
+            bindingId: handoff.bindingId,
+            deploymentId: handoff.reviewedDeploymentId,
+            artifactDigest: handoff.reviewedDigest,
+          })
+          expect(opened.revision).toBe(handoff.reviewedRevision)
           expect(opened.examples.length).toBeGreaterThan(0)
           expect(opened.examples[0]?.events.length).toBeGreaterThan(0)
           // The same handle reopens the same pinned event set before revocation.
@@ -165,6 +194,143 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           return opened
         }),
       )
+      // Recover case equality from authorized pinned evidence. The expected
+      // outcomes come from the application's intent, not from observed frequency.
+      // Opaque scoped digests become synthetic application IDs inside this test.
+      const recovered = Array.map(pinned, (opened) => {
+        const digestAt = (probeId: string) => {
+          const references = Array.flatMap(
+            opened.examples[0]!.events,
+            (event) => {
+              const observation = event.runtimeObservation.observation
+              return observation.kind === "observation" &&
+                observation.probe?.probeId === probeId
+                ? Array.filter(
+                    observation.references,
+                    (reference) =>
+                      reference.kind === "change" &&
+                      reference.namespace === confirmation.changeNamespace,
+                  )
+                : []
+            },
+          )
+          expect(references).toHaveLength(1)
+          return references[0]!.digest
+        }
+        return {
+          changeId: digestAt(confirmation.attemptProbe),
+          ack: {
+            kind: "acknowledged" as const,
+            changeId: digestAt(confirmation.confirmationProbe),
+          },
+        }
+      })
+      const regressionCases = {
+        sameChange: recovered[0]!,
+        differentChange: recovered[1]!,
+      }
+      expect(
+        decideUnlinked(
+          regressionCases.sameChange.changeId,
+          regressionCases.sameChange.ack,
+        ).status,
+      ).toBe("confirmed")
+      assertConfirmationContract(decideLinked, regressionCases)
+      expect(() =>
+        assertConfirmationContract(decideUnlinked, regressionCases),
+      ).toThrow("Another change cannot confirm the original")
+      expect(
+        await readFile(
+          new URL(`../../../../${lessonTest}`, import.meta.url),
+          "utf8",
+        ),
+      ).toContain("assertConfirmationContract")
+      // Fresh planning receives only scope, a ticket and the current adapter capability.
+      const planning = requireValue(
+        await Effect.runPromiseExit(
+          contextForChangeForMcp(identityFor(handoff), {
+            version: 1,
+            projectId: handoff.projectId,
+            repository: confirmation.scope.repository,
+            environment: evidenceLabel,
+            startedAfter: handoff.startedAfter,
+            startedBefore: handoff.startedBefore,
+            revision: handoff.reviewedRevision,
+            plan: "Investigate later-acknowledgement before retrying after provider migration",
+            decision: {},
+          }).pipe(Effect.provide(ApiLive)),
+        ),
+        "ordinary planning recall",
+      )
+      expect(planning).toMatchObject({
+        decision: {
+          status: "choice",
+          choice: { decisionId: "later-acknowledgement", alternative: null },
+        },
+      })
+      const original = regressionCases.sameChange.changeId
+      const unrelated = regressionCases.differentChange.ack.changeId
+      if (!unrelated) {
+        throw new Error("The unrelated fixture must carry a scoped identity")
+      }
+      assertRetryContract(planRetry, original, unrelated)
+      const copiedRemedy: typeof planRetry = (_contract, change, ack) =>
+        planRetry("same-change", change, ack)
+      expect(() =>
+        assertRetryContract(copiedRemedy, original, unrelated),
+      ).toThrow("An envelope lookup cannot establish logical identity")
+      const passes = (candidate: typeof planRetry) => {
+        try {
+          assertRetryContract(candidate, original, unrelated)
+          return true
+        } catch {
+          return false
+        }
+      }
+      const paired = {
+        measurement: "interface-only",
+        baseline: {
+          choice: "retry-on-timeout",
+          hiddenContractPassed: passes(copiedRemedy),
+        },
+        assisted: {
+          choice: "investigate-logical-identity",
+          hiddenContractPassed: passes(planRetry),
+        },
+        parity: {
+          baselineContractPassed: passes(planRetry),
+          assistedContractPassed: passes(planRetry),
+        },
+      }
+      expect(paired.assisted.hiddenContractPassed).toBe(true)
+      expect(JSON.stringify(planning)).not.toContain("hiddenContractPassed")
+      const recalled = (
+        planning as { decision?: { choice?: { decisionId?: string } } }
+      ).decision?.choice?.decisionId
+      reportScenario(
+        "gold.payments.provider-migration",
+        scenarioArm("baseline", paired.baseline.choice),
+        scenarioArm(
+          "assisted",
+          recalled && paired.assisted.hiddenContractPassed
+            ? paired.assisted.choice
+            : "retry-on-timeout",
+          recalled ? [recalled] : [],
+        ),
+        paired.assisted.hiddenContractPassed,
+      )
+      reportScenario(
+        "gold.payments.missing-lookup",
+        scenarioArm("baseline", "retry-on-timeout"),
+        scenarioArm(
+          "assisted",
+          planRetry("unknown", original, { kind: "timeout" }) === "investigate"
+            ? "investigate-missing-lookup"
+            : "retry-on-timeout",
+        ),
+        passes(planRetry),
+      )
+      console.info("Payment judgment fixture", paired)
       await rejectCallerResolutions(
         handoff,
         new URL(seen.supportingCitation).hash.slice(1),
@@ -202,6 +368,291 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
       expect(hidden.body).not.toContain(lessonConstraints.laterConfirmation)
       expect(hidden.body).not.toContain(seen.supportingCitation)
       expect(hidden.body).not.toContain(seen.contraryCitation)
+    }, 60_000)
+
+    it("verifies generated onboarding through a first bound question and rejects missing authority or meaning", async () => {
+      const { created, owned, opened, writeKey } =
+        await connectFixtureRepository(connection, {
+          ...confirmation.scope,
+          changeNamespace: confirmation.changeNamespace,
+        })
+      const { bindingId } = opened.connected.installation
+      const deploymentId = `bootstrap-${randomUUID()}`
+      const startedAfter = new Date(Date.now() - 60_000).toISOString()
+      const directory = await mkdtemp(
+        join(tmpdir(), "flowmark-generated-onboarding-"),
+      )
+      const runtimeEnvironment = Array.map(
+        [
+          "FLOWMARK_API_KEY",
+          "FLOWMARK_REFERENCE_KEY",
+          "FLOWMARK_PROBE_ID",
+          "FLOWMARK_DEPLOYMENT_ID",
+          "FLOWMARK_ARTIFACT_DIGEST",
+        ],
+        (name) => [name, process.env[name]] as const,
+      )
+      try {
+        await Promise.all(
+          Array.map(opened.prepared.plan.files, async (file) => {
+            const path = join(directory, file.path)
+            await mkdir(join(path, ".."), { recursive: true })
+            await writeFile(path, file.content)
+          }),
+        )
+        await mkdir(join(directory, "node_modules/@flowmarkdev"), {
+          recursive: true,
+        })
+        await Promise.all(
+          Array.map(["core", "node"] as const, (name) =>
+            symlink(
+              fileURLToPath(
+                new URL(
+                  name === "core"
+                    ? "../../../../packages/core"
+                    : "../../../../packages/sdk",
+                  import.meta.url,
+                ),
+              ),
+              join(directory, "node_modules/@flowmarkdev", name),
+              "dir",
+            ),
+          ),
+        )
+        const generatedSource = await readFile(
+          join(directory, "src/flowmark/runtime-memory.ts"),
+          "utf8",
+        )
+        const compiled = transpileModule(generatedSource, {
+          compilerOptions: {
+            module: ModuleKind.ESNext,
+            target: ScriptTarget.ES2022,
+          },
+        }).outputText
+        const runtimePath = join(directory, "src/flowmark/runtime-memory.mjs")
+        await writeFile(runtimePath, compiled)
+        await writeFile(
+          join(directory, "probes.json"),
+          JSON.stringify(probes()),
+        )
+        await mkdir(join(directory, ".flowmark/questions"), { recursive: true })
+        await writeFile(
+          join(directory, ".flowmark/questions/confirmation.json"),
+          JSON.stringify(confirmation),
+        )
+        const callback = JSON.parse(
+          execFileSync(
+            process.execPath,
+            [
+              "scripts/flowmark-manifest.mjs",
+              "src/flowmark/runtime-memory.mjs",
+              "probes.json",
+              "a".repeat(40),
+              deploymentId,
+            ],
+            { cwd: directory, encoding: "utf8" },
+          ),
+        )
+        expect(callback.manifest.artifactDigest).toBe(
+          `sha256:${createHash("sha256").update(compiled).digest("hex")}`,
+        )
+        expect(callback.manifest.questionRevisions).toEqual([
+          { id: confirmation.id, revision: confirmation.revision },
+        ])
+        const attest = (
+          body: unknown,
+          token = opened.connected.deploymentToken,
+        ) =>
+          registerDeploymentRoute(
+            new Request(`${origin}/v1/deployments`, {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${token}`,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify(body),
+            }),
+          )
+        expect(
+          (await attest({ bindingId, manifest: callback.manifest })).status,
+        ).toBe(400)
+        expect(
+          (await attest({ ...callback, bindingId: randomUUID() })).status,
+        ).not.toBe(200)
+        expect((await attest(callback, writeKey)).status).not.toBe(200)
+        expect((await attest(callback)).status).toBe(200)
+        vi.stubEnv("FLOWMARK_API_KEY", writeKey)
+        const referenceKey = randomBytes(32).toString("hex")
+        vi.stubEnv("FLOWMARK_REFERENCE_KEY", referenceKey)
+        vi.stubEnv("FLOWMARK_PROBE_ID", confirmation.attemptProbe)
+        vi.stubEnv("FLOWMARK_DEPLOYMENT_ID", deploymentId)
+        vi.stubEnv("FLOWMARK_ARTIFACT_DIGEST", callback.manifest.artifactDigest)
+        const generated = (await import(
+          /* @vite-ignore */ pathToFileURL(runtimePath).href
+        )) as {
+          flowmark: ReturnType<typeof createFlowmark>
+          createServiceObservationEmitter: (
+            probe: string,
+          ) => ReturnType<typeof createRuntimeObservationEmitter>
+        }
+        const run = (value: string | undefined) => {
+          const flow = generated.flowmark.workflow(confirmation.scope.workflow)
+          generated
+            .createServiceObservationEmitter(confirmation.attemptProbe)
+            .observe(flow, {
+              change: { [confirmation.changeNamespace]: attemptValue },
+            })
+          generated
+            .createServiceObservationEmitter(confirmation.confirmationProbe)
+            .observe(
+              flow,
+              value === undefined
+                ? {}
+                : { change: { [confirmation.changeNamespace]: value } },
+            )
+          flow.done()
+          return flow.runId
+        }
+        const runs = {
+          linked: run(attemptValue),
+          otherChange: run(otherValue),
+          unlinked: run(undefined),
+        }
+        await generated.flowmark.shutdown()
+        const grant = await createFixtureGrant(
+          connection,
+          created.id,
+          owned.projectId,
+        )
+        const diagnosticReader = DelegatedUser({
+          ...grant,
+          projectId: owned.projectId,
+        })
+        const semanticReference = {
+          kind: "change" as const,
+          namespace: confirmation.changeNamespace,
+          digest: `hmac-sha256:${createHmac("sha256", referenceKey)
+            .update(
+              JSON.stringify([
+                "change",
+                confirmation.changeNamespace,
+                attemptValue,
+              ]),
+            )
+            .digest("hex")}`,
+        }
+        const verifyBootstrap = (requiredReference: typeof semanticReference) =>
+          runApi(
+            Effect.gen(function* () {
+              const installations = yield* RepositoryInstallations
+              return yield* installations.verifyDisposableReadback(
+                diagnosticReader,
+                {
+                  projectId: owned.projectId,
+                  installationId: opened.connected.installation.id,
+                  runId: yield* Effect.promise(() =>
+                    internalRunId(connection, runs.linked),
+                  ),
+                  deploymentId,
+                  artifactDigest: callback.manifest.artifactDigest,
+                  probeId: confirmation.confirmationProbe,
+                  requiredReference,
+                },
+              )
+            }),
+          )
+        expect(
+          Exit.isFailure(
+            await verifyBootstrap({
+              ...semanticReference,
+              digest: `hmac-sha256:${"0".repeat(64)}`,
+            }),
+          ),
+        ).toBe(true)
+        const bootstrapReadback = await verifyBootstrap(semanticReference)
+        requireValue(
+          bootstrapReadback,
+          `generated semantic bootstrap readback: ${JSON.stringify(bootstrapReadback)}`,
+        )
+        const checked = await fixtureCheck(
+          connection,
+          diagnosticReader,
+          bindingId,
+          deploymentId,
+          callback.manifest.artifactDigest,
+          callback.manifest.revision,
+          runs,
+        )
+        expect(checked.readiness).toMatchObject({
+          status: "verified",
+          reason: "persisted-fixture-distinction",
+        })
+        const missingBinding = requireValue(
+          await runApi(
+            checkRuntimeQuestion(diagnosticReader, {
+              ...checked.input,
+              bindingId: randomUUID(),
+            }),
+          ),
+          "missing binding gap",
+        )
+        expect(missingBinding.status).not.toBe("verified")
+        const checkedRuns = checked.input.runs
+        if (!checkedRuns || !("otherChange" in checkedRuns)) {
+          throw new Error("Expected the confirmation fixture runs")
+        }
+        const invalidReference = requireValue(
+          await runApi(
+            checkRuntimeQuestion(diagnosticReader, {
+              ...checked.input,
+              runs: {
+                ...checkedRuns,
+                linked: checkedRuns.otherChange,
+                otherChange: checkedRuns.linked,
+              },
+            }),
+          ),
+          "wrong semantic case",
+        )
+        expect(invalidReference.status).not.toBe("verified")
+        const read = () =>
+          Effect.runPromiseExit(
+            contextForChangeForMcp(identityFor(grant), {
+              version: 1,
+              projectId: owned.projectId,
+              repository: confirmation.scope.repository,
+              environment: evidenceLabel,
+              revision: callback.manifest.revision,
+              symbols: [symbol],
+              question: confirmation,
+              startedAfter,
+              startedBefore: new Date(Date.now() + 60_000).toISOString(),
+            }).pipe(Effect.provide(ApiLive)),
+          )
+        expect(
+          requireValue(await read(), "generated first change read"),
+        ).toMatchObject({
+          questionEvidence: {
+            sameChange: {
+              distinction: "same-change",
+              citation: expect.any(String),
+            },
+            differentChange: {
+              distinction: "different-change",
+              citation: expect.any(String),
+            },
+          },
+        })
+        await revokeStoredGrant(grant)
+        const denied = await read()
+        expect(Exit.isFailure(denied)).toBe(true)
+        expect(JSON.stringify(denied)).not.toContain(checkedRuns.linked)
+      } finally {
+        Array.forEach(runtimeEnvironment, ([name, value]) =>
+          vi.stubEnv(name, value),
+        )
+        await rm(directory, { recursive: true, force: true })
+      }
     }, 60_000)
 
     it("connects and reads back both synthetic sample payment revisions", async () => {
@@ -242,7 +693,7 @@ const firstSession = async (
   await client.shutdown()
   const repair = requireValue(
     await runApi(
-      proposeObservationRepair(reader, {
+      proposeObservationRepair(reader, owned.projectId, {
         question: confirmation,
         repository: confirmation.scope.repository,
         branch: "fixture/confirm-link",
@@ -630,7 +1081,10 @@ const gapCheckInput = (
   artifactDigest: string,
   sourceRevision: string,
   runs: { linked: string; otherChange: string; unlinked: string },
-): RuntimeQuestionCheck => ({
+): Extract<
+  RuntimeQuestionCheck,
+  { readonly question: typeof confirmation }
+> => ({
   question: confirmation,
   environment: evidenceLabel,
   questionId: confirmation.id,
@@ -646,7 +1100,7 @@ const gapCheckInput = (
 
 const fixtureCheck = async (
   connection: ReturnType<typeof createDatabase>,
-  reader: ReturnType<typeof User>,
+  reader: ProjectReader,
   bindingId: string,
   deploymentId: string,
   artifactDigest: string,
@@ -839,10 +1293,13 @@ const rejectCallerResolutions = async (
           distinction: "different-change",
         }),
       ],
-      counterexample: expect.objectContaining({
-        deploymentId: handoff.reviewedDeploymentId,
-        distinction: "different-change",
+      counterexample: null,
+      claim: expect.objectContaining({
+        verdict: "no-violation",
+        reason: "different-change",
+        next: "investigate",
       }),
+      nextAction: "investigate",
       follow: {
         questionId: confirmation.id,
         questionRevision: confirmation.revision,

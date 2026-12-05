@@ -54,6 +54,13 @@ export class RepositoryInstallationRepository extends Context.Service<
       ReadonlyArray<StoredRepositoryInstallation>,
       PersistenceError
     >
+    readonly listForBinding: (
+      projectId: string,
+      bindingId: string,
+    ) => Effect.Effect<
+      ReadonlyArray<StoredRepositoryInstallation>,
+      PersistenceError
+    >
     readonly get: (
       userId: string,
       projectId: string,

@@ -344,7 +344,7 @@ Auth user only. The tRPC router in `apps/server/src/adapters/trpc/router.ts` cur
 exposes:
 
 - `health.check`
-- `project.snapshot`, `project.intelligence`, `project.businessInsights`, and
+- `project.snapshot`, `project.businessInsights`, `project.periodReport`, and
   session project/key management (`list`, `create`, `rename`, write and browser
   keys, rotate, revoke)
 - `onboarding.state`, `onboarding.advance`, `onboarding.complete`
@@ -458,13 +458,10 @@ Delivery is best-effort with a bounded in-memory pending set, no durable queue o
 batching. The overview snapshot includes the latest 100 runs. Workflow summaries
 and `run.list` cover recorded history; the Runs page asks for 25 rows at a time,
 and `run.list` accepts a limit from 1 to 100. Daily volume on the snapshot
-covers the last 30 UTC days. Insights and Issues read `project.periodReport`
-for a half-open start window of at most 31 days, compared with the previous
-window. Browser SDK diagnostics write to a separate local project. The sample
+covers the last 30 UTC days. `project.periodReport` and
+`get_workflow_insights` compare a half-open start window of at most 31 days
+with the previous window. Browser SDK diagnostics write to a separate local project. The sample
 payment service owns its business data independently.
-
-The [process health read](./process-health.md) extends the period read model with
-a bounded diagnostic assessment and its contributing declaration selection.
 
 The reference deployment is the four public hostnames in the
 [infrastructure guide](./infrastructure.md). Durable SDK delivery and general retention

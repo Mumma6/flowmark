@@ -1,6 +1,7 @@
 import * as pulumi from "@pulumi/pulumi"
 import * as resend from "@pulumi/resend"
 import * as vercel from "@pulumiverse/vercel"
+import { Array, Match, Record, Result } from "effect"
 
 interface VerificationRecord {
   readonly record: string
@@ -18,23 +19,30 @@ const verificationRecords = {
 }
 type VerificationKind = keyof typeof verificationRecords
 
-// Resend can return relative or fully qualified names. Refuse unrelated names
-// rather than accidentally adding the provider's domain twice at Vercel.
-export const relativeRecordName = (name: string, domain: string) => {
+// Resend can use relative or fully qualified names for the same DNS host.
+const normalizeRecordName = (name: string, domain: string) => {
   const normalized = name.replace(/\.$/, "")
-  if (normalized === domain) {
-    return ""
-  }
-  if (normalized.endsWith(`.${domain}`)) {
-    return normalized.slice(0, -(domain.length + 1))
-  }
-  if (["resend._domainkey", "send", "rsend"].includes(normalized)) {
-    return normalized
-  }
-  throw new pulumi.RunError(
-    "Resend returned an unexpected verification hostname",
+  return Match.value(normalized).pipe(
+    Match.when(domain, () => Result.succeed("")),
+    Match.when(
+      (host) => host.endsWith(`.${domain}`),
+      (host) => Result.succeed(host.slice(0, -(domain.length + 1))),
+    ),
+    Match.when("resend._domainkey", (host) => Result.succeed(host)),
+    Match.when("send", (host) => Result.succeed(host)),
+    Match.when("rsend", (host) => Result.succeed(host)),
+    Match.orElse(() =>
+      Result.fail("Resend returned an unexpected verification hostname"),
+    ),
   )
 }
+
+const unwrapDnsValidation = Result.getOrThrowWith(
+  (message: string) => new pulumi.RunError(message),
+)
+
+export const relativeRecordName = (name: string, domain: string) =>
+  unwrapDnsValidation(normalizeRecordName(name, domain))
 
 export const selectVerificationRecord = (
   records: readonly VerificationRecord[],
@@ -42,7 +50,8 @@ export const selectVerificationRecord = (
   domain: string,
 ) => {
   const expected = verificationRecords[kind]
-  const candidates = records.filter(
+  const candidates = Array.filter(
+    records,
     (record) =>
       record.record === expected.record && expected.types.includes(record.type),
   )
@@ -52,22 +61,27 @@ export const selectVerificationRecord = (
     )
   }
   const record = candidates[0]
-  const name = relativeRecordName(record.name, domain)
-  if (name !== expected.name) {
-    throw new pulumi.RunError(
-      "Resend verification records must stay on the reviewed sending hosts",
-    )
-  }
-  if (
-    !record.value ||
-    (kind === "return-path" &&
-      (!Number.isInteger(record.priority) || record.priority! < 0))
-  ) {
-    throw new pulumi.RunError(
-      "Resend returned an incomplete verification record",
-    )
-  }
-  return { ...record, name }
+  return normalizeRecordName(record.name, domain).pipe(
+    Result.flatMap((name) => {
+      if (name !== expected.name) {
+        return Result.fail(
+          "Resend verification records must stay on the reviewed sending hosts",
+        )
+      }
+      const { priority, value } = record
+      if (
+        !value ||
+        (kind === "return-path" &&
+          (priority === undefined ||
+            !Number.isInteger(priority) ||
+            priority < 0))
+      ) {
+        return Result.fail("Resend returned an incomplete verification record")
+      }
+      return Result.succeed({ ...record, name })
+    }),
+    unwrapDnsValidation,
+  )
 }
 
 // The shared sending domain and its DNS belong to production's shared resource
@@ -112,30 +126,28 @@ export const manageResendDomain = (stack: "nonprod" | "production") => {
 
   // Four fixed resources are visible in preview before domain creation. Only
   // their properties depend on computed outputs; no resources inside apply.
-  const dns = (Object.keys(verificationRecords) as VerificationKind[]).map(
-    (kind) => {
-      const expected = verificationRecords[kind]
-      const record = domain.records.apply((records) =>
-        selectVerificationRecord(records, kind, domainName),
-      )
-      return new vercel.DnsRecord(
-        `resend-${kind}`,
-        {
-          domain: domainName,
-          teamId,
-          name: expected.name,
-          type: expected.types.length === 1 ? expected.types[0] : record.type,
-          value: record.value,
-          ...(kind === "return-path"
-            ? { mxPriority: record.apply((value) => value.priority!) }
-            : {}),
-          ttl: 300,
-          comment:
-            "Flowmark transactional email: Resend sending verification only",
-        },
-        { provider: vercelProvider, protect: true },
-      )
-    },
-  )
+  const dns = Array.map(Record.keys(verificationRecords), (kind) => {
+    const expected = verificationRecords[kind]
+    const record = domain.records.apply((records) =>
+      selectVerificationRecord(records, kind, domainName),
+    )
+    return new vercel.DnsRecord(
+      `resend-${kind}`,
+      {
+        domain: domainName,
+        teamId,
+        name: expected.name,
+        type: expected.types.length === 1 ? expected.types[0] : record.type,
+        value: record.value,
+        ...(kind === "return-path"
+          ? { mxPriority: record.apply((value) => value.priority!) }
+          : {}),
+        ttl: 300,
+        comment:
+          "Flowmark transactional email: Resend sending verification only",
+      },
+      { provider: vercelProvider, protect: true },
+    )
+  })
   return { domain, dns, provider: resendProvider }
 }

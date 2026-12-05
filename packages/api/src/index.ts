@@ -148,12 +148,6 @@ export {
 /** Protocol adapters select the API read policy without importing persistence. */
 export { DatabaseReadBudget as ApiReadBudget } from "@flowmark/db/persistence"
 
-export {
-  ReferenceJourneyQuerySchema,
-  type ReferenceJourneyQuery,
-  type ReferenceJourneyPage,
-} from "@flowmarkdev/core"
-
 export { ManageDataLifecycle } from "./features/data-lifecycle/use-cases/manage-data-lifecycle.js"
 export { LifecycleReauthentication } from "./features/data-lifecycle/ports/data-lifecycle.js"
 export {
@@ -203,7 +197,10 @@ export {
 export { ExecutionSelectorSchema } from "@flowmarkdev/core"
 
 export type { DeployedArtifactMapping } from "@flowmarkdev/core"
-export { rankChangeMappings } from "./features/workflows/models/change-matching.js"
+export {
+  rankChangeMappings,
+  rankExperienceChange,
+} from "./features/workflows/models/change-matching.js"
 export {
   classifyObservedCase,
   classifyQuestionEvidence,
@@ -218,6 +215,13 @@ export {
   sealRuntimeCitation,
 } from "./features/workflows/use-cases/runtime-citations.js"
 export { resolveRuntimeCitation } from "./features/workflows/use-cases/resolve-runtime-citation.js"
+export {
+  COVERAGE_HANDOFF_MAX_LENGTH,
+  CoverageHandoffSelection,
+  OpenCoverageHandoffInput,
+  openCoverageHandoff,
+  sealCoverageHandoff,
+} from "./features/workflows/use-cases/coverage-handoff.js"
 
 export { BehaviorComparisonSchema } from "@flowmarkdev/core"
 export {
@@ -232,12 +236,17 @@ export {
   classifyQuestionDistinction,
   questionRecommendedAction,
 } from "./features/workflows/rules/assess-question-fixture.js"
+export type { ClaimAssessment } from "./features/workflows/rules/claim-relation.js"
 export {
   selectQuestionEvidence,
   type QuestionEvidenceSelection,
   type SelectedQuestionCase,
 } from "./features/workflows/use-cases/select-question-evidence.js"
 export { discoverEvidenceBoundaries } from "./features/workflows/use-cases/discover-evidence-boundaries.js"
+export {
+  DeployedExperienceReadInput,
+  readDeployedExperiences,
+} from "./features/workflows/use-cases/read-deployed-experiences.js"
 export { proposeObservationRepair } from "./features/workflows/use-cases/propose-observation-repair.js"
 export { StoredObservationRepairSchema } from "@flowmarkdev/core"
 export {
@@ -260,13 +269,13 @@ export {
   CoverageAssessmentInputSchema,
   CoverageObservationQuerySchema,
   QuestionMaintenanceInputSchema,
-  ReleaseEvaluationInputSchema,
   SourceBoundarySchema,
 } from "@flowmarkdev/core"
 
 export {
   RepositoryCollectionPolicySchema,
   RepositoryInstallationBootstrapInputSchema,
+  RepositoryInstallationPlanReadSchema,
   RepositoryInstallationCreateSchema,
   RepositoryInstallationEventSchema,
   RepositoryInstallationRevokeSchema,
@@ -308,7 +317,13 @@ export { explainExecutionContext } from "./features/workflows/use-cases/explain-
 export {
   contextForChange,
   ContextForChangeSchema,
+  ContextForChangeWithDecisionSchema,
   ChangeEvidenceReadError,
   type ChangeEvidenceInput,
   type ChangeEvidenceResult,
 } from "./features/workflows/use-cases/context-for-change.js"
+
+export {
+  reassessRepositoryExperience,
+  ExperienceReassessmentSchema,
+} from "./features/workflows/rules/reassess-experience.js"

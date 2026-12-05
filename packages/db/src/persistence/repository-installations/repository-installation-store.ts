@@ -5,6 +5,7 @@ import {
   getRepositoryInstallationForProject,
 } from "./queries/get-repository-installation.js"
 import { listRepositoryInstallations } from "./queries/list-repository-installations.js"
+import { listRepositoryInstallationsForBinding } from "./queries/list-repository-installations-for-binding.js"
 import { listCoverageAssessments } from "./queries/list-coverage-assessments.js"
 import { recordCoverageAssessment } from "./writes/record-coverage-assessment.js"
 import { recordInstallationDeliveries } from "./writes/record-installation-deliveries.js"
@@ -23,6 +24,9 @@ export class RepositoryInstallationStore extends Context.Service<RepositoryInsta
       return {
         list: (...args: Parameters<typeof listRepositoryInstallations>) =>
           provide(listRepositoryInstallations(...args)),
+        listForBinding: (
+          ...args: Parameters<typeof listRepositoryInstallationsForBinding>
+        ) => provide(listRepositoryInstallationsForBinding(...args)),
         listCoverage: (...args: Parameters<typeof listCoverageAssessments>) =>
           provide(listCoverageAssessments(...args)),
         recordCoverage: (

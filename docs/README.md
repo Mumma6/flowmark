@@ -65,7 +65,6 @@ in `packages/sdk/README.md`, `packages/core/README.md`, `packages/api/README.md`
 ## Evidence and access contracts in the current implementation
 
 - [Definition imports](./definition-imports.md): reviewed code-owned meaning.
-- [Reference journeys](./reference-journeys.md): qualified lookup and ambiguity.
 - [Linked comparisons](./linked-process-comparisons.md): populations and coverage.
 - [Project sharing](./project-sharing.md): fixed owner and project membership.
 - [Data exports](./data-exports.md): bounded account and owner-project downloads.
@@ -77,10 +76,10 @@ in `packages/sdk/README.md`, `packages/core/README.md`, `packages/api/README.md`
 ## Public user journeys
 
 The customer documentation owns how-to guidance; the internal guides above own
-contracts and operation. Start with [MCP setup](../apps/docs/content/docs/mcp.mdx),
-[project access](../apps/docs/content/docs/project-access.mdx),
-[investigations](../apps/docs/content/docs/investigations.mdx) and
-[account/data controls](../apps/docs/content/docs/account-data.mdx).
+contracts and operation. Start with [MCP setup](../apps/docs/content/docs/mcp.md),
+[project access](../apps/docs/content/docs/project-access.md),
+[investigations](../apps/docs/content/docs/investigations.md) and
+[account/data controls](../apps/docs/content/docs/account-data.md).
 Do not duplicate client-specific setup claims here; retain exact compatibility
 evidence under `docs/agent-clients/`.
 

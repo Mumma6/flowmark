@@ -1,10 +1,6 @@
 import type { InferAPI } from "better-auth"
 import type { jwt } from "better-auth/plugins"
-import {
-  connectedFailureCalls,
-  connectedInsightCalls,
-  connectedRunCalls,
-} from "../../../dashboard/features/runs/investigation/connected-retrieval"
+import { connectedRunCalls } from "../../../dashboard/features/runs/investigation/connected-retrieval"
 import { handleAgentConsent } from "../../src/adapters/agent-consent"
 import { createHash, randomBytes, randomUUID } from "node:crypto"
 import assert from "node:assert/strict"
@@ -1973,6 +1969,22 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           }),
         ]),
       })
+      const decisionRead = await callTool(198, "context_for_change", {
+        ...contextScope,
+        ticket: "Handle repeated envelopes during booking reschedule",
+        decision: {},
+      })
+      expect(decisionRead.result?.structuredContent).toHaveProperty("decision")
+      expect(ticketContext.result?.structuredContent).not.toHaveProperty(
+        "decision",
+      )
+      const unsupportedDecision = await callTool(199, "context_for_change", {
+        ...contextScope,
+        version: 99,
+        ticket: "Inspect this change",
+        decision: {},
+      })
+      expect(unsupportedDecision.result?.isError).toBe(true)
       const lexicalDetail = await callTool(96, "explain_execution", {
         ...execution,
         environment: contextScope.environment,
@@ -2649,18 +2661,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           durationMs: 1000,
         },
       ])
-      const failureCalls = connectedFailureCalls({
+      const failureRunQuery = {
         projectId: project.projectId,
+        startedAfter: windows.currentStartedAfter,
+        startedBefore: windows.currentStartedBefore,
         workflow: "acceptance.investigation",
-        code: "HANDOFF_TIMEOUT",
-        ...windows,
-      })
-      expect(failureCalls).toHaveLength(2)
-      const failureRead = await callTool(
-        61,
-        failureCalls[1]!.tool,
-        failureCalls[1]!.input,
-      )
+        status: "Failed" as const,
+        failCode: "HANDOFF_TIMEOUT",
+      }
+      const failureRead = await callTool(61, "find_runs", failureRunQuery)
       expect(failureRead.result?.isError).toBeUndefined()
       const failureStudio = await studio.run.list({
         workflow: "acceptance.investigation",
@@ -2675,11 +2684,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           failureRead.result?.structuredContent?.page as typeof studioRuns,
         ),
       ).toEqual(omitObservationClock(failureStudio))
-      const failureInsights = await callTool(
-        62,
-        failureCalls[0]!.tool,
-        failureCalls[0]!.input,
-      )
+      const failureInsights = await callTool(62, "get_workflow_insights", {
+        projectId: project.projectId,
+        mode: "technical",
+        workflow: "acceptance.investigation",
+        ...windows,
+      })
       expect(failureInsights.result?.isError).toBeUndefined()
       expect(failureInsights.result?.structuredContent?.report).toEqual(
         await studio.project.periodReport({
@@ -2785,13 +2795,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         path: ["status"] as string[],
         ...windows,
       }
-      const [businessCall] = connectedInsightCalls({
+      const businessInput = {
         projectId: project.projectId,
-        validDates: true,
-        query: businessQuery,
-      })
-      assert.ok(businessCall)
-      const business = await callTool(9, businessCall.tool, businessCall.input)
+        mode: "business" as const,
+        ...businessQuery,
+      }
+      const business = await callTool(9, "get_workflow_insights", businessInput)
       expect(business.result?.isError).toBeUndefined()
       expect(business.result?.structuredContent?.report).toEqual(
         await studio.project.businessInsights(businessQuery),
@@ -2813,7 +2822,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         },
       })
       const foreignDeclaration = await callTool(57, "get_workflow_insights", {
-        ...businessCall.input,
+        ...businessInput,
         revision: "foreign-only-revision",
       })
       expect(foreignDeclaration.result?.isError).toBe(true)
@@ -3250,7 +3259,13 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
             executionStatus: "Completed",
           }),
         ],
-        counterexample: { deploymentId: "release-after" },
+        counterexample: null,
+        claim: {
+          verdict: "no-violation",
+          reason: "different-change",
+          next: "investigate",
+        },
+        nextAction: "investigate",
       })
       expect(JSON.stringify(verifiedRelease)).not.toContain(nextChange.digest)
       const waitingNow = await callTool(916, "evaluate_release", {
@@ -3619,6 +3634,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
             statement: reviewed.statement,
             test: reviewed.test,
             staleReason: null,
+            challengedAssumption: null,
           },
         ]),
       })
@@ -3684,6 +3700,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
           | Array<{
               id: string
               contradictingEvidence: { kind: "citation"; handle: string } | null
+              relatedEvidence: { kind: "citation"; handle: string } | null
             }>
           | undefined
         assert.ok(lessons, result.result?.content?.[0]?.text)
@@ -3737,17 +3754,25 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         timestamp: new Date(contraryStart + 3000).toISOString(),
         type: "completed",
       })
-      const contradicted = await lookupCarriedLesson(929, nextReview)
-      expect(contradicted).toMatchObject({
-        status: "stale",
-        staleReason: "contrary-case",
-        statement: null,
-        contradictingEvidence: { kind: "citation" },
+      const illustrated = await lookupCarriedLesson(929, nextReview)
+      expect(illustrated).toMatchObject({
+        status: "reviewed-constraint",
+        staleReason: null,
+        statement: reviewed.statement,
+        claim: {
+          verdict: "no-violation",
+          reason: "different-change",
+          challengedAssumption:
+            "A later confirmation identifies the original change.",
+          next: "investigate",
+        },
+        relatedEvidence: { kind: "citation" },
+        contradictingEvidence: null,
       })
-      expect(JSON.stringify(contradicted)).not.toContain(nextChange.digest)
-      assert.ok(contradicted?.contradictingEvidence)
+      expect(JSON.stringify(illustrated)).not.toContain(nextChange.digest)
+      assert.ok(illustrated?.relatedEvidence)
       const contraryCitation = await ownerStudio.run.citation({
-        handle: contradicted.contradictingEvidence.handle,
+        handle: illustrated.relatedEvidence.handle,
       })
       expect(contraryCitation).toMatchObject({
         status: "exact",
@@ -3762,10 +3787,12 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         lessons: expect.arrayContaining([
           {
             id: "confirm-a",
-            status: "stale",
-            staleReason: "contrary-case",
+            status: "historical",
+            staleReason: null,
             statement: null,
             test: reviewed.test,
+            challengedAssumption:
+              "A later confirmation identifies the original change.",
           },
         ]),
       })
@@ -3783,10 +3810,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)(
         lessons: [
           {
             id: "confirm-a",
-            status: "stale",
-            staleReason: "contrary-case",
-            statement: null,
-            contradictingEvidence: { kind: "citation" },
+            status: "reviewed-constraint",
+            staleReason: null,
+            statement: reviewed.statement,
+            contradictingEvidence: null,
+            relatedEvidence: { kind: "citation" },
+            claim: {
+              verdict: "no-violation",
+              reason: "different-change",
+            },
           },
         ],
       })

@@ -2,11 +2,18 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import {
+  coverageHandoffHandle,
   coverageQuestion,
   storedPullRequest,
 } from "../features/coverage-exceptions/coverage-destination"
-import { CoverageRows } from "../features/coverage-exceptions/coverage-page"
-import { RuntimeCitationContext } from "../features/runs/investigation/runtime-citation"
+import {
+  CoverageHandoffPanel,
+  CoverageRows,
+} from "../features/coverage-exceptions/coverage-page"
+import {
+  CitationExampleSummary,
+  RuntimeCitationContext,
+} from "../features/runs/investigation/runtime-citation"
 
 const pullRequest = {
   url: "https://github.com/example/bookings/pull/14",
@@ -53,12 +60,68 @@ const renderRows = (
     }),
   )
 
+describe("coverage handoff", () => {
+  it("keeps a computed selection separate from a saved assessment", () => {
+    const computed = renderToStaticMarkup(
+      createElement(CoverageHandoffPanel, {
+        handoff: {
+          status: "computed",
+          recorded: false,
+          asOf: Date.parse("2026-11-02T00:00:00.000Z"),
+          scope: {
+            questionId: "booking.receipt-link",
+            questionRevision: 2,
+            environment: "production",
+            window: {
+              start: "2026-11-01T00:00:00.000Z",
+              end: "2026-11-02T00:00:00.000Z",
+            },
+            bindingId: null,
+            deploymentId: null,
+          },
+          saved: null,
+        },
+      }),
+    )
+    expect(computed).toContain("Computed selection")
+    expect(computed).toContain("not saved")
+    expect(computed).toContain("No saved assessment for this question.")
+    const expired = renderToStaticMarkup(
+      createElement(CoverageHandoffPanel, {
+        handoff: {
+          status: "expired",
+          recorded: false,
+          recoverable: {
+            questionId: "booking.receipt-link",
+            questionRevision: 2,
+            window: {
+              start: "2026-11-01T00:00:00.000Z",
+              end: "2026-11-02T00:00:00.000Z",
+            },
+          },
+        },
+      }),
+    )
+    expect(expired).toContain("Selection expired")
+    expect(expired).toContain("previous result is not shown")
+    const unavailable = renderToStaticMarkup(
+      createElement(CoverageHandoffPanel, {
+        handoff: { status: "unavailable" },
+      }),
+    )
+    expect(unavailable).toContain("Handoff unavailable")
+    expect(unavailable).not.toContain("booking.receipt-link")
+  })
+})
+
 describe("stored coverage", () => {
   it("reads the question filter and does not take the URL verdict or repair action", () => {
     const query = {
       question: "booking.receipt-link",
       status: "stale",
       repair: pullRequest.url,
+      discovery: "matched",
+      readiness: "verified",
     }
     expect(coverageQuestion(query)).toBe("booking.receipt-link")
     expect(
@@ -71,7 +134,15 @@ describe("stored coverage", () => {
     expect(noPullRequest).toContain("immature")
     expect(noPullRequest).not.toContain(query.repair)
     expect(noPullRequest).not.toContain(query.status)
+    expect(noPullRequest).not.toContain(query.discovery)
+    expect(noPullRequest).not.toContain(query.readiness)
+    expect(renderRows(installation)).toContain(
+      "Stored installation pull request",
+    )
+    expect(renderRows(installation)).toContain("Saved assessment")
     expect(renderRows(installation)).toContain(pullRequest.url)
+    expect(coverageHandoffHandle("#v1.abc")).toBe("v1.abc")
+    expect(coverageHandoffHandle("?status=observed")).toBeUndefined()
     expect(
       storedPullRequest({ ...installation, repository: "another/bookings" }),
     ).toBeNull()
@@ -103,9 +174,10 @@ describe("citation context", () => {
           {
             id: "confirmation",
             status: "stale",
-            staleReason: "contrary-case",
+            staleReason: "behavior-revision-changed",
             statement,
             test: "confirmation.test.ts",
+            challengedAssumption: null,
           },
         ],
       }),
@@ -113,8 +185,26 @@ describe("citation context", () => {
     expect(view).toContain("reported-current")
     expect(view).toContain("diff-affected")
     expect(view).toContain("The serving interval remains unknown.")
-    expect(view).toContain("contrary-case")
+    expect(view).toContain("behavior-revision-changed")
     expect(view).not.toContain(statement)
+    const assumption = "A later confirmation identifies the original change."
+    const applicable = renderToStaticMarkup(
+      createElement(RuntimeCitationContext, {
+        revisionClasses: ["reported-current"],
+        lessons: [
+          {
+            id: "confirmation",
+            status: "reviewed-constraint",
+            staleReason: null,
+            statement,
+            test: "confirmation.test.ts",
+            challengedAssumption: assumption,
+          },
+        ],
+      }),
+    )
+    expect(applicable).toContain(statement)
+    expect(applicable).toContain(assumption)
     expect(
       renderToStaticMarkup(
         createElement(RuntimeCitationContext, {
@@ -122,5 +212,64 @@ describe("citation context", () => {
         }),
       ),
     ).not.toContain("Reviewed lessons")
+  })
+})
+
+describe("citation relationship", () => {
+  const render = (
+    relationship: {
+      basis: "pinned" | "fresh"
+      explanation: string
+      roles: readonly string[]
+    } | null,
+    selection = "contrasting",
+  ) =>
+    renderToStaticMarkup(
+      createElement(CitationExampleSummary, { selection, relationship }),
+    )
+
+  it("renders different truthful explanations and keeps a generic run ordinary", () => {
+    const matching = render(
+      {
+        basis: "pinned",
+        explanation:
+          "The pinned attempt and confirmation refer to the same change. This is the original pinned selection, not a fresh sample.",
+        roles: ["attempt", "confirmation"],
+      },
+      "representative",
+    )
+    const different = render({
+      basis: "pinned",
+      explanation:
+        "The pinned confirmation refers to a different change than the attempt. This is the original pinned selection, not a fresh sample.",
+      roles: ["attempt", "confirmation"],
+    })
+    expect(matching).toContain("same change")
+    expect(different).toContain("different change")
+    expect(matching).not.toContain("different change")
+    expect(render(null)).toBe(
+      renderToStaticMarkup(
+        createElement(CitationExampleSummary, {
+          selection: "contrasting",
+          relationship: null,
+        }),
+      ),
+    )
+    expect(render(null)).toContain("contrasting execution")
+    expect(render(null)).not.toContain("Pinned question case")
+  })
+
+  it("labels a fresh selection separately and hides nothing protected in the copy", () => {
+    const fresh = render({
+      basis: "fresh",
+      explanation:
+        "The pinned confirmation refers to a different change than the attempt.",
+      roles: ["attempt", "confirmation"],
+    })
+    expect(fresh).toContain(
+      "This is a fresh selection, not the original pinned sample.",
+    )
+    expect(fresh).not.toContain("hmac-sha256:")
+    expect(fresh).not.toContain("Did the later")
   })
 })

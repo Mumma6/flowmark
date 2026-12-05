@@ -10,39 +10,39 @@ OAuth, grant families, and issuer discovery stay in `@flowmark/auth`. This
 package calls those use cases; it does not execute, schedule, or retry
 application work.
 
-This adapter exposes project-scoped reads. The [target agent interface](../../docs/product.md#agent-interface-contract) starts at the change and adds artifact-aware case retrieval. Consult the deployed resource metadata and the current grant to establish access.
+This adapter exposes project-scoped reads. The [implemented agent interface](../../docs/product.md#agent-interface-contract) starts at the change and retrieves artifact-aware stored cases. Consult the deployed resource metadata and the current grant to establish access.
 
 ## User setup versus adapter internals
 
 Start with the public [MCP connection guide](https://docs.flowmark.dev/docs/mcp)
-([source](../../apps/docs/content/docs/mcp.mdx)) for endpoint selection, consent,
+([source](../../apps/docs/content/docs/mcp.md)) for endpoint selection, consent,
 investigation and revocation. This README owns transport/tool implementation
 contracts; version-specific client evidence belongs in `docs/agent-clients/`.
 Do not turn the reference HTTP proof into a universal vendor setup claim.
 
 ## Tools
 
-| Tool                         | Behavior                                                                                                                                                     |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `get_connection`             | Current grant, project scope, and which investigation tools this deployment enables.                                                                         |
-| `list_workflows`             | Workflow names in one authorized project. A `workflow` argument also loads bounded declaration meaning.                                                      |
-| `context_for_change`         | Retrieve observed cases for a ticket, plan, diff, file or symbol in an authorized repository. Requires diagnostic access, `version: 1` and a bounded window. |
-| `compare_behavior`           | Compare two deployment windows of one behavior with counts, matching cases and explicit limits. Requires diagnostic access and `version: 1`.                 |
-| `discover_boundaries`        | Reconcile source registrations with deployment receipts and an independent inventory. Does not read executions. Requires diagnostic access and `version: 1`. |
-| `propose_lesson`             | Draft a repository-owned lesson for review; a proposal is not an active constraint. Requires version 1.                                                      |
-| `propose_observation_repair` | Choose the smallest in-policy repair for one diagnosed gap. It does not merge the proposal or add capture for a denied read.                                 |
-| `assess_coverage`            | Return discovery, fixture readiness and observed answerability for one question and window. A missing counter does not become a rate.                        |
-| `maintain_questions`         | Re-evaluate one question after source, deployment and traffic changes. Waiting, a missing grant and expiry open no instrumentation.                          |
-| `evaluate_release`           | Check one reviewed distinction on the artifacts that emitted the cases. A contrary case stays separate from any rate. The deploy is not a cause.             |
-| `find_executions`            | Search recorded application executions by workflow, scoped reference digest, artifact or behavior. Requires diagnostic access and `version: 1`.              |
-| `explain_execution`          | Read one execution with a bounded page of observations, events, related runs, operations or settlements. Requires diagnostic access and `version: 1`.        |
-| `find_runs`                  | Run history inside an explicit `startedAfter` / `startedBefore` window of at most 31 days.                                                                   |
-| `get_run`                    | Compact run summary plus one page of events, related runs, expectations, or operations.                                                                      |
-| `compare_run`                | Existing peer comparison for one run. Optional `peers` uses the same selection as Studio.                                                                    |
-| `get_workflow_insights`      | One mode per call: `technical` period report or `business` declared-result insights. Unsupported filters fail.                                               |
+| Tool                         | Behavior                                                                                                                                                                                   |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `get_connection`             | Current grant, project scope, and which investigation tools this deployment enables.                                                                                                       |
+| `list_workflows`             | Workflow names in one authorized project. A `workflow` argument also loads bounded declaration meaning.                                                                                    |
+| `context_for_change`         | Retrieve observed cases for a ticket, plan, diff, file or symbol in an authorized repository. Requires diagnostic access, `version: 1` and a bounded window.                               |
+| `compare_behavior`           | Compare two deployment windows of one behavior with counts, matching cases and explicit limits. Requires diagnostic access and `version: 1`.                                               |
+| `discover_boundaries`        | Reconcile source registrations with deployment receipts and an independent inventory. Does not read executions. Requires diagnostic access and `version: 1`.                               |
+| `propose_lesson`             | Draft a repository-owned lesson for review; a proposal is not an active constraint. Requires version 1.                                                                                    |
+| `propose_observation_repair` | Choose the smallest in-policy repair for one diagnosed gap. It does not merge the proposal or add capture for a denied read.                                                               |
+| `assess_coverage`            | Version 2 reads question-scoped answerability; discovery/readiness remain unknown. Missing evidence scope or counter cannot establish a rate.                                              |
+| `maintain_questions`         | Version 2 re-evaluates one question after source, deployment and traffic changes. Waiting, a missing grant and expiry open no instrumentation.                                             |
+| `evaluate_release`           | Version 2 reopens a sealed question citation under the current grant and reads cases on their emitting artifacts. A contrary case stays separate from any rate. The deploy is not a cause. |
+| `find_executions`            | Search recorded application executions by workflow, scoped reference digest, artifact or behavior. Requires diagnostic access and `version: 1`.                                            |
+| `explain_execution`          | Read one execution with a bounded page of observations, events, related runs, operations or settlements. Requires diagnostic access and `version: 1`.                                      |
+| `find_runs`                  | Run history inside an explicit `startedAfter` / `startedBefore` window of at most 31 days.                                                                                                 |
+| `get_run`                    | Compact run summary plus one page of events, related runs, expectations, or operations.                                                                                                    |
+| `compare_run`                | Existing peer comparison for one run. Optional `peers` uses the same selection as Studio.                                                                                                  |
+| `get_workflow_insights`      | One mode per call: `technical` period report or `business` declared-result insights. Unsupported filters fail.                                                                             |
 
-`McpWorkflowTools` exposes the project-scoped tools. They read through
-`GetProjectWorkflowData` with a delegated OAuth reader. Input is decoded with
+`McpWorkflowTools` adapts run inspection. Change tools call API-owned use cases
+for selection and lesson assembly; reads use delegated OAuth authority. Input is decoded with
 Effect Schema. `PersistenceError` and the other tagged read failures stay in
 the error channel and become MCP tool errors only at the response boundary.
 
@@ -51,6 +51,12 @@ exact family's active resource binding in PostgreSQL, so a revoked token cannot
 inherit a replacement connection. Tokens without this claim require fresh
 authorization. Grant reads use the API's scoped database layer, which closes
 connections on success, failure and interruption.
+
+Stored-evidence `assess_coverage`, `maintain_questions` and `evaluate_release`
+require version 2; version 1 is rejected. Change context, discovery, execution
+reads, repair and lesson proposal use their advertised version-1 contracts.
+`get_connection` and registration/schema parity tests establish the current
+inventory. See [runtime evidence semantics](../../docs/runtime-memory.md).
 
 ## HTTP
 
@@ -62,7 +68,7 @@ Host against the configured API hostname. A present Origin must exactly match
 the configured API or issuer origin, including scheme and port. Native clients
 may omit Origin. Forwarded headers cannot expand this allowlist; additional
 browser origins require a reviewed policy change.
-Clients start with the legacy `initialize` handshake. Follow-up requests send
+Clients start with the `initialize` handshake. Follow-up requests send
 `mcp-session-id` and accept both `application/json` and `text/event-stream`.
 
 ## Checks
@@ -132,7 +138,7 @@ Compatible clients can render the read-only `get_run` events presentation throug
 presentation; it grants no authority. The read tools and their complete
 text/structured results remain available without UI support. Live connection and
 admission checks also protect static resource reads. No new public route, key or
-REST client is required. Agent access's disabled mode remains authoritative.
+REST client is required. Resource reads repeat current-grant and host admission checks.
 
 The shared package documents [presentation and local synthetic verification](../evidence-view/README.md).
 [ADR 0011](../../docs/decisions/0011-mcp-app-evidence-boundary.md) records the

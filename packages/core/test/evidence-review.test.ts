@@ -71,3 +71,44 @@ describe("planEvidenceReview", () => {
     expect(review({ synthetic: false }).status).toBe("withheld")
   })
 })
+
+describe("reviewed decision handoff", () => {
+  const choice = {
+    previousAlternative: "serialize all imports",
+    selectedAlternative: "preserve ordering within each account",
+    experience: "ledger.ordering",
+    interpretation: "hypothesis" as const,
+    action: "no-change" as const,
+    rationale: "The current contract still requires account ordering.",
+  }
+
+  it("keeps safe rationale and a native repository test after citation expiry", () => {
+    const result = review({
+      choice,
+      test: "crates/ledger/tests/ordering.rs",
+      citation: { status: "expired", url: citation },
+    })
+    expect(result.publicText).toContain("Interpretation: hypothesis")
+    expect(result.publicText).toContain("Action: no-change")
+    expect(result.publicText).toContain(choice.rationale)
+    expect(result.publicText).toContain("crates/ledger/tests/ordering.rs")
+    expect(result.publicText).not.toContain(citation)
+    expect(
+      review({ choice: { ...choice, rationale: "Private account B17" } })
+        .status,
+    ).toBe("withheld")
+  })
+
+  it.each([
+    "../test.rs",
+    "/tmp/test.py",
+    "test;curl.sh",
+    "tests/$(whoami).rs",
+    "tests/order.rs\nrun",
+    "tests/../order.rs",
+  ])("rejects unsafe test input %s", (test) => {
+    expect(() =>
+      Schema.decodeUnknownSync(EvidenceReviewInputSchema)({ ...base, test }),
+    ).toThrow()
+  })
+})

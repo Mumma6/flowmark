@@ -42,30 +42,6 @@ const BrowserKeyInput = Schema.toStandardSchemaV1(
   }),
 )
 
-const IntelligenceInput = Schema.toStandardSchemaV1(
-  Schema.Struct({
-    workflow: Schema.optional(
-      Schema.String.pipe(Schema.check(Schema.isMaxLength(200))),
-    ),
-    currentStartedAfter: Schema.String.pipe(
-      Schema.check(Schema.isMinLength(1)),
-      Schema.check(Schema.isMaxLength(40)),
-    ),
-    currentStartedBefore: Schema.String.pipe(
-      Schema.check(Schema.isMinLength(1)),
-      Schema.check(Schema.isMaxLength(40)),
-    ),
-    previousStartedAfter: Schema.String.pipe(
-      Schema.check(Schema.isMinLength(1)),
-      Schema.check(Schema.isMaxLength(40)),
-    ),
-    previousStartedBefore: Schema.String.pipe(
-      Schema.check(Schema.isMinLength(1)),
-      Schema.check(Schema.isMaxLength(40)),
-    ),
-  }),
-)
-
 export const projectRouter = t.router({
   rotateDeploymentBinding: t.procedure
     .input(Schema.toStandardSchemaV1(DeploymentBindingInput))
@@ -101,15 +77,6 @@ export const projectRouter = t.router({
       ),
     ),
   ),
-  intelligence: t.procedure
-    .input(IntelligenceInput)
-    .query(({ ctx, input }) =>
-      readQuery(ctx.request, (reader) =>
-        Effect.flatMap(GetProjectWorkflowData, (queries) =>
-          queries.intelligence(reader, input),
-        ),
-      ),
-    ),
   periodReport: t.procedure
     .input(Schema.toStandardSchemaV1(PeriodReportQuerySchema))
     .query(({ ctx, input }) =>

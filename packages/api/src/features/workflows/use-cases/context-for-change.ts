@@ -14,6 +14,11 @@ import {
   revisionClassNote,
 } from "../models/revision-class.js"
 import { GetProjectWorkflowData } from "./get-project-workflow-data.js"
+import {
+  ChangeDecisionInputSchema,
+  readChangeDecision,
+} from "./read-change-decision.js"
+import { relateClaim } from "../rules/claim-relation.js"
 import { assessReviewedLessons } from "./assess-reviewed-lessons.js"
 import {
   sealQuestionCaseCitation,
@@ -65,7 +70,16 @@ export const ContextForChangeSchema = Schema.Struct({
   ),
 )
 
-export type ChangeEvidenceInput = typeof ContextForChangeSchema.Type
+export const ContextForChangeWithDecisionSchema =
+  ContextForChangeSchema.mapFields(
+    (fields) => ({
+      ...fields,
+      decision: Schema.optional(ChangeDecisionInputSchema),
+    }),
+    { unsafePreserveChecks: true },
+  )
+
+export type ChangeEvidenceInput = typeof ContextForChangeWithDecisionSchema.Type
 
 type Candidate = ReturnType<typeof rankChangeMappings>["candidates"][number]
 
@@ -461,6 +475,12 @@ export const contextForChange = Effect.fn("ContextForChange.assemble")(
               : {
                   ...item,
                   ...questionClass,
+                  claim: relateClaim({
+                    predicate: question.predicate,
+                    distinction: item.distinction,
+                    runCompleted: item.status === "Completed",
+                    prohibitedHandlingObserved: false,
+                  }),
                   selection:
                     item.distinction === "same-change"
                       ? ("supporting" as const)
@@ -512,6 +532,20 @@ export const contextForChange = Effect.fn("ContextForChange.assemble")(
         }
       }
     }
+    const decision =
+      input.decision &&
+      (yield* readChangeDecision({
+        reader,
+        projectId: input.projectId,
+        repository: input.repository,
+        environment: input.environment,
+        change: input,
+        request: input.decision,
+        mappings,
+        truncated,
+        citationSecret,
+        citationHref: dependencies.citationHref,
+      }))
     return {
       tool: "context_for_change",
       version: input.version,
@@ -532,6 +566,7 @@ export const contextForChange = Effect.fn("ContextForChange.assemble")(
       lessons: lessons.items,
       lessonsTruncated: lessons.truncated,
       questionEvidence: resolvedQuestionEvidence,
+      ...(decision && { decision }),
       uncertainty: {
         deploymentScanTruncated: truncated,
         candidateListTruncated: ranked.truncated,
@@ -544,7 +579,7 @@ export const contextForChange = Effect.fn("ContextForChange.assemble")(
         description: [
           "Mappings identify candidates. Examples are a bounded sample of observed events and do not establish current traffic or the intended behavior.",
           revisionClassNote(truncated),
-          "Lesson contradiction checks sample retained evidence within receipt and execution scan limits, independently of the requested examples window.",
+          "A different-change case names the assumption it challenges and stays citable. It does not retire applicable lesson advice. The check samples retained evidence within receipt and execution scan limits, independently of the requested examples window.",
         ].join(" "),
       },
     }

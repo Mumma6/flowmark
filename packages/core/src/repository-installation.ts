@@ -9,6 +9,7 @@ import {
   renderCursorAgentEntryRule,
 } from "./agent-entry.js"
 import { ArtifactManifestSchema } from "./artifact-manifest.js"
+import { sdkCapabilityGuidance } from "./sdk-capability.js"
 import {
   RuntimeProbeReferenceSchema,
   RuntimeReferenceSchema,
@@ -90,6 +91,20 @@ export const RepositoryCollectionPolicySchema = Schema.Struct({
 export type RepositoryCollectionPolicy =
   typeof RepositoryCollectionPolicySchema.Type
 
+/** Namespaces and event bytes are enforced. Retention, overhead and rate are not. */
+export const describeCollectionPolicy = (
+  policy: RepositoryCollectionPolicy,
+) => {
+  const namespaces = Array.map(
+    policy.allowedNamespaces,
+    (entry) => `${entry.kind}:${entry.namespace}`,
+  ).join(", ")
+  return {
+    enforced: `Enforced: namespaces ${namespaces} and max decoded event bytes ${policy.maxEventBytes}.`,
+    declared: `Declared budgets, not enforced and not physical cleanup: retention ${policy.retentionDays} days, overhead estimate ${policy.maxOverheadMs} ms, rate ${policy.maxEventsPerMinute}/min.`,
+  }
+}
+
 export const RepositoryInstallationStatusSchema = Schema.Literals([
   "pending-verification",
   "active",
@@ -166,6 +181,16 @@ export const RepositoryInstallationEventSchema = Schema.Struct({
 })
 export type RepositoryInstallationEvent =
   typeof RepositoryInstallationEventSchema.Type
+
+export const RepositoryInstallationPlanReadSchema = Schema.Struct({
+  projectId: Uuid,
+  installationId: Uuid,
+  generation: Uuid,
+  apiOrigin: BoundedUrl,
+  mcpOrigin: Schema.optional(BoundedUrl),
+})
+export type RepositoryInstallationPlanRead =
+  typeof RepositoryInstallationPlanReadSchema.Type
 
 export const RepositoryInstallationBootstrapInputSchema = Schema.Struct({
   projectId: Uuid,
@@ -360,8 +385,9 @@ const artifactDigest = process.env.FLOWMARK_ARTIFACT_DIGEST
 const probeId = process.env.FLOWMARK_PROBE_ID
 
 // Stays unbound until deployment id, artifact digest and probe id are all set.
-export const flowmark = createFlowmark(
-  deploymentId && artifactDigest && probeId
+export const flowmark = createFlowmark({
+  environment: ${JSON.stringify(input.environment)},
+  ...(deploymentId && artifactDigest && probeId
     ? {
         deployment: {
           bindingId: ${JSON.stringify(input.bindingId)},
@@ -370,8 +396,8 @@ export const flowmark = createFlowmark(
           probeId,
         },
       }
-    : {},
-)
+    : {}),
+})
 
 export function createServiceObservationEmitter(serviceProbeId: string) {
   const referenceKey = process.env.FLOWMARK_REFERENCE_KEY
@@ -387,17 +413,21 @@ export function createServiceObservationEmitter(serviceProbeId: string) {
   })
 }
 `
-  const manifestScript = `import { existsSync, readdirSync, readFileSync } from "node:fs"
+  const manifestScript = `import { createReadStream, existsSync, readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { createHash } from "node:crypto"
 import { createArtifactManifest } from "@flowmarkdev/core"
 
-const [artifactPath, probesPath, revision] = process.argv.slice(2)
-if (!artifactPath || !probesPath || !revision) {
-  console.error("Usage: node scripts/flowmark-manifest.mjs <artifact> <probes.json> <git-sha>")
+const [artifactPath, probesPath, revision, deploymentId] = process.argv.slice(2)
+if (process.argv.length !== 6 || !artifactPath || !probesPath || !revision || !deploymentId) {
+  console.error("Usage: node scripts/flowmark-manifest.mjs <artifact> <probes.json> <git-sha> <deployment-id>")
   process.exit(1)
 }
-const artifactDigest = \`sha256:\${createHash("sha256").update(readFileSync(artifactPath)).digest("hex")}\`
+const hash = createHash("sha256")
+for await (const chunk of createReadStream(artifactPath)) {
+  hash.update(chunk)
+}
+const artifactDigest = \`sha256:\${hash.digest("hex")}\`
 const probes = JSON.parse(readFileSync(probesPath, "utf8"))
 function readDeclarations(directory, limit) {
   const files = existsSync(directory)
@@ -413,6 +443,7 @@ function readDeclarations(directory, limit) {
   )
 }
 const lessons = readDeclarations(".flowmark/lessons", 32)
+const experiences = readDeclarations(".flowmark/experiences", 32)
 const questionRevisions = readDeclarations(".flowmark/questions", 128).map(
   ({ id, revision }) => ({ id, revision }),
 )
@@ -424,32 +455,30 @@ const manifest = createArtifactManifest({
   artifactDigest,
   probes,
   ...(lessons.length > 0 ? { lessons } : {}),
+  ...(experiences.length > 0 ? { experiences } : {}),
   ...(questionRevisions.length > 0 ? { questionRevisions } : {}),
   ...(existsSync(retiredPath) ? {
     retiredLessonIds: JSON.parse(readFileSync(retiredPath, "utf8")),
   } : {}),
 })
-console.log(JSON.stringify({ bindingId: ${JSON.stringify(input.bindingId)}, manifest }, null, 2))
+console.log(JSON.stringify({ bindingId: ${JSON.stringify(input.bindingId)}, deploymentId, manifest }, null, 2))
 `
-  const bootstrapTest = `// Disposable bootstrap verification checklist for ${input.repository} (${input.service} / ${input.environment}).
-// 1. Supply FLOWMARK_API_KEY (ingestion) and FLOWMARK_REFERENCE_KEY in the test environment only.
-// 2. Post the built manifest to ${input.apiOrigin}/v1/deployments using FLOWMARK_DEPLOYMENT_TOKEN.
-// 3. Run one permitted observation using createServiceObservationEmitter("bootstrap.probe") and drain flowmark.shutdown().
-// 4. Verify persisted readback with a separate diagnostic read identity (MCP or read key), never with the PR writer.
-//    Pass requiredReference from the reviewed fixture; an empty marker is not semantic verification.
-export const flowmarkBootstrapTarget = ${JSON.stringify(
-    {
-      bindingId: input.bindingId,
-      repository: input.repository,
-      service: input.service,
-      environment: input.environment,
-      allowedNamespaces: input.policy.allowedNamespaces,
-      coldStart: coldStart.pending,
-    },
-    null,
-    2,
-  )} as const
-`
+  const bootstrapFixture =
+    JSON.stringify(
+      {
+        version: 1,
+        label: "fixture-readiness",
+        bindingId: input.bindingId,
+        repository: input.repository,
+        service: input.service,
+        environment: input.environment,
+        allowedNamespaces: input.policy.allowedNamespaces,
+        pending:
+          "Author a versioned question and executable fixture with an expected case, look-alike and missing reference. Ingestion alone is not readiness.",
+      },
+      null,
+      2,
+    ) + "\n"
   const agentScope = {
     projectId: input.projectId,
     repository: input.repository,
@@ -465,6 +494,8 @@ export const flowmarkBootstrapTarget = ${JSON.stringify(
     ``,
     `Connects **${input.repository}** (\`${input.service}\` / \`${input.environment}\`) for Node.js runtime memory under owner-approved policy.`,
     ``,
+    sdkCapabilityGuidance(),
+    ``,
     `### Repository instructions`,
     `Read the current AGENTS.md at the reviewed target revision. Merge only the section between \`${AGENT_ENTRY_START}\` and \`${AGENT_ENTRY_END}\`; preserve everything outside it. A missing file may be created, but a read/decode failure must stop the write. Use a conditional revision check, reread after conflicts, and do not commit unchanged content. AGENTS.md is deliberately absent from the replacement-file list.`,
     ``,
@@ -473,14 +504,22 @@ export const flowmarkBootstrapTarget = ${JSON.stringify(
       input.policy.allowedNamespaces,
       (item) => `\`${item.kind}:${item.namespace}\``,
     ).join(", ")}`,
-    `- Enforced for installed observations: allowed namespaces and max decoded event bytes (${input.policy.maxEventBytes}); raw reference values are excluded by the emitter.`,
-    `- Declared budgets: retention ${input.policy.retentionDays} days (scheduled cleanup deferred), overhead ${input.policy.maxOverheadMs} ms (measure in fixtures), rate ${input.policy.maxEventsPerMinute}/minute (no per-installation limiter).`,
+    `- ${describeCollectionPolicy(input.policy).enforced} Raw reference values are excluded by the emitter.`,
+    `- ${describeCollectionPolicy(input.policy).declared}`,
     ``,
     `### Authority separation`,
     `- **Repository PR writer**: branches and PRs only; cannot merge, read protected runtime payloads, or escalate collection policy.`,
     `- **Deployment attestation**: store \`FLOWMARK_DEPLOYMENT_TOKEN\` in your deploy secret store for \`POST /v1/deployments\` (binding \`${input.bindingId}\`).`,
     `- **Ingestion**: store \`FLOWMARK_API_KEY\` and \`FLOWMARK_REFERENCE_KEY\` in server runtime secrets only.`,
     `- **Delegated evidence reads**: connect coding agents via MCP at \`${input.mcpOrigin}\` under a separate read grant. Cursor loads \`${CURSOR_AGENT_ENTRY_PATH}\`. Planning starts from the ticket and review starts from the diff.`,
+    ``,
+    `### First bound question (disposable fixture readiness)`,
+    `1. Keep the quick ingestion check. Author a reviewed versioned question in \`.flowmark/questions/\` and an executable test with an expected case, its look-alike and a missing reference. \`.flowmark/bootstrap-fixture.json\` records scope only; it is not a test or a readiness verdict.`,
+    `2. Declare the question's probes in probes.json with behavior revisions and source locations. Run \`node scripts/flowmark-manifest.mjs <built-artifact> <probes.json> <git-sha> <deployment-id>\`. Its output is the complete deployment callback body: bindingId, deploymentId and manifest. POST it to \`${input.apiOrigin}/v1/deployments\` using only the deployment attestation token.`,
+    `3. Set FLOWMARK_DEPLOYMENT_ID and FLOWMARK_ARTIFACT_DIGEST from that accepted receipt; the helper already fixes the installation environment. Use createServiceObservationEmitter with each declared probe and the approved reference namespace. Drain flowmark.shutdown() at the fixture boundary.`,
+    `4. With a separate diagnostic reader, call repositoryInstallation.verifyDisposableReadback with the reviewed requiredReference, then run.questionReadiness (HTTP procedures, not MCP tools) for the expected case, look-alike and missing link. Require verified; an empty marker or ingestion success is insufficient.`,
+    `5. Call context_for_change with this project, repository, environment, source revision, file or symbol, bounded UTC window and the same question. Require both intended distinctions and citations. Denied or missing evidence stays unknown. Label the result fixture readiness, never observed production behavior.`,
+    `6. If the repository writer is unconfigured, plan-only output does not create files, a branch, a PR, a receipt or a read grant. Apply the reviewed files and merge the marked instructions through the normal PR process; provision each credential separately before running these checks.`,
     ``,
     `### Cold-start status`,
     `${coldStart.pending}`,
@@ -522,8 +561,8 @@ export const flowmarkBootstrapTarget = ${JSON.stringify(
         content: manifestScript,
       },
       {
-        path: "test/flowmark-bootstrap.test.ts",
-        content: bootstrapTest,
+        path: ".flowmark/bootstrap-fixture.json",
+        content: bootstrapFixture,
       },
     ],
   }

@@ -30,7 +30,49 @@ Count each eligible logical case once. Compute the numerator by joining resolved
 
 `assess_coverage` returns discovery, fixture readiness and observed answerability separately for one question. It joins an independent population of at most 200 cases to project-scoped evidence and counts each logical case once. A missing counter, changed sample, expired question or unsupported join does not become a rate. Production traffic is not a merge gate.
 
+## Engineering experience
+
+A reviewed engineering experience is a versioned repository declaration. It records one decision, its alternatives, where it applies, and four separate roles: an observation, an interpretation, the required intent, and optional advice. Existing receipt and confirmation predicates stay exact validators for those relations. An experience does not add a domain predicate. A runtime lesson can be mapped onto the declaration; the mapping keeps the lesson statement out of the new record.
+
+A hypothesis may explain an observation, including a Git revert whose motivation is not independently supported. Advice can cite only an interpretation established by a test, a verified fixture, or a citation. Repository history alone remains unverified. Two interpretations may read the same observation differently. The declaration rejects an unknown role, overlapping applicability, an unsafe or incident path, a revision identity that disagrees with the declaration, and an established finding without that support.
+
+Build manifests can carry a digest and identity for the declaration. MCP supports optional decision recall through context_for_change. Studio continues to inspect authorized case citations and coverage gaps. A hosted projection contains identifiers, decision cues, applicability, support classes, interpretation status, and the advice alternative. It omits source paths, citation handles, interpretation accounts, and investigation procedures. Those stay with the repository copy. A citation handle is omitted from both projections.
+
+## Judgment comparison
+
+Acceptance of a later recall change uses a fixed, versioned corpus for payments, ledger ordering and search. Each held-out case has a ticket, a repository scope, alternatives with different consequences, and an independent expected outcome. A tuning case is stored separately and is not an acceptance case. A correction to a gold case has to name that case and give a reason. The current corpus has no corrections.
+
+The inquiry given to both arms is only the ticket and repository. Gold ids, the expected patch, the historical choice and future observations stay in the oracle. The two arms receive equal copies and do not share process state. Experience is withheld from the baseline and available to the assisted arm.
+
+The report records parity, an improved decision, valid silence, a miss, a regression or false confidence, plus inaccurate recall, missed relevant experiences, added disclosure and preparation cost. A reader that recalls a distractor fails even when it chooses the expected alternative. A reader that always chooses the historically successful patch fails when that patch is no longer the expected outcome. A baseline that already chooses the expected outcome is parity, not an improvement. These fixtures show what the interface can distinguish. They do not measure a model.
+
+## Repository evidence
+
+A local checkout can attribute a reverted change, the revert's stated subject, a test file, and an unresolved note as different kinds of evidence. Identical copies of one account share one content origin. A supplied incident or pull-request excerpt is cited testimony and stays uncorroborated. The resolver does not fetch remotes, does not run commands found in repository prose, and does not turn that prose into collection policy. A missing revision, a deleted or renamed path, a path that escapes the checkout, or an inaccessible incident is reported and is not filled in.
+
+## Experience proposal
+
+A repository agent can draft one experience from those attributed sources. To include advice, the author reports which alternative failed and which passed the same test. The result must match the decision, the reverted source, and the test source at its recorded path and revision. The proposal names both sources and recommends the reported passing alternative. With only a test file or a mismatched report, the draft keeps the cause as a hypothesis and omits advice. A note that changes no decision is not admitted. The same draft produces the same entry, so a second review does not create a duplicate. An investigation can stop without promotion. Customer approval of collection policy is not inferred, and the proposal stays unreviewed until the repository accepts it.
+
+## Experience in a manifest
+
+A manifest can carry a reviewed experience as an id, revision, logical id and content digest. It does not carry paths, accounts or policy. A legacy lesson and an experience with the same logical id are one item when their revisions agree, and a conflict fails. A local unreviewed draft is not deployment guidance. A reviewed source file can be used in the checkout without a receipt. A deployment receipt attests that an artifact carried that digest. A receipt for a different repository, artifact digest, revision or content digest does not upgrade the claim, and a receipt does not prove that a pull request was reviewed.
+
+The API's `readDeployedExperiences` checks the current project reader and selects accepted receipts for one repository, service, environment and deployment binding. It accepts up to 12 explicit deployment IDs or considers the 12 most recently received in that scope. A revoked repository installation hides that binding's receipts on this read. A missing grant is unauthorized. An unavailable binding or receipt yields no protected evidence and does not disclose whether the scope exists elsewhere.
+
+The response carries up to 32 logical experience revisions with the deployment ID, artifact and manifest digests, source revision and receipt time for each carrier. Repeated deployments of the same revision share an entry. Split deployments and rollbacks keep their receipt identities. A receipt with no experience, a requested receipt that could not be joined, either bound being reached, and conflicting content for one logical revision are reported as limitations. Conflicting revisions are omitted. Receipt time orders the read and gives no serving interval. The response carries only manifest projection and receipt provenance. Applicability, advice and drilldowns are separate from this read.
+
+## Decision matching
+
+Core ranks reviewed decision cues against the current repository, affected behavior, alternatives and known provider or contract. The same candidate shape accepts cues from repository and authorized hosted projections. A receipt that supplies only an identity and digest cannot supply decision cues. In the API, a resolved path, rename or symbol can establish the affected behavior without requiring that the current patch touch the original experience file.
+
+A shared choice requires an exact decision anchor or independent cues for two alternatives and the same affected behavior. Missing scope or a single shared alternative can produce a qualified lead. An incompatible contract or lexical similarity alone produces no candidate. Results are capped at five and ties are reported. Matching supplies candidates for an applicability check.
+
 ## Verification and maintenance
+
+The Core applicability evaluator checks a reviewed experience lineage against the revisions selected for a checkout or exact artifacts. Provider, behavior, contract and declared conditions must be established when required. An unknown condition leaves an investigation lead. A challenge to an assumption is reported separately from a finding that contradicts the advice's named interpretation. Verified support is supplied by the owning test, fixture, or authorized evidence read. Expiry and missing fresh traffic remain explicit.
+
+A narrowed successor adds a condition or restricts a scope field and keeps earlier revisions in history. Retirement suppresses advice for the selected scope. A rollback can select its earlier revision explicitly. Overlapping selected revisions, broken lineage, and divergent content for one revision withhold advice. Receipt order and agent agreement do not determine applicability.
 
 1. **PR.** Diff the inventory, question contracts, mappings and field policy. Exercise the actual emitter, delivery and authorized read path on a local fixture. Test an expected case and a discriminating counterexample, including rollback, redelivery or late confirmation where relevant. A critical applicable question with failed or stale readiness can fail CI. Production traffic is never a pre-merge requirement.
 2. **Deployment.** Bind the manifest to the deployed artifact and routing environment. Split mixed artifacts. Start the maturity window from eligible work. A passed staging fixture remains staging evidence.
@@ -343,6 +385,10 @@ also remain visible in SDK delivery health.
 
 ### Context for a code change
 
+The API also exposes `ContextForChangeWithDecisionSchema`. An optional `decision` request adds at most one decision to the ordinary response. It can name a deployment binding with its service and environment, supply decision cues, and attach up to five declaration JSON strings. A supplied declaration contributes only when its exact UTF-8 bytes match the SHA-256 digest and identity in an authorized accepted manifest. A plan or declaration can suggest an investigation. Scoped, reviewed lesson support can justify an alternative for a mapped change. Fixture support and observed support remain distinct.
+
+The decision read checks the active binding again. Mixed experience revisions or conflicting copies withhold a choice. Truncation withholds the alternative. An observed citation is reopened under the current grant and links to the original bounded evidence. An expired or unavailable citation withholds both the link and its alternative. The existing change response and citation fields remain available. MCP advertises optional decision recall on version 1 through get_connection and the context_for_change tool schema. Clients omit decision for the ordinary response. Unsupported versions fail explicitly. A missing grant is resolved through get_connection or owner-authorized access.
+
 `context_for_change` version 1 accepts an authorized project ID, repository,
 a run-start window of up to 31 days, and a ticket, plan, diff, relative file
 path or symbol. An optional environment narrows the deployment scope. Pass
@@ -409,11 +455,15 @@ revisions and uncertain source mappings carry no active statement. A case
 citation can carry the lesson ids without embedding the statements.
 
 An accepted receipt can make a lesson stale by declaring a different behavior
-or a higher revision of its question. Flowmark also checks newer receipts for a
-stored contrary case using the reviewed question. The check samples retained
+or a higher revision of its question. A later different-change case stays
+citable and names the assumption it challenges. It leaves the applicable
+matching-change instruction available. Existing probes attest whether two
+changes match. They do not record a retry or a settlement, so a mismatch can
+justify investigation and is not a violation. A completed run or missing
+handling evidence likewise yields no violation. The check samples retained
 evidence within receipt and execution scan limits, independently of the
-requested examples window. A stale response includes the reason and an authorized citation when a contrary
-case was found. Quiet traffic gives no new reason to change the reviewed state.
+requested examples window. Quiet traffic gives no new reason to change the
+reviewed state.
 An explicitly selected older receipt is historical. Cases and lesson citations
 keep their existing authorization and retention boundaries.
 
@@ -493,9 +543,22 @@ candidate runs or 20,000 events, narrow the selection to get a complete count.
 
 ### Check a repository-owned runtime question
 
+The repository bootstrap preserves the quick ingestion check, then describes a
+first bound question. Its generated `scripts/flowmark-manifest.mjs` accepts a
+built artifact, probes JSON, Git revision and deployment ID and prints the full
+`POST /v1/deployments` body (`bindingId`, `deploymentId`, `manifest`). It streams
+the artifact hash and carries checked-in question revisions.
+`.flowmark/bootstrap-fixture.json` is scope metadata and pending work, not a
+passing test. The executable generated-onboarding case in the persisted loop
+fixture exercises the generated helper, receipt, SDK observations and authorized
+`context_for_change`, including missing-binding, semantic and grant failures.
+The packed SDK consumer separately typechecks the generated runtime helper and
+executes the manifest script against the packed public packages. A successful
+disposable readback establishes fixture readiness only.
+
 Two predicates are supported. The [receipt declaration](../examples/questions/committed-receipt.json) asks whether the application committed a receipt for the original logical request (`receipt-for-same-change`). The [confirmation declaration](../examples/questions/later-confirmation.json) asks whether a later confirmation names that same change (`confirmation-for-same-change`). Each checks the scoped change reference reported at two stable probe sites within a controlled execution. Both sites must resolve to source in the fixture artifact. File and symbol moves can preserve their IDs. Change the question revision when the choice, eligibility, linkage, or exclusion changes. Change the behavior revision when the reporting sites change meaning.
 
-A confirmation fixture maps `linked`, `otherChange` and `unlinked` to three completed runs. The linked confirmation matches the attempt. The other change does not. The unlinked confirmation is not the same change. The [persisted loop fixture](../apps/server/test/http/two-session-loop.test.ts) runs that distinction through a stored installation, repair and second read. It is a fixture, not production traffic. The [warehouse rules unit](../packages/core/test/independent-lifecycle.test.ts) does not install a repository or start a second session.
+A confirmation fixture maps `linked`, `otherChange` and `unlinked` to three completed runs. The linked confirmation matches the attempt. The other change does not. The unlinked confirmation is not the same change. The [persisted loop fixture](../apps/server/test/http/two-session-loop.test.ts) runs that distinction through a stored installation, repair and second read. It is a fixture, not production traffic. The [warehouse rules unit](../packages/core/test/independent-lifecycle.test.ts) keeps its orchestration under the test tree; it does not install a repository or start a second session. It does not supply release verdicts.
 
 In a disposable fixture, commit a receipt for the same request, commit one for a different request, and force a transaction rollback. Assert the actual database effects independently. Report the receipt only after commit. Close each run, drain SDK delivery, and fail the fixture on lost or failed delivery. Resolve each fresh external run ID to its internal execution ID using an authorized run read. The [executable fixture](../apps/server/test/http/runtime-question.test.ts) includes two deliberately broken observation placements. Run it with `pnpm test:integration`.
 
@@ -532,8 +595,12 @@ to the permitted set. Failed authorization returns no assessment or population.
 Boundary reconciliation and question fixture checks currently return their
 results without persisting a reusable result record. Coverage therefore reports
 both discovery and fixture readiness as `unknown`. A supplied label cannot
-establish either state. The pure fixture evaluator remains available to local
-contract fixtures, separate from the authorized public read.
+establish either state. The read can seal a Studio handoff containing the
+question, revision, environment, window and time. The handoff omits population
+handles and does not record an assessment. Studio reopens it under the current
+owner grant. An expired, foreign or denied handoff returns no rate. The pure
+fixture evaluator remains available to local contract fixtures, separate from
+the authorized public read.
 
 Studio Coverage reads installation cold start and the latest stored assessment
 for each question. A project owner can record an assessment through
@@ -542,8 +609,10 @@ deployment ID and the same coverage inputs. Flowmark validates the receipt and
 recomputes the status from its scoped observations. The stored summary includes
 the status, limitation and revision context. Population and case handles stay
 out of the summary. The diagnostic MCP read keeps its existing permissions.
-The `question` query parameter filters these rows. The only pull request links
-come from stored installation records.
+The `question` query parameter filters these rows. A `#v1.` handoff reopens a
+computed selection and stays separate from the saved list. The only pull
+request links come from stored installation records and are labeled as
+installation setup, not repair.
 
 ### Stored release evaluation
 
@@ -570,10 +639,13 @@ cannot unlock release case selection. Obtain a new question-case citation for
 release review. Question provenance remains internal and is not added to the
 Studio response. Expiry, erasure and revocation still govern every reopening.
 
-Supporting and contrary cases come from the stored predicate observations on
-each selected emitting artifact. A completed run can still contradict the
-guarantee. The result highlights a contrary after case even when the population
-is unknown. This read returns examples and withholds the rate because it cannot
+Supporting and different-change cases come from the stored predicate
+observations on each selected emitting artifact. A different-change case, a
+completed run, or missing handling evidence does not contradict the guarantee.
+An identity mismatch can ask for investigation. A violation requires a separate
+observation of the prohibited handling, which these probes do not record. The
+result keeps the different-change case visible even when the population is
+unknown. This read returns examples and withholds the rate because it cannot
 establish an independent compatible population. A window can also be waiting
 for maturity or use incompatible behavior revisions. The result makes no
 causal claim. Version 1 caller cases, business labels and citation states are
@@ -610,3 +682,20 @@ the start and exclude the end. The authorized read uses server time for maturity
 and support expiry. The version 2 `observedAt` field remains accepted for
 compatibility, while its caller-supplied value cannot advance maturity or extend
 support. Pure fixture evaluation takes its explicit test clock.
+
+## Hardening acceptance evidence
+
+The persisted loop links the question's ordinary regression path to the sample
+payment test. The next invocation reopens supporting and contrary citations under
+its current grant, uses their scoped references as opaque synthetic application
+IDs, and runs that same application contract against the intended implementation
+and an unsafe alternative. Both pass the happy path; only the intended one keeps
+the different change pending. The expected result comes from application intent.
+The reviewed lesson survives in the accepted manifest until the read grant is
+revoked; the same pinned handles then return no case or lesson. See
+[verification and evidence boundaries](hardening-verification.md). This is fixture
+readiness and regression evidence, not observed production answerability.
+
+Citation-derived lessons are filtered before hosted lesson selection and decision matching. Each read reopens their original support under the current reader. Unavailable, expired or mismatched support removes the derived declaration and its matching manifest projection from that response. The digest-only deployment lookup withholds projections associated with citation lessons and leaves their resolution to the authorized decision read. Repository fixture declarations retain their independent basis. No cross-request cache stores these derived decisions. Copies already committed by a repository owner remain repository material.
+
+Release selection also returns an experience reassessment. A different-change input remains a look-alike unless observed handling challenges the recommendation. Unsupported, expired and immature evidence supplies no rate or causal verdict. Repository-only reassessment names the specific interpretation, keeps the ordinary test or investigation reference, and records the missing runtime evidence. A reported contrary application test can propose a higher repository revision. That proposal requires repository review before it affects current advice. Explicit retirement continues to suppress replayed advice.

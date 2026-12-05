@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "id": "search.locale-normalization",
+  "revision": 1,
+  "repository": "example/search",
+  "decision": {
+    "id": "query-normalization",
+    "alternatives": [
+      { "id": "locale-sensitive", "cue": "locale-sensitive" },
+      { "id": "codepoint-fold", "cue": "codepoint-fold" }
+    ]
+  },
+  "applicability": {
+    "includes": ["legacy-locale-index"],
+    "excludes": ["unrelated-copy", "rebuilt-compatible-index"]
+  },
+  "observations": [
+    {
+      "_tag": "Observation",
+      "id": "legacy-query-mismatch",
+      "support": {
+        "_tag": "Test",
+        "path": "test/search/locale-normalization.test.ts"
+      }
+    },
+    {
+      "_tag": "Observation",
+      "id": "sealed-compatibility-case",
+      "support": {
+        "_tag": "Citation",
+        "handle": "v1.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ],
+  "interpretations": [
+    {
+      "_tag": "Interpretation",
+      "id": "legacy-locale-rules",
+      "observationId": "legacy-query-mismatch",
+      "account": "legacy-locale-rules",
+      "status": "established"
+    },
+    {
+      "_tag": "Interpretation",
+      "id": "incident-copy",
+      "observationId": "legacy-query-mismatch",
+      "account": "copied-incident-is-not-support",
+      "status": "hypothesis"
+    }
+  ],
+  "intent": {
+    "_tag": "Intent",
+    "id": "preserve-legacy-locale-matches",
+    "required": "preserve-legacy-locale-matches"
+  },
+  "advice": {
+    "_tag": "Advice",
+    "interpretationId": "legacy-locale-rules",
+    "alternativeId": "locale-sensitive",
+    "scope": "legacy-locale-index"
+  },
+  "challenge": { "condition": "rebuilt-compatible-index" },
+  "verification": {
+    "_tag": "Investigation",
+    "procedure": "compare-gold-query-matrix"
+  }
+}

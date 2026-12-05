@@ -3,7 +3,13 @@ import type {
   RuntimeQuestion,
   StoredRuntimeObservation,
 } from "@flowmarkdev/core"
+import type { StoredRepositoryInstallation } from "@flowmark/db/persistence"
 import { Effect, Exit } from "effect"
+import {
+  policyFromInstallation,
+  policyFromRows,
+} from "../../src/features/repository-installations/models/effective-policy.js"
+import { RepositoryInstallations } from "../../src/features/repository-installations/use-cases/repository-installations.js"
 import { describe, expect, it } from "vitest"
 import confirmationImport from "../../../../examples/questions/later-confirmation.json"
 import declarationImport from "../../../../examples/questions/committed-receipt.json"
@@ -114,6 +120,49 @@ const run = (id: string, workflow: string) => ({
 })
 
 const reader = Key({ header: "Bearer key" })
+const projectId = "00000000-0000-4000-8000-000000000099"
+
+const installationFor = (
+  question: RuntimeQuestion,
+  patch: Partial<StoredRepositoryInstallation> = {},
+): StoredRepositoryInstallation => ({
+  id: "00000000-0000-4000-8000-000000000088",
+  generation: "00000000-0000-4000-8000-000000000077",
+  projectId,
+  bindingId: "00000000-0000-4000-8000-000000000001",
+  host: "github",
+  runtime: "node",
+  repository: question.scope.repository,
+  service: question.scope.service,
+  environment: "production",
+  externalInstallationId: "101",
+  policy: {
+    allowedNamespaces: [
+      { kind: "change", namespace: question.changeNamespace },
+    ],
+    retentionDays: 30,
+    maxEventBytes: 16_384,
+    maxOverheadMs: 10,
+    maxEventsPerMinute: 600,
+    allowRawPayloads: false,
+  },
+  status: "active",
+  coldStartStatus: "pending-deployment-receipt",
+  prBranch: null,
+  prNumber: null,
+  prUrl: null,
+  prHeadSha: null,
+  verifiedRunId: null,
+  verifiedAt: null,
+  delegatedAuthorizationCodeId: null,
+  delegatedClientId: null,
+  delegatedUserId: null,
+  lastEventAt: null,
+  revokedAt: null,
+  createdAt: new Date("2026-11-01T00:00:00.000Z"),
+  updatedAt: new Date("2026-11-01T00:00:00.000Z"),
+  ...patch,
+})
 
 const requestFor = (
   question: RuntimeQuestion,
@@ -133,15 +182,42 @@ const requestFor = (
   environment: "production",
 })
 
-const propose = (raw: unknown, queries: object) =>
-  Effect.runPromiseExit(
-    proposeObservationRepair(reader, raw).pipe(
+const propose = (
+  raw: unknown,
+  queries: object,
+  rows?: readonly StoredRepositoryInstallation[],
+) => {
+  const question = (raw as { question?: RuntimeQuestion }).question
+  const selected = rows ?? (question ? [installationFor(question)] : [])
+  return Effect.runPromiseExit(
+    proposeObservationRepair(reader, projectId, raw).pipe(
       Effect.provideService(
         GetProjectWorkflowData,
         queries as unknown as GetProjectWorkflowDataService,
       ),
+      Effect.provideService(RepositoryInstallations, {
+        connect: () => Effect.die("unused"),
+        list: () => Effect.die("unused"),
+        coverage: () => Effect.die("unused"),
+        openCoverageHandoff: () => Effect.die("unused"),
+        recordCoverage: () => Effect.die("unused"),
+        get: () => Effect.die("unused"),
+        prepareBootstrapPr: () => Effect.die("unused"),
+        readBootstrapPlan: () => Effect.die("unused"),
+        handleNativeWebhookDelivery: () => Effect.die("unused"),
+        handleWebhookDelivery: () => Effect.die("unused"),
+        verifyDisposableReadback: () => Effect.die("unused"),
+        revoke: () => Effect.die("unused"),
+        effectiveCollectionPolicy: (_reader, _projectId, scope) =>
+          Effect.succeed(
+            scope.installationId
+              ? policyFromInstallation(selected[0] ?? null, scope)
+              : policyFromRows(selected, scope),
+          ),
+      }),
     ),
   )
+}
 
 describe("proposeObservationRepair", () => {
   it("proposes one permitted confirmation reference from a stored missing link", async () => {
@@ -194,6 +270,9 @@ describe("proposeObservationRepair", () => {
         "test/flowmark-payments.confirmation-for-attempt.test.ts",
       )
       expect(result.value.explanation).not.toContain(same)
+      expect(result.value.explanation).toContain(
+        "Estimated overhead is not an enforced limit",
+      )
     }
   })
 
@@ -398,5 +477,81 @@ describe("proposeObservationRepair", () => {
       expect(result.value.files[0]).toMatchObject({ path: "src/receipt.ts" })
       expect(result.value.remedy).toBe("add-permitted-reference")
     }
+  })
+
+  it("does not let a stale local allowlist authorize a disallowed reference", async () => {
+    const deployment = deploymentFor(confirmation, [
+      "src/attempt.ts",
+      "src/confirm.ts",
+    ])
+    const same = "hmac-sha256:" + "d".repeat(64)
+    const events = [
+      observation(deployment, confirmation.attemptProbe, same),
+      observation(deployment, confirmation.confirmationProbe),
+    ]
+    const narrowed = installationFor(confirmation, {
+      policy: {
+        allowedNamespaces: [{ kind: "entity", namespace: "account" }],
+        retentionDays: 30,
+        maxEventBytes: 16_384,
+        maxOverheadMs: 1,
+        maxEventsPerMinute: 10,
+        allowRawPayloads: false,
+      },
+    })
+    const queries = {
+      artifactMappings: () =>
+        Effect.succeed({ mappings: [deployment], truncated: false }),
+      listRuns: () =>
+        Effect.succeed({
+          runs: [run("unlinked", confirmation.scope.workflow)],
+          total: 1,
+          nextCursor: null,
+          limit: 25,
+        }),
+      runEventPage: () =>
+        Effect.succeed({
+          runId: "unlinked",
+          events: events.map((stored, index) => ({
+            id: `narrow-${index + 1}`,
+            runtimeObservation: stored,
+          })),
+          totalEvents: events.length,
+          nextCursor: null,
+          limit: 25,
+        }),
+    }
+    const result = await propose(
+      requestFor(confirmation, ["src/confirm.ts"]),
+      queries,
+      [narrowed],
+    )
+    expect(Exit.isSuccess(result) && result.value).toMatchObject({
+      remedy: "none",
+      fields: [],
+    })
+    const foreign = await propose(
+      {
+        ...requestFor(confirmation, ["src/confirm.ts"]),
+        installationId: narrowed.id,
+      },
+      queries,
+      [
+        installationFor(confirmation, {
+          bindingId: "00000000-0000-4000-8000-000000000099",
+        }),
+      ],
+    )
+    expect(Exit.isSuccess(foreign) && foreign.value.explanation).toContain(
+      "does not match the installation",
+    )
+    const revoked = await propose(
+      requestFor(confirmation, ["src/confirm.ts"]),
+      queries,
+      [installationFor(confirmation, { status: "revoked" })],
+    )
+    expect(Exit.isSuccess(revoked) && revoked.value.explanation).toContain(
+      "revoked",
+    )
   })
 })
