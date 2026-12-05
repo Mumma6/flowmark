@@ -2,6 +2,8 @@
 
 Flowmark is source-available application memory for AI-native software teams. Read the [product definition](docs/product.md) and [agent workflow](docs/agent-workflow.md) before choosing a feature. See [implementation status](docs/implementation-status.md) for capabilities present in source.
 
+For documentation changes, follow [Edit and preview the public docs](apps/docs/README.md#edit-and-preview). You can run the Stato site on port 3002 with the core package built locally.
+
 ## Get started locally
 
 Requirements and the full local pipeline are in the

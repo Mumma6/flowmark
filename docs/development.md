@@ -72,8 +72,7 @@ pnpm db:studio                   # Studio alone, when the apps are already runni
 ```
 
 `pnpm dev` and `pnpm dev:all` do not start Studio. `pnpm dev:stack` does.
-Docs-only work can
-use `pnpm --filter @flowmark/docs dev` without Docker or backend builds.
+For docs-only work, build `@flowmarkdev/core` once for the generated schema reference, then run `pnpm --filter @flowmark/docs dev`. The [public docs authoring guide](../apps/docs/README.md#edit-and-preview) covers local setup without Docker.
 Turbo's TUI supports arrow keys or `j`/`k`, `m` for help, and `Ctrl+C` to stop.
 Exported `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` reach native dev tasks;
 they remain private server settings, not `NEXT_PUBLIC_*` configuration.
