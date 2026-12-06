@@ -1,6 +1,5 @@
 import { WorkflowFailureSchema } from "@flowmarkdev/core"
-// Stato validates this module at build time. Its Effect 4.2 AST types differ
-// from the public core package’s 4.1 declarations.
+import type { References } from "stato-docs/references"
 
 export default {
   schemas: [
@@ -12,4 +11,4 @@ export default {
       schema: WorkflowFailureSchema,
     },
   ],
-}
+} satisfies References
