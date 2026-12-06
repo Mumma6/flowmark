@@ -60,7 +60,14 @@ test("every internal link and heading anchor resolves", () => {
 
 test("each document has frontmatter and a single layout-owned title", () => {
   for (const { file, content } of documents.values()) {
-    assert.match(content, /^---\ntitle: .+\ndescription: .+\n---/, file)
+    const frontmatter = content.match(/^---\n([\s\S]*?)\n---(?:\n|$)/)?.[1]
+    assert.ok(frontmatter, `${file}: missing frontmatter`)
+    assert.match(frontmatter, /^title: .+$/m, `${file}: missing title`)
+    assert.match(
+      frontmatter,
+      /^description: .+$/m,
+      `${file}: missing description`,
+    )
     assert.doesNotMatch(withoutCode(content), /^# /m, `${file}: duplicate H1`)
     assert.match(content, /^## /m, `${file}: missing content sections`)
   }
