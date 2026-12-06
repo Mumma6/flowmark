@@ -1,6 +1,7 @@
 ---
 title: Portable run evidence
 description: Reuse a bounded run snapshot, reproduce the local MCP App example, and understand verified host limits.
+tocTitleId: toc-title
 ---
 
 ## Two ways to carry evidence

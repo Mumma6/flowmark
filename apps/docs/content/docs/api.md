@@ -1,6 +1,7 @@
 ---
 title: API and dashboard data
 description: Current ingestion endpoints, authorization, and typed queries.
+tocTitleId: toc-title
 ---
 
 The API is a Next.js application. The reference deployment is

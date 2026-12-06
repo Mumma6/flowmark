@@ -1,6 +1,6 @@
 # Flowmark documentation
 
-The public site uses Stato 0.1.3. Start at [the introduction](https://docs.flowmark.dev/docs/introduction/).
+The public site uses Stato 0.1.4. Start at [the introduction](https://docs.flowmark.dev/docs/introduction/).
 
 ## Edit and preview
 
@@ -12,7 +12,7 @@ pnpm --filter @flowmarkdev/core build
 pnpm --filter @flowmark/docs dev
 ```
 
-Open [localhost:3002](http://localhost:3002). Edit a Markdown file in `content/docs/`, or add one with a `title` and `description` between frontmatter delimiters. Start sections at H2. Add the page's filename without the extension to its folder's `meta.json` in reading order. Save and follow its sidebar link. Document links use `/docs/...`.
+Open [localhost:3002](http://localhost:3002). Edit a Markdown file in `content/docs/`, or add one with a `title` and `description` between frontmatter delimiters. Start sections at H2. Add the page's filename without the extension to the appropriate section in its folder's `nav.json`. Use a directory entry to place a new subdirectory and its pages. Save and follow its sidebar link. Document links use `/docs/...`.
 
 ## Build and check
 
@@ -24,7 +24,7 @@ pnpm --filter @flowmark/docs lint
 pnpm --filter @flowmark/docs preview
 ```
 
-Stop the dev server before previewing on port 3002. The build writes static HTML, search, Markdown downloads and assets to `apps/docs/dist/`. It verifies published bookmarks against the original rendered headings. SDK snippet checks use the actual SDK source. The failure reference reads the public core schema. The diagrams in `public/diagrams/` include their editable Mermaid sources and pre-rendered SVGs.
+Stop the dev server before previewing on port 3002. The build writes static HTML, search, Markdown downloads and assets to `apps/docs/dist/`. The build uses `stato check-urls` to compare its URL inventory with the original published routes and fragments in `test/bookmarks.json`. Use a trailing slash in each route key. Run `pnpm --filter @flowmark/docs exec stato check --json` to get structured validation diagnostics. SDK snippet checks use the actual SDK source. The failure reference reads the public core schema. The diagrams in `public/diagrams/` include their editable Mermaid sources and pre-rendered SVGs.
 
 ## Release and rollback
 

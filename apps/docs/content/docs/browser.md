@@ -1,6 +1,7 @@
 ---
 title: Browser integration
 description: Send browser workflow telemetry with a public key or a same-origin proxy.
+tocTitleId: toc-title
 ---
 
 Import `@flowmarkdev/node/browser` in browser code. This entry has no Node.js or

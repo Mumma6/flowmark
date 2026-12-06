@@ -1,6 +1,7 @@
 ---
 title: defineConfig
 description: Type-check configuration without a config loader or hidden initialization.
+tocTitleId: toc-title
 ---
 
 ## Usage

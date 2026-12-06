@@ -1,6 +1,7 @@
 ---
 title: createFlowmarkProxy
 description: Receive browser telemetry through an authorized same-origin server route.
+tocTitleId: toc-title
 ---
 
 ## Imports and signature

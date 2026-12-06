@@ -1,6 +1,7 @@
 ---
 title: operation
 description: Measure a named unit of work and record its duration.
+tocTitleId: toc-title
 ---
 
 ## Signatures

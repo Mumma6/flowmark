@@ -1,6 +1,7 @@
 ---
 title: error
 description: Record a problem separately from the run's terminal outcome.
+tocTitleId: toc-title
 ---
 
 ## Signature

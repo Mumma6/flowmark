@@ -1,6 +1,7 @@
 ---
 title: Use Flowmark with a coding agent
 description: Connect Cursor and retrieve stored application evidence for a ticket, diff, file or symbol.
+tocTitleId: toc-title
 ---
 
 Start with the ticket, diff, file or symbol you are about to change. After

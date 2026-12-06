@@ -1,6 +1,7 @@
 ---
 title: Next.js integration
 description: Start workflows in Route Handlers or Server Actions; let Next own delivery.
+tocTitleId: toc-title
 ---
 
 Use Next.js 16 or newer with the Node.js runtime. Install `@flowmarkdev/node`.

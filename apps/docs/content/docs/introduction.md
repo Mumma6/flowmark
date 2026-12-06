@@ -2,6 +2,7 @@
 title: Application memory for coding agents
 description: Use recorded application behavior to make and verify your next code change.
 headingAliases: connect--understand--improve-memory--verify-changes=connect-understand-improve-memory-verify-changes
+tocTitleId: toc-title
 ---
 
 Flowmark gives a coding agent memory of what your application reported during earlier runs. [Try the SDK locally](/docs/sdk#run-your-first-example-locally) to record a complete run, or [connect your agent](/docs/mcp) to read evidence from an existing project.

@@ -1,6 +1,8 @@
 ---
 title: workflow and runId
 description: Start a new execution under a stable workflow name.
+symbols: FlowmarkClient.workflow
+tocTitleId: toc-title
 ---
 
 ## Signature
