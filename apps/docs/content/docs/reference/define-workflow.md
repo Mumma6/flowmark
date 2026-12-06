@@ -1,6 +1,7 @@
 ---
 title: defineWorkflow
 description: Reuse typed context, results and outcome vocabulary without changing execution ownership.
+tocTitleId: toc-title
 ---
 
 ## Define once, start each execution

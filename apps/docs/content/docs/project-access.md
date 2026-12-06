@@ -1,6 +1,7 @@
 ---
 title: Projects and access
 description: Manage project ownership and diagnostic access for agents and reviewers.
+tocTitleId: toc-title
 ---
 
 ## Project scope

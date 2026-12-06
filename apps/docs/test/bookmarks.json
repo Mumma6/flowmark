@@ -1,11 +1,11 @@
 {
-  "/docs/account-data": [
+  "/docs/account-data/": [
     "sign-in-and-credentials",
     "download-your-data",
     "delete-evidence-or-an-account",
     "toc-title"
   ],
-  "/docs/api": [
+  "/docs/api/": [
     "http-endpoints",
     "trpc-queries",
     "current-data-and-service-limits",
@@ -17,32 +17,32 @@
     "expectation-evidence",
     "toc-title"
   ],
-  "/docs/browser": [
+  "/docs/browser/": [
     "direct-delivery",
     "record-an-interaction",
     "optional-same-origin-proxy",
     "expectation-evidence",
     "toc-title"
   ],
-  "/docs/concepts/dashboard": [
+  "/docs/concepts/dashboard/": [
     "connections",
     "evidence",
     "coverage",
     "toc-title"
   ],
-  "/docs/concepts/insights": [
+  "/docs/concepts/insights/": [
     "improve-memory-from-a-stored-gap",
     "verify-a-release-against-a-cited-case",
     "toc-title"
   ],
-  "/docs/concepts/related-runs": [
+  "/docs/concepts/related-runs/": [
     "group-by-correlation-id",
     "declare-a-parent",
     "lookup-behavior",
     "bounds",
     "toc-title"
   ],
-  "/docs/concepts/results": [
+  "/docs/concepts/results/": [
     "status-and-result-together",
     "three-different-kinds-of-information",
     "make-summaries-useful-to-people",
@@ -51,7 +51,7 @@
     "explicit-aggregation",
     "toc-title"
   ],
-  "/docs/concepts/runs": [
+  "/docs/concepts/runs/": [
     "a-workflow-is-a-named-process",
     "each-execution-is-a-run",
     "when-application-code-changes",
@@ -62,7 +62,7 @@
     "find-runs-by-business-reference",
     "toc-title"
   ],
-  "/docs/configuration": [
+  "/docs/configuration/": [
     "choose-your-entry-point",
     "hosted-configuration",
     "server-settings",
@@ -71,7 +71,7 @@
     "secrets-and-data",
     "toc-title"
   ],
-  "/docs/delivery": [
+  "/docs/delivery/": [
     "automatic-not-durable",
     "failure-boundaries",
     "drain-without-masking-the-original-error",
@@ -81,21 +81,21 @@
     "expectation-evidence",
     "toc-title"
   ],
-  "/docs/introduction": [
+  "/docs/introduction/": [
     "connect--understand--improve-memory--verify-changes",
     "what-the-evidence-establishes",
     "what-automated-verification-proves",
     "toc-title"
   ],
-  "/docs/investigations": ["share-a-cited-case", "toc-title"],
-  "/docs/local-development": [
+  "/docs/investigations/": ["share-a-cited-case", "toc-title"],
+  "/docs/local-development/": [
     "repository-setup",
     "services-to-operate",
     "configure-keys-safely",
     "browser-sdk-diagnostics",
     "toc-title"
   ],
-  "/docs/mcp": [
+  "/docs/mcp/": [
     "connect-cursor",
     "ask-about-a-change",
     "recall-a-prior-decision",
@@ -103,7 +103,7 @@
     "run-inspection",
     "toc-title"
   ],
-  "/docs/nextjs": [
+  "/docs/nextjs/": [
     "create-one-shared-client",
     "instrument-an-existing-handler",
     "server-actions",
@@ -111,20 +111,20 @@
     "automatic-delivery-and-diagnostics",
     "toc-title"
   ],
-  "/docs/nodejs": [
+  "/docs/nodejs/": [
     "a-short-lived-script",
     "share-business-logic-with-nextjs",
     "long-lived-workers-and-servers",
     "toc-title"
   ],
-  "/docs/portable-evidence": [
+  "/docs/portable-evidence/": [
     "two-ways-to-carry-evidence",
     "reproduce-the-supplied-example",
     "reproduce-the-mcp-app-and-fallback",
     "verified-compatibility-and-limits",
     "toc-title"
   ],
-  "/docs/preview-branch": [
+  "/docs/preview-branch/": [
     "how-it-works",
     "testing-a-pull-request",
     "preview-database",
@@ -135,8 +135,8 @@
     "quick-checklist",
     "toc-title"
   ],
-  "/docs/project-access": ["project-scope", "toc-title"],
-  "/docs/public-reads": [
+  "/docs/project-access/": ["project-scope", "toc-title"],
+  "/docs/public-reads/": [
     "availability-and-credentials",
     "run-the-consumer-locally",
     "methods-and-types",
@@ -144,7 +144,7 @@
     "compatibility-and-evidence-boundaries",
     "toc-title"
   ],
-  "/docs/reference/advanced": [
+  "/docs/reference/advanced/": [
     "prefer-the-configured-client",
     "low-level-workflow",
     "transport-contract",
@@ -152,13 +152,13 @@
     "expected-confirmations",
     "toc-title"
   ],
-  "/docs/reference/attempts": [
+  "/docs/reference/attempts/": [
     "operation-attempts",
     "retry-a-separate-execution",
     "compatibility-and-rollout",
     "toc-title"
   ],
-  "/docs/reference/completion": [
+  "/docs/reference/completion/": [
     "signatures",
     "completion",
     "failure",
@@ -167,27 +167,27 @@
     "expected-confirmations",
     "toc-title"
   ],
-  "/docs/reference/create-flowmark": [
+  "/docs/reference/create-flowmark/": [
     "nodejs",
     "nextjs",
     "deployment-binding",
     "browser",
     "toc-title"
   ],
-  "/docs/reference/define-config": [
+  "/docs/reference/define-config/": [
     "usage",
     "behavior",
     "entry-points",
     "toc-title"
   ],
-  "/docs/reference/define-workflow": [
+  "/docs/reference/define-workflow/": [
     "define-once-start-each-execution",
     "static-contract",
     "crm-example",
     "optional-adoption-and-compatibility",
     "toc-title"
   ],
-  "/docs/reference/delivery": [
+  "/docs/reference/delivery/": [
     "signatures",
     "flush",
     "shutdown",
@@ -195,21 +195,21 @@
     "conflicting-terminal-reports",
     "toc-title"
   ],
-  "/docs/reference/error": [
+  "/docs/reference/error/": [
     "signature",
     "fields",
     "recovered-problem",
     "terminal-problem",
     "toc-title"
   ],
-  "/docs/reference/expectations": [
+  "/docs/reference/expectations/": [
     "declare-expected-evidence",
     "resolve-or-cancel-in-a-later-request",
     "read-the-dashboard",
     "browser-and-advanced-transports",
     "toc-title"
   ],
-  "/docs/reference/operation": [
+  "/docs/reference/operation/": [
     "signatures",
     "promise-callback",
     "explicit-handle",
@@ -218,41 +218,41 @@
     "explicit-application-owned-attempts",
     "toc-title"
   ],
-  "/docs/reference/progress": [
+  "/docs/reference/progress/": [
     "signature",
     "example",
     "fields",
     "interpretation-and-invalid-input",
     "toc-title"
   ],
-  "/docs/reference/properties": [
+  "/docs/reference/properties/": [
     "signature",
     "example",
     "merge-behavior",
     "bounds-and-lifecycle",
     "toc-title"
   ],
-  "/docs/reference/proxy": [
+  "/docs/reference/proxy/": [
     "imports-and-signature",
     "example",
     "options",
     "request-and-response-behavior",
     "toc-title"
   ],
-  "/docs/reference/report": [
+  "/docs/reference/report/": [
     "signature",
     "batched-business-evidence",
     "finality-and-interruption",
     "toc-title"
   ],
-  "/docs/reference/step": [
+  "/docs/reference/step/": [
     "signature",
     "example",
     "parameters",
     "when-to-use-it",
     "toc-title"
   ],
-  "/docs/reference/types": [
+  "/docs/reference/types/": [
     "import-types",
     "json-properties-and-results",
     "structured-telemetry-types",
@@ -264,7 +264,7 @@
     "expected-confirmations",
     "toc-title"
   ],
-  "/docs/reference/workflow": [
+  "/docs/reference/workflow/": [
     "signature",
     "example",
     "options",
@@ -276,14 +276,14 @@
     "callback-workflows",
     "toc-title"
   ],
-  "/docs/reference": [
+  "/docs/reference/": [
     "client-and-configuration",
     "run-markers",
     "types-and-adapters",
     "runtime-differences",
     "toc-title"
   ],
-  "/docs/sdk": [
+  "/docs/sdk/": [
     "select-the-path-the-installed-sdk-supports",
     "record-an-invoice-import-in-nextjs",
     "open-the-recorded-run",
@@ -294,7 +294,7 @@
     "repository-experience-and-package-availability",
     "toc-title"
   ],
-  "/docs/security-privacy": [
+  "/docs/security-privacy/": [
     "keep-credentials-on-the-right-side",
     "choose-what-to-record",
     "data-ownership-and-operation",
@@ -303,7 +303,7 @@
     "expectation-evidence",
     "toc-title"
   ],
-  "/docs/troubleshooting": [
+  "/docs/troubleshooting/": [
     "resume-setup-or-recover-a-lost-key",
     "studio-access-or-session-errors",
     "a-run-is-missing",

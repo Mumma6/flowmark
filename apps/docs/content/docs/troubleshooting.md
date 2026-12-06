@@ -1,6 +1,7 @@
 ---
 title: Troubleshooting
 description: Diagnose missing runs, incomplete timelines, and reported failures.
+tocTitleId: toc-title
 ---
 
 ## Resume setup or recover a lost key

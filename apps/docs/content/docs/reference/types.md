@@ -1,6 +1,7 @@
 ---
 title: Types and payload bounds
 description: Public types for run markers and the values safe to send.
+tocTitleId: toc-title
 ---
 
 ## Import types
@@ -82,7 +83,7 @@ type WorkflowProgress = {
 }
 ```
 
-See the generated [WorkflowFailure fields and bounds](/docs/reference/workflow-failure/) for both workflow and operation failures.
+See the generated [WorkflowFailure fields and bounds](/docs/reference/workflow-failure/) for both workflow and operation failures. [Retryability](/docs/reference/workflow-failure/#field-retryable) records the application’s retry policy.
 [Progress](/docs/reference/progress) has safe-integer and total constraints.
 
 ## Identifiers

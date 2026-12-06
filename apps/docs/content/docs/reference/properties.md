@@ -1,6 +1,7 @@
 ---
 title: setProperties
 description: Append context discovered after a run starts without rewriting history.
+tocTitleId: toc-title
 ---
 
 ## Signature

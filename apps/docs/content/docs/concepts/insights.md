@@ -1,6 +1,7 @@
 ---
 title: Coverage and release verification
 description: Check whether stored observations answer a runtime question and support the intended change.
+tocTitleId: toc-title
 ---
 
 Start with a question from the change. For example, ask whether a delayed

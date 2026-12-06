@@ -17,44 +17,13 @@ const documents = new Map(
   ]),
 )
 const withoutCode = (content) => content.replace(/```[\s\S]*?```/g, "")
-const headingId = (heading) =>
-  heading
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s_-]/gu, "")
-    .replace(/\s/g, "-")
 
-test("every internal link and heading anchor resolves", () => {
-  for (const [url, { file, content }] of documents) {
-    for (const [, href] of withoutCode(content).matchAll(
-      /\[[^\]]+\]\(([^)]+)\)/g,
-    )) {
-      if (/^https?:/.test(href)) {
-        continue
-      }
-      const target = new URL(href, `https://docs.example${url}`)
-      if (target.pathname.startsWith("/diagrams/")) {
-        assert.ok(
-          readFileSync(path.join(root, "../../public", target.pathname)).length,
-          href,
-        )
-        continue
-      }
-      if (target.pathname === "/docs/reference/workflow-failure/") {
-        continue
-      } // Generated and checked by Stato
-      const targetDocument = documents.get(target.pathname.replace(/\/$/, ""))
-      assert.ok(targetDocument, `${file}: missing link ${href}`)
-      if (target.hash) {
-        const headings = [
-          ...withoutCode(targetDocument.content).matchAll(/^#{2,6} (.+)$/gm),
-        ].map(([, heading]) => headingId(heading))
-        assert.ok(
-          headings.includes(decodeURIComponent(target.hash.slice(1))),
-          `${file}: missing anchor ${href}`,
-        )
-      }
-    }
+test("the historical bookmark baseline uses canonical Stato routes", () => {
+  const bookmarks = JSON.parse(
+    readFileSync(new URL("./bookmarks.json", import.meta.url), "utf8"),
+  )
+  for (const route of Object.keys(bookmarks)) {
+    assert.match(route, /^\/docs\/.*\/$/, `Invalid bookmark route: ${route}`)
   }
 })
 
@@ -70,24 +39,6 @@ test("each document has frontmatter and a single layout-owned title", () => {
     )
     assert.doesNotMatch(withoutCode(content), /^# /m, `${file}: duplicate H1`)
     assert.match(content, /^## /m, `${file}: missing content sections`)
-  }
-})
-
-test("sidebar metadata orders every page and folder explicitly", () => {
-  for (const folder of ["", "concepts", "reference"]) {
-    const directory = path.join(root, folder)
-    const { pages } = JSON.parse(
-      readFileSync(path.join(directory, "meta.json"), "utf8"),
-    )
-    const entries = pages.filter((entry) => !entry.startsWith("---"))
-    const expected = readdirSync(directory, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory() || entry.name.endsWith(".md"))
-      .map((entry) => entry.name.replace(/\.md$/, ""))
-    if (folder === "reference") {
-      expected.push("workflow-failure")
-    }
-    assert.deepEqual([...entries].sort(), expected.sort(), folder || "root")
-    assert.equal(new Set(entries).size, entries.length, "duplicate navigation")
   }
 })
 

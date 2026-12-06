@@ -1,6 +1,7 @@
 ---
 title: Share evidence
 description: Share scoped citations under the recipient's current access.
+tocTitleId: toc-title
 ---
 
 ## Share a cited case

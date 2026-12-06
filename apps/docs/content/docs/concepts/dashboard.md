@@ -1,6 +1,7 @@
 ---
 title: Studio
 description: Manage connections, inspect cited executions and review evidence gaps.
+tocTitleId: toc-title
 ---
 
 Use Studio when you need to grant access, inspect a cited case or follow up on

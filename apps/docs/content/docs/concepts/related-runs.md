@@ -1,6 +1,7 @@
 ---
 title: Linking related runs
 description: Explicitly associate executions across requests and services.
+tocTitleId: toc-title
 ---
 
 Continue the **same** run by passing the same `workflow()` name and `id`. Use

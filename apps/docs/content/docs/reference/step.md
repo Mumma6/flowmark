@@ -1,6 +1,7 @@
 ---
 title: step
 description: Record a meaningful milestone and optional checkpoint-local facts.
+tocTitleId: toc-title
 ---
 
 ## Signature

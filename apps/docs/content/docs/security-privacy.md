@@ -1,6 +1,7 @@
 ---
 title: Security and privacy
 description: Protect keys and choose safe workflow telemetry.
+tocTitleId: toc-title
 ---
 
 Flowmark stores the workflow names, steps, context, errors, and result summaries

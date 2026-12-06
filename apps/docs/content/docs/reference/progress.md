@@ -1,6 +1,7 @@
 ---
 title: progress
 description: Record an absolute snapshot of work completed so far.
+tocTitleId: toc-title
 ---
 
 ## Signature
