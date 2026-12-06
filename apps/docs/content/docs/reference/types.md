@@ -71,20 +71,13 @@ type WorkflowFailOptions = WorkflowFailure & {
 type WorkflowOperationOptions = {
   readonly properties?: WorkflowProperties
 }
-
-type WorkflowError = WorkflowFailure & {
-  readonly handled: boolean
-}
-
-type WorkflowProgress = {
-  readonly completed: number
-  readonly total?: number
-  readonly unit?: string
-}
 ```
 
 See the generated [WorkflowFailure fields and bounds](/docs/reference/workflow-failure/) for both workflow and operation failures. [Retryability](/docs/reference/workflow-failure/#field-retryable) records the application’s retry policy.
-[Progress](/docs/reference/progress) has safe-integer and total constraints.
+The [WorkflowError fields](/docs/reference/workflow-error/) describe a problem
+recorded by [`error()`](/docs/reference/error). The [WorkflowProgress fields](/docs/reference/workflow-progress/)
+describe the snapshot accepted by [`progress()`](/docs/reference/progress),
+which also explains the safe-integer and total constraints.
 
 ## Identifiers
 
