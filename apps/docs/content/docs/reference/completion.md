@@ -1,6 +1,7 @@
 ---
 title: done and fail
 description: Report a terminal outcome without returning or throwing on behalf of your function.
+tocTitleId: toc-title
 ---
 
 ## Signatures

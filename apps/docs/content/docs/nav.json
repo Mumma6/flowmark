@@ -1,0 +1,46 @@
+{
+  "title": "Documentation",
+  "items": [
+    {
+      "section": "Getting started",
+      "items": ["introduction", "mcp"]
+    },
+    {
+      "section": "Understand Flowmark",
+      "items": [
+        {
+          "directory": "concepts"
+        }
+      ]
+    },
+    {
+      "section": "Access and evidence sharing",
+      "items": ["project-access", "investigations", "account-data"]
+    },
+    {
+      "section": "Runtime integration",
+      "items": ["sdk", "configuration", "nextjs", "nodejs", "browser"]
+    },
+    {
+      "section": "SDK",
+      "items": [
+        {
+          "directory": "reference"
+        },
+        "delivery"
+      ]
+    },
+    {
+      "section": "Operate Flowmark",
+      "items": [
+        "local-development",
+        "preview-branch",
+        "api",
+        "public-reads",
+        "portable-evidence",
+        "security-privacy",
+        "troubleshooting"
+      ]
+    }
+  ]
+}

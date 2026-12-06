@@ -1,6 +1,7 @@
 ---
 title: Account and data controls
 description: Manage sessions, verified email changes, exports and deletion safely.
+tocTitleId: toc-title
 ---
 
 Account controls remain available before SDK setup is complete. Open **Account**,

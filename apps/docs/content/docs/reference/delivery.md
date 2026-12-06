@@ -1,6 +1,7 @@
 ---
 title: flush and shutdown
 description: Explicit delivery boundaries for Node.js and browser clients.
+tocTitleId: toc-title
 ---
 
 ## Signatures

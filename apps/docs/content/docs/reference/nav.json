@@ -1,0 +1,35 @@
+{
+  "title": "SDK reference",
+  "collapsed": false,
+  "index": "index",
+  "items": [
+    {
+      "section": "Client",
+      "items": [
+        "create-flowmark",
+        "define-config",
+        "define-workflow",
+        "delivery"
+      ]
+    },
+    {
+      "section": "Run markers",
+      "items": [
+        "workflow",
+        "step",
+        "operation",
+        "attempts",
+        "expectations",
+        "progress",
+        "report",
+        "error",
+        "completion",
+        "properties"
+      ]
+    },
+    {
+      "section": "Types and adapters",
+      "items": ["types", "@ref/schema:WorkflowFailure", "proxy", "advanced"]
+    }
+  ]
+}

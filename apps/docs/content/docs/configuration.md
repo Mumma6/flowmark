@@ -1,6 +1,7 @@
 ---
 title: Configuration
 description: Choose an entry point, configure a client, and keep credentials in the right place.
+tocTitleId: toc-title
 ---
 
 ## Choose your entry point

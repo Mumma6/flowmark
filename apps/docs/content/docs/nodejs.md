@@ -1,6 +1,7 @@
 ---
 title: Node.js scripts and workers
 description: Own delivery at the process boundary and share business logic with Next.js.
+tocTitleId: toc-title
 ---
 
 ## A short-lived script

@@ -1,6 +1,7 @@
 ---
 title: SDK integration guide
 description: Give a repository agent a supported capture path and verify what the application reported.
+tocTitleId: toc-title
 ---
 
 Use this guide in the application repository. The agent traces the change to

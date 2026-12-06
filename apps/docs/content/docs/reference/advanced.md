@@ -1,6 +1,7 @@
 ---
 title: Advanced exports
 description: Custom Effect transports and typed diagnostic errors, outside the normal integration path.
+tocTitleId: toc-title
 ---
 
 ## Prefer the configured client

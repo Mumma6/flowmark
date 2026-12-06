@@ -1,6 +1,7 @@
 ---
 title: Delivery and diagnostics
 description: Understand best-effort instrumentation and handle telemetry failures explicitly.
+tocTitleId: toc-title
 ---
 
 ## Automatic, not durable

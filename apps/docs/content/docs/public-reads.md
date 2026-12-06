@@ -1,6 +1,7 @@
 ---
 title: Public read client
 description: Run and period reads, local consumer setup, compatibility and explicit errors.
+tocTitleId: toc-title
 ---
 
 ## Availability and credentials

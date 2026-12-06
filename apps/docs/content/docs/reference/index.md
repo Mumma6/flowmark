@@ -1,6 +1,7 @@
 ---
 title: API overview
 description: The public TypeScript API, organized by what you want to record.
+tocTitleId: toc-title
 ---
 
 ## Client and configuration
