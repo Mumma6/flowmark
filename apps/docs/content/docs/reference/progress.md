@@ -26,11 +26,10 @@ to report, not before it.
 
 ## Fields
 
-| Field       | Type     | Validation                                                      |
-| ----------- | -------- | --------------------------------------------------------------- |
-| `completed` | `number` | Required nonnegative safe integer                               |
-| `total`     | `number` | Optional nonnegative safe integer; must be at least `completed` |
-| `unit`      | `string` | Optional non-empty string, max 64 characters                    |
+See the [WorkflowProgress fields and bounds](/docs/reference/workflow-progress/).
+`completed` and `total` must be safe integers. When the total is known, it
+must be at least `completed`. Otherwise, omit `total` and report the work
+completed so far.
 
 Snapshots are absolute, not increments. Two reports of `completed: 100` do not
 mean 200 items. By default (`delivery.progress: "all"`), every valid call queues its own event,

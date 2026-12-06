@@ -12,12 +12,10 @@ run.error(error: WorkflowError): void
 
 ## Fields
 
-| Field       | Type      | Meaning                                                |
-| ----------- | --------- | ------------------------------------------------------ |
-| `code`      | `string`  | Required stable code, 1-128 characters                 |
-| `message`   | `string`  | Optional safe description, max 2,048 characters        |
-| `handled`   | `boolean` | Required; whether application code handled the problem |
-| `retryable` | `boolean` | Optional application-reported retry policy             |
+::Schema{ref="schema:WorkflowError"}
+
+Use a stable `code`. Set `handled` according to whether your application
+handled the problem. Use `retryable` to report your application's retry policy.
 
 Do not send raw exception objects, stacks, credentials, or provider response
 bodies. Review messages for sensitive data.
