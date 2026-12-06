@@ -15,7 +15,7 @@
   "devDependencies": {
     "@flowmarkdev/core": "workspace:*",
     "@types/node": "^22.18.6",
-    "stato-docs": "0.1.4",
+    "stato-docs": "0.1.7",
     "typescript": "^5.9.2"
   },
   "type": "module",

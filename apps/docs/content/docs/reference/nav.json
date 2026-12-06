@@ -29,7 +29,14 @@
     },
     {
       "section": "Types and adapters",
-      "items": ["types", "@ref/schema:WorkflowFailure", "proxy", "advanced"]
+      "items": [
+        "types",
+        "@ref/schema:WorkflowFailure",
+        "@ref/schema:WorkflowProgress",
+        "@ref/schema:WorkflowError",
+        "proxy",
+        "advanced"
+      ]
     }
   ]
 }

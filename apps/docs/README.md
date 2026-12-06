@@ -1,6 +1,6 @@
 # Flowmark documentation
 
-The public site uses Stato 0.1.4. Start at [the introduction](https://docs.flowmark.dev/docs/introduction/).
+The public site uses Stato. Start at [the introduction](https://docs.flowmark.dev/docs/introduction/).
 
 ## Edit and preview
 
@@ -24,7 +24,9 @@ pnpm --filter @flowmark/docs lint
 pnpm --filter @flowmark/docs preview
 ```
 
-Stop the dev server before previewing on port 3002. The build writes static HTML, search, Markdown downloads and assets to `apps/docs/dist/`. The build uses `stato check-urls` to compare its URL inventory with the original published routes and fragments in `test/bookmarks.json`. Use a trailing slash in each route key. Run `pnpm --filter @flowmark/docs exec stato check --json` to get structured validation diagnostics. SDK snippet checks use the actual SDK source. The failure reference reads the public core schema. The diagrams in `public/diagrams/` include their editable Mermaid sources and pre-rendered SVGs.
+Stop the dev server before previewing on port 3002. The build writes static HTML, search, Markdown downloads and assets to `apps/docs/dist/`. The build uses `stato check-urls` to compare its URL inventory with the original published routes and fragments in `test/bookmarks.json`. Use a trailing slash in each route key. Run `pnpm --filter @flowmark/docs exec stato check --json` to get structured validation diagnostics.
+
+The [reference registry](references.ts) selects public Effect schemas from `@flowmarkdev/core` for generated pages and static embeds. Edit the method guides for usage, business meaning and rules implemented by custom validators. SDK snippet checks use the actual SDK source. The diagrams in `public/diagrams/` include their editable Mermaid sources and pre-rendered SVGs.
 
 ## Release and rollback
 
