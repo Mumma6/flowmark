@@ -1,6 +1,6 @@
 # Flowmark documentation
 
-The public site uses Stato 0.1.2. Start at [the introduction](https://docs.flowmark.dev/docs/introduction/).
+The public site uses Stato 0.1.3. Start at [the introduction](https://docs.flowmark.dev/docs/introduction/).
 
 ## Edit and preview
 
